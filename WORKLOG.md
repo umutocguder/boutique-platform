@@ -40,5 +40,20 @@ This log records all architectural decisions, implementations, and verified stat
   - [src/app/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/page.tsx)
   - [src/app/store/[slug]/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/store/[slug]/page.tsx)
   - [src/types/index.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/types/index.ts)
-  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: Project is clean, buildable, tested, and ready for development in its dedicated Antigravity workspace.
+
+### [2026-09-05 00:40] Automated Unit Test Suite Implementation
+- **Goal & Purpose**: Implement automated test suite adhering to Section 8 of AGENTS.md (Mandatory Automated Testing Standard).
+- **Implementation Highlights**:
+  - Configured native Node.js test runner (`node --test 'tests/**/*.test.ts'`) in `web/package.json`.
+  - Implemented `web/tests/storefront.test.ts`:
+    - Validates color palette hex formats and backgrounds across all theme presets (luxury, minimal, streetwear, bohemian).
+    - Verifies WhatsApp checkout link generation, digit sanitization, and URL encoding.
+    - Validates product models, inStock flags, and discount percentage calculations.
+- **Affected Files**:
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+  - [web/package.json](file:///Users/umut/mycodespaces/boutique-platform/web/package.json)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State & Verification**:
+  - Executed `npm test` inside `web/`: 3/3 tests passed with 100% success.
+
