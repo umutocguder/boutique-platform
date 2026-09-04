@@ -1,3 +1,9 @@
+/**
+ * Created by 11hopem (11 Hopem Software Ltd. Şti.)
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11 Hopem Software Proprietary License.
+ */
+
 export type ThemePreset = 'luxury' | 'minimal' | 'streetwear' | 'bohemian';
 export type PostStatus = 'draft' | 'scheduled' | 'published';
 export type SocialPlatform = 'instagram' | 'tiktok' | 'pinterest' | 'facebook';

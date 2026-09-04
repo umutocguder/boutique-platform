@@ -1,6 +1,7 @@
 {
   "name": "boutique-platform-web",
   "version": "1.0.0",
+  "author": "11hopem <umutocgdr@gmail.com>",
   "private": true,
   "scripts": {
     "dev": "next dev",
