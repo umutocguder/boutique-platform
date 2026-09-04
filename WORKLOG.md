@@ -57,3 +57,20 @@ This log records all architectural decisions, implementations, and verified stat
 - **Current State & Verification**:
   - Executed `npm test` inside `web/`: 3/3 tests passed with 100% success.
 
+### [2026-09-05 00:46] Production Deployment to Vercel (Maison Blanche)
+- **Goal & Purpose**: Deploy the boutique platform to Vercel with dedicated domain alias matching the boutique brand (`Maison Blanche`).
+- **Implementation Highlights**:
+  - Upgraded Next.js to secure release `15.3.9` and added `autoprefixer` to resolve Vercel deployment checks.
+  - Linked and configured project under `maison-blanche`.
+  - Configured custom public Vercel production aliases:
+    - Primary: `https://maison-blanche-boutique.vercel.app`
+    - Secondary: `https://maisonblanche-boutique.vercel.app`
+  - Disabled default SSO protection so storefront and platform are publicly accessible.
+  - Verified `HTTP/2 200` responses on root (`/`) and store route (`/store/maison-blanche`).
+- **Affected Files**:
+  - [web/package.json](file:///Users/umut/mycodespaces/boutique-platform/web/package.json)
+  - [web/package-lock.json](file:///Users/umut/mycodespaces/boutique-platform/web/package-lock.json)
+  - [.gitignore](file:///Users/umut/mycodespaces/boutique-platform/.gitignore)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: Live and publicly accessible on Vercel.
+
