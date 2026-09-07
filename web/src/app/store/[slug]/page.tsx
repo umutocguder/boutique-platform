@@ -12,26 +12,26 @@ import {
   MessageCircle, 
   Instagram, 
   Sparkles, 
-  ArrowLeft,
-  MapPin,
-  Clock,
-  Phone,
-  Star,
-  CreditCard,
-  Wifi,
-  Share2,
-  CheckCircle2,
-  Navigation
+  MapPin, 
+  Clock, 
+  Phone, 
+  Star, 
+  CreditCard, 
+  Wifi, 
+  ExternalLink,
+  Navigation,
+  ShieldCheck,
+  Truck
 } from "lucide-react";
 import Link from "next/link";
 import { Product, Boutique } from "@/types";
 
 const MISBETYY_BOUTIQUE: Boutique = {
   id: "b_misbetyy",
-  name: "Misbetyy Butik",
+  name: "Miss Betyy Butik",
   slug: "misbetyy",
-  tagline: "Konya Karatay'ın En Özel Kadın Giyim & Butik Koleksiyonları",
-  description: "Sarıyakup, Karaman Caddesi'ndeki mağazamızda şık elbiseler, takımlar, dış giyim ve modern kombin parçalarını sizlerle buluşturuyoruz.",
+  tagline: "Konya Karatay'ın En Özel Kadın Giyim Koleksiyonları & Takımları",
+  description: "Sarıyakup, Karaman Caddesi'ndeki mağazamızda kabartma çiçekli elbiseler, ipek kupra gömlekler, şık takımlar ve spor kombinleri sizlerle buluşturuyoruz.",
   whatsappNumber: "+905320532085",
   instagramHandle: "misbetyy",
   themePreset: "luxury",
@@ -40,124 +40,194 @@ const MISBETYY_BOUTIQUE: Boutique = {
   rating: 5.0,
   reviewCount: 4,
   openingHours: "Açık · Kapanış saati: 20:00",
-  paymentMethods: ["Banka kartları", "Kredi kartı", "NFC ile mobil ödeme"],
+  paymentMethods: ["Banka kartları", "Kredi kartı", "NFC ile mobil ödeme", "Shopier Güvenli Ödeme"],
   googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya"
 };
 
-const MISBETYY_PRODUCTS: Product[] = [
+const REAL_MISBETYY_PRODUCTS: (Product & { shopierUrl?: string })[] = [
   {
     id: "mb-01",
     boutiqueId: "b_misbetyy",
-    title: "Saten Dökümlü Kuşaklı Abiye Elbise",
-    slug: "saten-dokumlu-kusakli-abiye-elbise",
-    description: "Özel davetler ve düğünler için tasarlanmış dökümlü ithal saten kumaş, zarif kuşak ve gizli fermuar detayı.",
-    price: 2450,
-    discountPrice: 1950,
-    category: "Elbise & Abiye",
+    title: "Üçlü Takım",
+    slug: "uclu-takim",
+    description: "Özel gün ve davetler için tasarlanmış, dökümlü ve kaliteli kumaş işçiliğine sahip lüks üçlü kombin takım.",
+    price: 4000,
+    category: "Takım",
     sizes: ["36", "38", "40", "42", "44"],
-    colors: ["Zümrüt Yeşili", "Bordo", "Gece Mavisi", "Siyah"],
+    colors: ["Siyah", "Taş", "Haki"],
     inStock: true,
-    isFeatured: true
+    isFeatured: true,
+    shopierUrl: "https://www.shopier.com/misbetyy/49577981"
   },
   {
     id: "mb-02",
     boutiqueId: "b_misbetyy",
-    title: "Keten İkili Yelek & Palazzo Takım",
-    slug: "keten-ikili-yelek-palazzo-takim",
-    description: "Yaz ve bahar aylarına uygun nefes alan %100 doğal keten kumaş. Yüksek bel palazzo pantolon ve düğmeli kruvaze yelek.",
-    price: 2150,
-    discountPrice: 1750,
-    category: "Takım & Ceket",
-    sizes: ["S", "M", "L", "XL"],
-    colors: ["Taş", "Krem", "Haki", "Taba"],
+    title: "007 Kemer Detaylı Takım",
+    slug: "007-kemer-detayli-takim",
+    description: "Şık kemer aksesuarı, üst gömlek uzunluğu 85 cm olan modern kesim pantolonlu kombin takım.",
+    price: 3800,
+    category: "Takım",
+    sizes: ["Standart (36-42)", "Geniş Kalıp"],
+    colors: ["Vizon", "Antrasit", "Lacivert"],
     inStock: true,
-    isFeatured: true
+    isFeatured: true,
+    shopierUrl: "https://www.shopier.com/misbetyy/49405055"
   },
   {
     id: "mb-03",
     boutiqueId: "b_misbetyy",
-    title: "Oversize Klasik Kuşaklı Trençkot",
-    slug: "oversize-klasik-kusakli-trenckot",
-    description: "Su itici kaplamalı lüks gabardin kumaş, apolet detayları, astarlı yapı ve geniş kemer tokası.",
-    price: 2850,
-    discountPrice: 2350,
-    category: "Dış Giyim",
-    sizes: ["Standart (36-44)"],
-    colors: ["Camel", "Haki", "Siyah"],
+    title: "003 Kabartma Çiçek Desenli Elbise",
+    slug: "003-kabartma-cicek-desenli-elbise",
+    description: "Kabartmalı çiçek desenli dokulu kumaşıyla dikkat çeken bu gömlek yaka elbise, belde ayarlanabilir. Tam kalıptır, astarlıdır.",
+    price: 3200,
+    category: "Elbise",
+    sizes: ["36", "38", "40", "42"],
+    colors: ["Ekru / Bej", "Pudra", "Siyah"],
     inStock: true,
-    isFeatured: true
+    isFeatured: true,
+    shopierUrl: "https://www.shopier.com/misbetyy/49407822"
   },
   {
     id: "mb-04",
     boutiqueId: "b_misbetyy",
-    title: "Çizgili Poplin Oversize Tunik Gömlek",
-    slug: "cizgili-poplin-oversize-tunik-gomlek",
-    description: "%100 koton poplin kumaş, dökümlü kalıp, manşetli ve gizli patlı modern tasarım.",
-    price: 1250,
-    discountPrice: 950,
-    category: "Tunik & Gömlek",
+    title: "Etekli Takım",
+    slug: "etekli-takim",
+    description: "Zarif silüetli etek ve uyumlu üst parça ile davetlerin ve özel buluşmaların vazgeçilmez tasarımı.",
+    price: 3200,
+    category: "Takım",
     sizes: ["38", "40", "42", "44"],
-    colors: ["Mavi Çizgili", "Pembe Çizgili", "Siyah Çizgili"],
+    colors: ["Krem", "Haki", "Siyah"],
     inStock: true,
-    isFeatured: false
+    isFeatured: false,
+    shopierUrl: "https://www.shopier.com/misbetyy/49402519"
   },
   {
     id: "mb-05",
     boutiqueId: "b_misbetyy",
-    title: "Yumuşak Doku Triko Pantolon & Kazak Takım",
-    slug: "yumusak-doku-triko-pantolon-kazak-takim",
-    description: "Kaşmir dokulu esnek triko örgü, yüksek bel rahat pantolon ve dik yaka kazak kombini.",
-    price: 1850,
-    discountPrice: 1490,
-    category: "Takım & Ceket",
-    sizes: ["Standart (36-42)"],
-    colors: ["Vizon", "Antrasit", "Ekru"],
+    title: "005 Özel Seri Elbise",
+    slug: "005-ozel-seri-elbise",
+    description: "Akıcı kumaş yapısı, dökümlü boy kesimi ve modern detaylarıyla zarafeti ön plana çıkaran özel tasarım elbise.",
+    price: 3000,
+    category: "Elbise",
+    sizes: ["36", "38", "40", "42", "44"],
+    colors: ["Zümrüt Yeşili", "Bordo", "Siyah"],
     inStock: true,
-    isFeatured: true
+    isFeatured: true,
+    shopierUrl: "https://www.shopier.com/misbetyy/49425670"
   },
   {
     id: "mb-06",
     boutiqueId: "b_misbetyy",
-    title: "Çiçek Desenli Kat Kat Şifon Elbise",
-    slug: "cicek-desenli-kat-kat-sifon-elbise",
-    description: "Tam boy astarlı, dökümlü İtalyan şifon kumaş, hakim yaka ve büzgülü kol detayları.",
-    price: 1650,
-    category: "Elbise & Abiye",
-    sizes: ["36", "38", "40", "42"],
-    colors: ["Gül Kurusu", "İndigo", "Yeşil"],
+    title: "006 Spor İkili Takım",
+    slug: "006-spor-ikili-takim",
+    description: "Günlük şıklık ve konforu bir arada sunan, kaliteli kumaş dokusuyla formunu koruyan ikili spor takım.",
+    price: 2750,
+    category: "Takım",
+    sizes: ["S", "M", "L", "XL"],
+    colors: ["Taş", "Gri Melanj", "Siyah"],
     inStock: true,
-    isFeatured: false
+    isFeatured: true,
+    shopierUrl: "https://www.shopier.com/misbetyy/49402883"
+  },
+  {
+    id: "mb-07",
+    boutiqueId: "b_misbetyy",
+    title: "Taş İşlemeli Pantolonlu Takım",
+    slug: "tas-islemeli-pantolonlu-takim",
+    description: "Zarif taş işleme detaylı üst ve dökümlü pantolonuyla hem şık hem asil bir duruş sergileyen takım.",
+    price: 2600,
+    category: "Takım",
+    sizes: ["38", "40", "42", "44"],
+    colors: ["Ekru", "Siyah"],
+    inStock: true,
+    isFeatured: false,
+    shopierUrl: "https://www.shopier.com/misbetyy/49402229"
+  },
+  {
+    id: "mb-08",
+    boutiqueId: "b_misbetyy",
+    title: "002 İpek Kupra Gömlek / Tunik",
+    slug: "002-ipek-kupra-gomlek",
+    description: "İpek kupra kumaş, ön kısımda transparan şifon detaylarla birleşip modern bir hava kazandırıyor. Tunik boy: 80 cm.",
+    price: 2400,
+    category: "Gömlek & Tunik",
+    sizes: ["36", "38", "40", "42", "44"],
+    colors: ["Krem / Beyaz", "Bej", "Siyah"],
+    inStock: true,
+    isFeatured: true,
+    shopierUrl: "https://www.shopier.com/misbetyy/49407353"
+  },
+  {
+    id: "mb-09",
+    boutiqueId: "b_misbetyy",
+    title: "Güpürlü Elbise",
+    slug: "gupurlu-elbise",
+    description: "Romantik güpür dantel işlemeli, astarlı ve şık davet elbisesi.",
+    price: 2400,
+    category: "Elbise",
+    sizes: ["36", "38", "40", "42"],
+    colors: ["Beyaz / Kırık Beyaz", "Pudra"],
+    inStock: true,
+    isFeatured: false,
+    shopierUrl: "https://www.shopier.com/misbetyy/49392994"
+  },
+  {
+    id: "mb-10",
+    boutiqueId: "b_misbetyy",
+    title: "001 Spor İkili Takım",
+    slug: "001-spor-ikili-takim",
+    description: "Rahat kesim, dinamik çizgili spor tarz ikili günlük takım.",
+    price: 1600,
+    category: "Takım",
+    sizes: ["S", "M", "L", "XL"],
+    colors: ["Siyah / Beyaz Şerit", "Lacivert"],
+    inStock: true,
+    isFeatured: false,
+    shopierUrl: "https://www.shopier.com/misbetyy/49399232"
+  },
+  {
+    id: "mb-11",
+    boutiqueId: "b_misbetyy",
+    title: "Müslin Elbise",
+    slug: "muslin-elbise",
+    description: "%100 doğal pamuk müslin kumaş, hafif, nefes alan ve terletmeyen yazlık elbise.",
+    price: 1000,
+    category: "Elbise",
+    sizes: ["Standart (36-42)"],
+    colors: ["Toprak", "Haki", "Beyaz", "Hardal"],
+    inStock: true,
+    isFeatured: true,
+    shopierUrl: "https://www.shopier.com/misbetyy/49401128"
   }
 ];
 
 export default function StorefrontPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<(Product & { shopierUrl?: string }) | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [selectedColor, setSelectedColor] = useState<string>("");
 
-  const categories = ["all", "Elbise & Abiye", "Takım & Ceket", "Dış Giyim", "Tunik & Gömlek"];
+  const categories = ["all", "Elbise", "Takım", "Gömlek & Tunik"];
 
   const filteredProducts = selectedCategory === "all"
-    ? MISBETYY_PRODUCTS
-    : MISBETYY_PRODUCTS.filter(p => p.category === selectedCategory);
+    ? REAL_MISBETYY_PRODUCTS
+    : REAL_MISBETYY_PRODUCTS.filter(p => p.category === selectedCategory);
 
   const formatWhatsAppMessage = (product: Product, size: string, color: string) => {
     const sizeText = size ? ` (Beden: ${size})` : "";
     const colorText = color ? ` (Renk: ${color})` : "";
-    const priceText = product.discountPrice ? `${product.discountPrice} ₺` : `${product.price} ₺`;
     return encodeURIComponent(
-      `Merhaba Misbetyy Butik! 👋\n\nWeb sitenizden "${product.title}"${sizeText}${colorText} ürününüzü inceledim (${priceText}). Stok durumu ve sipariş için bilgi alabilir miyim?`
+      `Merhaba Miss Betyy Butik! 👋\n\nInstagram / Web vitrininizden "${product.title}"${sizeText}${colorText} ürününüzü beğendim (Fiyat: ${product.price} ₺). Stok durumu ve sipariş için bilgi alabilir miyim?`
     );
   };
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 pb-28">
-      {/* Top Notification / Location Bar */}
+      {/* Top Location & Opening Status Bar */}
       <div className="bg-stone-950 text-stone-300 text-xs py-2 px-4 border-b border-stone-800">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+            <span className="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
               {MISBETYY_BOUTIQUE.openingHours}
             </span>
@@ -191,7 +261,7 @@ export default function StorefrontPage() {
         <div className="max-w-4xl mx-auto text-center relative z-10">
           <div className="inline-flex items-center gap-2 bg-amber-400/10 border border-amber-400/30 px-3 py-1 rounded-full text-amber-300 text-xs font-semibold uppercase tracking-widest mb-3">
             <Sparkles className="w-3.5 h-3.5" />
-            Konya Karatay Kadın Butiği
+            Konya Karatay • Kadın Butiği & Özel Dikim
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-serif font-extrabold tracking-tight text-white drop-shadow-sm">
@@ -202,7 +272,7 @@ export default function StorefrontPage() {
             {MISBETYY_BOUTIQUE.tagline}
           </p>
 
-          {/* Google 5.0 Rating Badge */}
+          {/* Badges and Links */}
           <div className="flex flex-wrap items-center justify-center gap-3 mt-5">
             <div className="inline-flex items-center gap-1.5 bg-white/10 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 text-xs text-stone-200">
               <div className="flex text-amber-400">
@@ -211,7 +281,7 @@ export default function StorefrontPage() {
                 ))}
               </div>
               <span className="font-bold text-white">5.0</span>
-              <span className="text-stone-400">(4 Google Değerlendirmesi)</span>
+              <span className="text-stone-400">(4 Google Yorumu)</span>
             </div>
 
             <a
@@ -222,6 +292,16 @@ export default function StorefrontPage() {
             >
               <Instagram className="w-3.5 h-3.5 text-pink-400" />
               @misbetyy
+            </a>
+
+            <a
+              href="https://www.shopier.com/misbetyy"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-amber-400" />
+              Shopier Online Mağazamız
             </a>
 
             <a
@@ -244,7 +324,10 @@ export default function StorefrontPage() {
               <Wifi className="w-3 h-3 text-amber-400" /> NFC ile Mobil Ödeme
             </span>
             <span className="inline-flex items-center gap-1 bg-stone-800/80 px-2.5 py-1 rounded-md border border-stone-700">
-              <Clock className="w-3 h-3 text-cyan-400" /> Hızlı Ziyaret & Mağazadan Teslim
+              <Clock className="w-3 h-3 text-cyan-400" /> Hızlı Ziyaret & Mağazada Deneme
+            </span>
+            <span className="inline-flex items-center gap-1 bg-stone-800/80 px-2.5 py-1 rounded-md border border-stone-700">
+              <Truck className="w-3 h-3 text-violet-400" /> Tüm Türkiye'ye Kargo
             </span>
           </div>
         </div>
@@ -265,13 +348,13 @@ export default function StorefrontPage() {
                     : "bg-white text-stone-600 border border-stone-200 hover:border-stone-400"
                 }`}
               >
-                {cat === "all" ? "Tüm Koleksiyon" : cat}
+                {cat === "all" ? "Tüm Ürünler" : cat}
               </button>
             ))}
           </div>
 
           <span className="text-xs text-stone-500 font-medium hidden md:inline">
-            Toplam <strong className="text-stone-900">{filteredProducts.length}</strong> seçkin parça
+            Miss Betyy Butik'te <strong className="text-stone-900">{filteredProducts.length}</strong> aktif parça
           </span>
         </div>
 
@@ -283,20 +366,17 @@ export default function StorefrontPage() {
               className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group"
             >
               <div className="p-4">
-                {/* Product Showcase Visual Placeholder */}
-                <div className="aspect-[3/4] bg-gradient-to-br from-stone-100 to-stone-200 rounded-xl flex flex-col items-center justify-center text-stone-400 mb-4 relative overflow-hidden group-hover:scale-[1.01] transition-transform">
-                  <ShoppingBag className="w-14 h-14 opacity-25 text-stone-600" />
-                  <span className="text-[11px] font-semibold text-stone-500 mt-2">
-                    Misbetyy Butik Özel Seri
+                {/* Visual Card Header */}
+                <div className="aspect-[3/4] bg-gradient-to-br from-stone-100 via-stone-50 to-stone-200 rounded-xl flex flex-col items-center justify-center text-stone-400 mb-4 relative overflow-hidden group-hover:scale-[1.01] transition-transform">
+                  <ShoppingBag className="w-14 h-14 opacity-25 text-stone-700" />
+                  <span className="text-xs font-bold text-stone-600 mt-2">
+                    Miss Betyy Butik
+                  </span>
+                  <span className="text-[10px] text-stone-400">
+                    Orijinal Mağaza Ürünü
                   </span>
 
-                  {product.discountPrice && (
-                    <span className="absolute top-3 left-3 bg-rose-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full shadow-sm">
-                      İNDİRİM
-                    </span>
-                  )}
-
-                  <span className="absolute bottom-3 right-3 bg-white/90 backdrop-blur-sm text-stone-800 text-[10px] font-bold px-2 py-0.5 rounded border border-stone-200">
+                  <span className="absolute bottom-3 right-3 bg-white/90 backdrop-blur-sm text-stone-800 text-[10px] font-bold px-2 py-0.5 rounded border border-stone-200 shadow-sm">
                     {product.sizes.join(", ")}
                   </span>
                 </div>
@@ -305,7 +385,7 @@ export default function StorefrontPage() {
                   <span>{product.category}</span>
                   <span className="text-emerald-700 flex items-center gap-1 font-semibold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    Mağazada Mevcut
+                    Stokta Mevcut
                   </span>
                 </div>
 
@@ -326,22 +406,22 @@ export default function StorefrontPage() {
                 </div>
 
                 {/* Pricing */}
-                <div className="mt-4 flex items-baseline gap-2">
-                  {product.discountPrice ? (
-                    <>
-                      <span className="text-xl font-extrabold text-stone-950">{product.discountPrice} ₺</span>
-                      <span className="text-xs text-stone-400 line-through">{product.price} ₺</span>
-                      <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
-                        %{Math.round(((product.price - product.discountPrice) / product.price) * 100)} İndirim
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-xl font-extrabold text-stone-950">{product.price} ₺</span>
+                <div className="mt-4 flex items-baseline justify-between">
+                  <span className="text-2xl font-extrabold text-stone-950">{product.price} ₺</span>
+                  {product.shopierUrl && (
+                    <a
+                      href={product.shopierUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1"
+                    >
+                      Shopier'da İncele ↗
+                    </a>
                   )}
                 </div>
               </div>
 
-              <div className="p-4 pt-0">
+              <div className="p-4 pt-0 space-y-2">
                 <button
                   onClick={() => {
                     setSelectedProduct(product);
@@ -351,7 +431,7 @@ export default function StorefrontPage() {
                   className="w-full py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm"
                 >
                   <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-                  WhatsApp ile Sor / Sipariş Ver
+                  WhatsApp ile Sor & Sipariş Ver
                 </button>
               </div>
             </div>
@@ -363,7 +443,7 @@ export default function StorefrontPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
-                MAĞAZAMIZI ZİYARET EDİN
+                KONYA KARATAY MAĞAZAMIZ
               </span>
               <h2 className="text-2xl font-bold font-serif text-stone-900 mt-1">
                 {MISBETYY_BOUTIQUE.name}
@@ -400,11 +480,26 @@ export default function StorefrontPage() {
                 </div>
 
                 <div className="flex items-center gap-2.5">
-                  <CreditCard className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <Instagram className="w-4 h-4 text-pink-600 shrink-0" />
+                  <div>
+                    <strong>Resmi Instagram:</strong>
+                    <a 
+                      href="https://www.instagram.com/misbetyy?igsh=MWNiNTc3eWxudDk5bg==" 
+                      target="_blank" 
+                      rel="noreferrer" 
+                      className="text-stone-900 font-bold ml-1.5 hover:underline"
+                    >
+                      @misbetyy
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
                   <div>
                     <strong>Ödeme Seçenekleri:</strong>
                     <span className="text-stone-600 ml-1.5">
-                      {MISBETYY_BOUTIQUE.paymentMethods?.join(", ")}
+                      Banka kartları, Kredi kartı, NFC Temassız, Shopier
                     </span>
                   </div>
                 </div>
@@ -421,36 +516,40 @@ export default function StorefrontPage() {
                   Google Haritalar'da Aç
                 </a>
                 <a
-                  href="https://wa.me/905320532085?text=Merhaba%20Misbetyy%20Butik,%20bilgi%20almak%20istiyorum."
+                  href="https://wa.me/905320532085?text=Merhaba%20Miss%20Betyy%20Butik,%20bilgi%20almak%20istiyorum."
                   target="_blank"
                   rel="noreferrer"
                   className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-2 transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  WhatsApp Canlı Destek
+                  WhatsApp Sipariş & Destek
                 </a>
               </div>
             </div>
 
-            {/* Google Maps / Rating Box */}
+            {/* Google Rating & Location Summary Box */}
             <div className="bg-stone-50 rounded-2xl p-6 border border-stone-200 text-center flex flex-col items-center justify-center">
               <div className="w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center mb-3">
                 <Star className="w-8 h-8 fill-amber-500 text-amber-500" />
               </div>
               <h3 className="text-3xl font-extrabold text-stone-900">5.0 / 5.0</h3>
-              <p className="text-xs text-stone-500 mt-1">Google İşletme Puanı (4 Değerlendirme)</p>
+              <p className="text-xs text-stone-500 mt-1">Google Haritalar Doğrulanmış İşletme</p>
               
-              <div className="w-full bg-white rounded-xl p-3 border border-stone-200 mt-4 text-left text-xs text-stone-600 space-y-1">
+              <div className="w-full bg-white rounded-xl p-3.5 border border-stone-200 mt-4 text-left text-xs text-stone-600 space-y-1.5">
                 <div className="flex items-center justify-between font-semibold text-stone-800">
                   <span>Mağazada Alışveriş</span>
                   <span className="text-emerald-600">✓ Aktif</span>
                 </div>
                 <div className="flex items-center justify-between font-semibold text-stone-800">
-                  <span>Hızlı Ziyaret</span>
+                  <span>Hızlı Ziyaret & Kabin Deneme</span>
                   <span className="text-emerald-600">✓ Aktif</span>
                 </div>
                 <div className="flex items-center justify-between font-semibold text-stone-800">
-                  <span>Temassız NFC Ödeme</span>
+                  <span>NFC & Mobil Ödeme</span>
+                  <span className="text-emerald-600">✓ Aktif</span>
+                </div>
+                <div className="flex items-center justify-between font-semibold text-stone-800">
+                  <span>Shopier Güvenli Ödeme</span>
                   <span className="text-emerald-600">✓ Aktif</span>
                 </div>
               </div>
@@ -490,7 +589,7 @@ export default function StorefrontPage() {
         </a>
 
         <a 
-          href="https://wa.me/905320532085?text=Merhaba%20Misbetyy%20Butik,%20siparis%20vermek%20istiyorum."
+          href="https://wa.me/905320532085?text=Merhaba%20Miss%20Betyy%20Butik,%20siparis%20vermek%20istiyorum."
           target="_blank"
           rel="noreferrer"
           className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm"
@@ -519,16 +618,9 @@ export default function StorefrontPage() {
 
             <div className="my-4 p-3.5 bg-stone-50 rounded-2xl flex items-center justify-between border border-stone-200">
               <span className="text-xs text-stone-600 font-medium">Satış Fiyatı:</span>
-              <div className="text-right">
-                <span className="text-xl font-extrabold text-stone-950">
-                  {selectedProduct.discountPrice || selectedProduct.price} ₺
-                </span>
-                {selectedProduct.discountPrice && (
-                  <span className="block text-[11px] text-stone-400 line-through">
-                    {selectedProduct.price} ₺
-                  </span>
-                )}
-              </div>
+              <span className="text-2xl font-extrabold text-stone-950">
+                {selectedProduct.price} ₺
+              </span>
             </div>
 
             {/* Beden Seçimi */}
@@ -571,22 +663,36 @@ export default function StorefrontPage() {
               </div>
             </div>
 
-            <a
-              href={`https://wa.me/905320532085?text=${formatWhatsAppMessage(
-                selectedProduct,
-                selectedSize,
-                selectedColor
-              )}`}
-              target="_blank"
-              rel="noreferrer"
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-md transition-colors"
-            >
-              <MessageCircle className="w-4 h-4" />
-              WhatsApp ile Bilgi Al & Sipariş Ver
-            </a>
+            <div className="space-y-2">
+              <a
+                href={`https://wa.me/905320532085?text=${formatWhatsAppMessage(
+                  selectedProduct,
+                  selectedSize,
+                  selectedColor
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-md transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                WhatsApp ile Sipariş & Beden Danış
+              </a>
+
+              {selectedProduct.shopierUrl && (
+                <a
+                  href={selectedProduct.shopierUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl flex items-center justify-center gap-2 border border-amber-200 transition-colors"
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  Shopier Üzerinden Kartla Hemen Al
+                </a>
+              )}
+            </div>
 
             <p className="text-[10px] text-center text-stone-400 mt-2">
-              Siparişiniz doğrudan Karatay / Konya mağazamıza iletilir.
+              Siparişiniz Sarıyakup, Karaman Cd. / Karatay Konya mağazamıza iletilir.
             </p>
           </div>
         </div>
