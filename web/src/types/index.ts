@@ -18,7 +18,15 @@ export interface Boutique {
   instagramHandle: string;
   logoUrl?: string;
   themePreset: ThemePreset;
+  address?: string;
+  city?: string;
+  rating?: number;
+  reviewCount?: number;
+  openingHours?: string;
+  paymentMethods?: string[];
+  googleMapsUrl?: string;
 }
+
 
 export interface BrandingProfile {
   id: string;

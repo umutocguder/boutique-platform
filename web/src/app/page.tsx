@@ -1,3 +1,9 @@
+/**
+ * Created by 11hopem (11 Hopem Software Ltd. Şti.)
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11 Hopem Software Proprietary License.
+ */
+
 "use client";
 
 import { useState } from "react";
@@ -15,100 +21,130 @@ import {
   ExternalLink,
   Sliders,
   CheckCircle2,
-  Copy
+  Copy,
+  MapPin,
+  Phone,
+  Star,
+  CreditCard,
+  Wifi,
+  Edit3
 } from "lucide-react";
+import Link from "next/link";
 import { Boutique, Product, ThemePreset, SocialPost } from "@/types";
 
 const INITIAL_BOUTIQUE: Boutique = {
-  id: "b1",
-  name: "Maison Blanche",
-  slug: "maison-blanche",
-  tagline: "Zamansız Zarafet & Özel Tasarım Koleksiyonlar",
-  description: "Doğal İtalyan ketenleri, ipek karışımları ve sofistike modern silüetler.",
-  whatsappNumber: "+905074902605",
-  instagramHandle: "maisonblanche.boutique",
-  themePreset: "luxury"
+  id: "b_misbetyy",
+  name: "Misbetyy Butik",
+  slug: "misbetyy",
+  tagline: "Konya Karatay'ın En Özel Kadın Giyim & Butik Koleksiyonları",
+  description: "Sarıyakup, Karaman Caddesi'ndeki mağazamızda şık elbiseler, takımlar, dış giyim ve modern kombin parçalarını sizlerle buluşturuyoruz.",
+  whatsappNumber: "+905320532085",
+  instagramHandle: "misbetyy",
+  themePreset: "luxury",
+  address: "Sarıyakup, Karaman Cd., 42020 Karatay/Konya",
+  city: "Konya",
+  rating: 5.0,
+  reviewCount: 4,
+  openingHours: "Açık · Kapanış saati: 20:00",
+  paymentMethods: ["Banka kartları", "Kredi kartı", "NFC ile mobil ödeme"],
+  googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya"
 };
 
 const INITIAL_PRODUCTS: Product[] = [
   {
-    id: "p1",
-    boutiqueId: "b1",
-    title: "İpek Karışımlı Kruvaze Ceket",
-    slug: "ipek-kruvaze-ceket",
-    description: "Özel altın düğme detaylı, astarlı ve terzi işçiliği kesim.",
-    price: 3250,
-    discountPrice: 2750,
-    category: "Ceket",
-    sizes: ["S", "M", "L"],
-    colors: ["Krem", "Siyah"],
-    inStock: true,
-    isFeatured: true
-  },
-  {
-    id: "p2",
-    boutiqueId: "b1",
-    title: "Piliseli Keten Palazzo Pantolon",
-    slug: "keten-palazzo-pantolon",
-    description: "Yüksek bel, dökümlü kumaş ve nefes alan yapı.",
-    price: 1850,
-    category: "Pantolon",
-    sizes: ["36", "38", "40"],
-    colors: ["Taş", "Haki"],
-    inStock: true,
-    isFeatured: true
-  },
-  {
-    id: "p3",
-    boutiqueId: "b1",
-    title: "Saten Askılı Gece Elbisesi",
-    slug: "saten-gece-elbisesi",
-    description: "Zarif sırt dekolteli, akıcı kumaş ve özel davet şıklığı.",
-    price: 2400,
+    id: "mb-01",
+    boutiqueId: "b_misbetyy",
+    title: "Saten Dökümlü Kuşaklı Abiye Elbise",
+    slug: "saten-dokumlu-kusakli-abiye-elbise",
+    description: "Özel davetler ve cemiyetler için dökümlü ithal saten kumaş, kuşak ve gizli fermuar detayı.",
+    price: 2450,
     discountPrice: 1950,
-    category: "Elbise",
-    sizes: ["XS", "S", "M"],
-    colors: ["Zümrüt Yeşili", "Bordo"],
+    category: "Elbise & Abiye",
+    sizes: ["36", "38", "40", "42", "44"],
+    colors: ["Zümrüt Yeşili", "Bordo", "Gece Mavisi", "Siyah"],
     inStock: true,
     isFeatured: true
+  },
+  {
+    id: "mb-02",
+    boutiqueId: "b_misbetyy",
+    title: "Keten İkili Yelek & Palazzo Takım",
+    slug: "keten-ikili-yelek-palazzo-takim",
+    description: "Nefes alan doğal keten kumaş. Yüksek bel palazzo pantolon ve kruvaze düğmeli yelek.",
+    price: 2150,
+    discountPrice: 1750,
+    category: "Takım & Ceket",
+    sizes: ["S", "M", "L", "XL"],
+    colors: ["Taş", "Krem", "Haki"],
+    inStock: true,
+    isFeatured: true
+  },
+  {
+    id: "mb-03",
+    boutiqueId: "b_misbetyy",
+    title: "Oversize Klasik Kuşaklı Trençkot",
+    slug: "oversize-klasik-kusakli-trenckot",
+    description: "Su itici lüks gabardin kumaş, apolet detayları, astarlı yapı ve geniş kemer tokası.",
+    price: 2850,
+    discountPrice: 2350,
+    category: "Dış Giyim",
+    sizes: ["Standart (36-44)"],
+    colors: ["Camel", "Haki", "Siyah"],
+    inStock: true,
+    isFeatured: true
+  },
+  {
+    id: "mb-04",
+    boutiqueId: "b_misbetyy",
+    title: "Çizgili Poplin Oversize Tunik Gömlek",
+    slug: "cizgili-poplin-oversize-tunik-gomlek",
+    description: "%100 koton poplin kumaş, dökümlü kalıp, manşetli ve gizli patlı modern tasarım.",
+    price: 1250,
+    discountPrice: 950,
+    category: "Tunik & Gömlek",
+    sizes: ["38", "40", "42", "44"],
+    colors: ["Mavi Çizgili", "Pembe Çizgili"],
+    inStock: true,
+    isFeatured: false
   }
 ];
 
 const INITIAL_POSTS: SocialPost[] = [
   {
     id: "post1",
-    boutiqueId: "b1",
+    boutiqueId: "b_misbetyy",
     platform: "instagram",
-    caption: "Sonbaharın en zarif dokunuşu: İpek Kruvaze Ceketimiz şimdi sınırlı sayıda mağazamızda ve web sitemizde! 🤍 Bio'daki linke tıklayarak WhatsApp üzerinden anında sipariş oluşturabilirsiniz.",
-    hashtags: ["butikstil", "zamansizmoda", "ceketkombinleri", "sonbaharmodasi"],
+    caption: "Yeni sezonun en göz alıcı parçası: Saten Dökümlü Abiye Elbisemiz Konya Karatay mağazamızda ve web vitrinimizde yayında! 💚 Hızlı ziyaret ve deneme için mağazamıza bekliyoruz. WhatsApp üzerinden de sipariş verebilirsiniz.",
+    hashtags: ["misbetyy", "konyabutik", "karataybutik", "abiyeelbise", "konyamoda"],
     status: "scheduled",
     scheduledAt: "Bugün 18:30"
   },
   {
     id: "post2",
-    boutiqueId: "b1",
-    platform: "tiktok",
-    caption: "Keten palazzo pantolonla 3 farklı ofis kombini hazırladık! Hangisi senin tarzın? Yorumlarda buluşalım. ✨",
-    hashtags: ["kombinonerisi", "ofisstili", "butik", "moda"],
+    boutiqueId: "b_misbetyy",
+    platform: "instagram",
+    caption: "Keten İkili Takımımızın duruşu ve zarafeti! Mağazamızda NFC temassız veya kredi kartı ile güvenle alışveriş yapabilirsiniz. ✨",
+    hashtags: ["misbetyybutik", "ketentakim", "yazmodasi", "konyagiyim"],
     status: "draft"
   }
 ];
 
 export default function DashboardPage() {
-  const [activeTab, setActiveTab] = useState<"store" | "branding" | "social">("store");
+  const [activeTab, setActiveTab] = useState<"store" | "branding" | "social" | "google">("store");
+  const [boutique, setBoutique] = useState<Boutique>(INITIAL_BOUTIQUE);
   const [selectedTheme, setSelectedTheme] = useState<ThemePreset>("luxury");
   const [brandColor, setBrandColor] = useState("#1A1A1A");
   const [accentColor, setAccentColor] = useState("#D4AF37");
   const [copiedCaptionId, setCopiedCaptionId] = useState<string | null>(null);
 
   // Social AI Generator state
-  const [aiProduct, setAiProduct] = useState("İpek Kruvaze Ceket");
-  const [aiTone, setAiTone] = useState("Lüks & Zarafet Odaklı");
+  const [aiProduct, setAiProduct] = useState("Saten Dökümlü Abiye Elbise");
+  const [aiTone, setAiTone] = useState("Zarif & Samimi Butik Dili");
   const [generatedCaption, setGeneratedCaption] = useState("");
 
   const handleGenerateCaption = () => {
     setGeneratedCaption(
-      `Zarafetin en asil hali: ${aiProduct} ile bu sezon tüm bakışlar üzerinizde olacak. ✨ Özenle seçilmiş dokular ve kusursuz terzi işçiliği Maison Blanche'da sizi bekliyor. Hemen keşfetmek ve gardırobunuza zamansız bir parça eklemek için profilimizdeki linke dokunun! 🤍`
+      `Misbetyy Butik'te zarafetin yeni tanımı: ${aiProduct}! ✨ Özel davetlerinizde ve günlük kombinlerinizde stilinizi ön plana çıkaracak bu eşsiz parça Karatay / Konya mağazamızda sizleri bekliyor. Kapanış saatimiz 20:00'ye kadar mağazamızda deneyebilir veya bio'daki WhatsApp linkimizden anında sipariş verebilirsiniz! 🤍 #misbetyy #konyabutik`
     );
   };
 
@@ -125,361 +161,610 @@ export default function DashboardPage() {
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-stone-900 text-amber-400 flex items-center justify-center font-bold text-lg shadow-sm">
-              B
+              M
             </div>
             <div>
-              <h1 className="font-bold text-base leading-tight">Boutique Studio</h1>
-              <p className="text-xs text-stone-500">Maison Blanche Butik Yönetim Masası</p>
+              <h1 className="font-bold text-base leading-tight flex items-center gap-2">
+                {boutique.name}
+                <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
+                  Canlıda
+                </span>
+              </h1>
+              <p className="text-xs text-stone-500">
+                {boutique.address ? `${boutique.city} • Yönetim ve Tasarım Masası` : "Butik Yönetim Masası"}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-xl">
-            <button
-              onClick={() => setActiveTab("store")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === "store" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
-              }`}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-xl">
+              <button
+                onClick={() => setActiveTab("store")}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  activeTab === "store" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Vitrin</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab("google")}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  activeTab === "google" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5 text-rose-500" />
+                <span className="hidden sm:inline">Google İşletme</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab("branding")}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  activeTab === "branding" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5 text-amber-500" />
+                <span className="hidden sm:inline">Marka Stüdyosu</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab("social")}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  activeTab === "social" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <Instagram className="w-3.5 h-3.5 text-pink-500" />
+                <span className="hidden sm:inline">Sosyal Medya AI</span>
+              </button>
+            </div>
+
+            <Link
+              href={`/store/${boutique.slug}`}
+              target="_blank"
+              className="flex items-center gap-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold px-3 py-2 rounded-xl transition-all shadow-sm"
             >
-              <Layout className="w-3.5 h-3.5" />
-              Dinamik Vitrin
-            </button>
-            <button
-              onClick={() => setActiveTab("branding")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === "branding" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              Marka Kimliği
-            </button>
-            <button
-              onClick={() => setActiveTab("social")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === "social" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
-              }`}
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              Sosyal Medya & AI
-            </button>
+              <span>Canlı Vitrin</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Link>
           </div>
         </div>
       </header>
 
-      {/* Main Content Area */}
+      {/* Main Container */}
       <main className="max-w-7xl mx-auto px-4 py-8">
-        {/* TAB 1: DİNAMİK VİTRİN MOTORU */}
+        {/* TAB 1: STORE PREVIEW & CATALOG */}
         {activeTab === "store" && (
-          <div className="space-y-8">
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-6">
+            {/* Quick Hero Banner */}
+            <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-600">Tema & Şablon Motoru</span>
-                <h2 className="text-xl font-bold mt-1">Butik Vitrin Şablonu</h2>
-                <p className="text-sm text-stone-500 mt-0.5">Tek tıkla butiğinize en uygun görsel kimliği ve vitrin temasını seçin.</p>
+                <div className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 rounded-full text-xs font-bold mb-2">
+                  <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                  5.0 Google İşletme Puanı (4 Yorum) • Karatay / Konya
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-bold font-serif text-stone-900">
+                  {boutique.name} Vitrini
+                </h2>
+                <p className="text-xs sm:text-sm text-stone-600 mt-1 max-w-xl">
+                  {boutique.tagline} • Müşterileriniz doğrudan WhatsApp üzerinden beden seçip sipariş verebilir.
+                </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                {(["luxury", "minimal", "streetwear", "bohemian"] as ThemePreset[]).map((theme) => (
-                  <button
-                    key={theme}
-                    onClick={() => setSelectedTheme(theme)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold capitalize border transition-all ${
-                      selectedTheme === theme 
-                        ? "border-stone-900 bg-stone-900 text-white" 
-                        : "border-stone-200 bg-white hover:border-stone-400 text-stone-700"
-                    }`}
-                  >
-                    {theme}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href={`/store/${boutique.slug}`}
+                  target="_blank"
+                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-sm transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Vitrine Git & WhatsApp Test Et
+                </Link>
+                <button
+                  onClick={() => setActiveTab("google")}
+                  className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold rounded-xl flex items-center gap-2 transition-colors border border-stone-300"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  Bilgileri Düzenle
+                </button>
               </div>
             </div>
 
-            {/* Live Storefront Mockup Preview */}
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm">
-              <div className="bg-stone-900 text-white p-6 text-center">
-                <p className="text-xs uppercase tracking-widest text-amber-300 font-semibold mb-1">
-                  {selectedTheme === "luxury" && "✦ LUXURY & COUTURE THEME ✦"}
-                  {selectedTheme === "minimal" && "— MINIMALIST STUDIO THEME —"}
-                  {selectedTheme === "streetwear" && "/// STREETWEAR & URBAN THEME ///"}
-                  {selectedTheme === "bohemian" && "❀ BOHEMIAN NATURE THEME ❀"}
-                </p>
-                <h3 className="text-2xl md:text-3xl font-serif font-bold tracking-tight">
-                  {INITIAL_BOUTIQUE.name}
-                </h3>
-                <p className="text-sm text-stone-300 mt-2 max-w-md mx-auto">
-                  {INITIAL_BOUTIQUE.tagline}
-                </p>
-                <div className="flex justify-center items-center gap-4 mt-4">
-                  <span className="inline-flex items-center gap-1.5 text-xs text-amber-300">
-                    <Instagram className="w-3.5 h-3.5" /> @{INITIAL_BOUTIQUE.instagramHandle}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-semibold">
-                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp Sipariş Hattı
-                  </span>
-                </div>
-              </div>
-
-              {/* Product Showcase */}
-              <div className="p-6 md:p-8">
-                <div className="flex items-center justify-between mb-6">
-                  <h4 className="text-lg font-bold">Öne Çıkan Koleksiyon</h4>
-                  <span className="text-xs text-stone-500 font-medium">3 Ürün Listeleniyor</span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {INITIAL_PRODUCTS.map((prod) => (
-                    <div key={prod.id} className="group border border-stone-100 rounded-xl p-4 bg-stone-50/50 hover:bg-white hover:shadow-md transition-all">
-                      <div className="aspect-[3/4] bg-stone-200 rounded-lg flex items-center justify-center text-stone-400 mb-4 relative overflow-hidden">
-                        <ShoppingBag className="w-8 h-8 opacity-40" />
-                        {prod.discountPrice && (
-                          <span className="absolute top-2 left-2 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-                            İNDİRİM
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">{prod.category}</span>
-                      <h5 className="font-bold text-sm text-stone-900 mt-0.5">{prod.title}</h5>
-                      <p className="text-xs text-stone-500 mt-1 line-clamp-2">{prod.description}</p>
-                      
-                      <div className="mt-3 flex items-baseline gap-2">
-                        {prod.discountPrice ? (
-                          <>
-                            <span className="text-base font-extrabold text-stone-900">{prod.discountPrice} ₺</span>
-                            <span className="text-xs text-stone-400 line-through">{prod.price} ₺</span>
-                          </>
-                        ) : (
-                          <span className="text-base font-extrabold text-stone-900">{prod.price} ₺</span>
-                        )}
-                      </div>
-
-                      <a
-                        href={`https://wa.me/${INITIAL_BOUTIQUE.whatsappNumber}?text=Merhaba,%20${encodeURIComponent(prod.title)}%20siparişi%20vermek%20istiyorum.`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-4 w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-bold transition-colors"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        WhatsApp ile Sipariş Ver
-                      </a>
+            {/* Product Showcase Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {INITIAL_PRODUCTS.map((prod) => (
+                <div key={prod.id} className="bg-white rounded-2xl border border-stone-200 overflow-hidden p-4 shadow-sm flex flex-col justify-between">
+                  <div>
+                    <div className="aspect-[3/4] bg-stone-100 rounded-xl flex flex-col items-center justify-center text-stone-400 mb-3 relative">
+                      <ShoppingBag className="w-10 h-10 opacity-30" />
+                      <span className="text-[10px] font-semibold text-stone-500 mt-1">Misbetyy Koleksiyonu</span>
+                      {prod.discountPrice && (
+                        <span className="absolute top-2 left-2 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                          İndirim
+                        </span>
+                      )}
                     </div>
-                  ))}
+                    <span className="text-[10px] font-bold text-amber-700 uppercase">{prod.category}</span>
+                    <h3 className="font-bold text-sm text-stone-900 mt-0.5 line-clamp-1">{prod.title}</h3>
+                    <p className="text-xs text-stone-500 mt-1 line-clamp-2">{prod.description}</p>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between">
+                    <div>
+                      <span className="text-base font-extrabold text-stone-900">{prod.discountPrice || prod.price} ₺</span>
+                      {prod.discountPrice && (
+                        <span className="text-xs text-stone-400 line-through ml-1.5">{prod.price} ₺</span>
+                      )}
+                    </div>
+                    <Link
+                      href={`/store/${boutique.slug}`}
+                      className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      WhatsApp
+                    </Link>
+                  </div>
                 </div>
-              </div>
+              ))}
             </div>
           </div>
         )}
 
-        {/* TAB 2: MARKA KİMLİĞİ STÜDYOSU */}
-        {activeTab === "branding" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-6">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-600">Görsel Standartlar</span>
-                <h3 className="text-lg font-bold mt-1">Renk & Tipografi Paleti</h3>
-                <p className="text-xs text-stone-500 mt-1">Butiğinizin tüm platformlarda tutarlı görünmesini sağlayan renk ve yazı tipleri.</p>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-stone-600 mb-1">Ana Renk (Primary)</label>
-                  <div className="flex items-center gap-2">
-                    <input 
-                      type="color" 
-                      value={brandColor} 
-                      onChange={(e) => setBrandColor(e.target.value)}
-                      className="w-8 h-8 rounded border border-stone-300 cursor-pointer"
-                    />
-                    <input 
-                      type="text" 
-                      value={brandColor} 
-                      onChange={(e) => setBrandColor(e.target.value)}
-                      className="text-xs font-mono p-2 border border-stone-200 rounded-lg flex-1"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-600 mb-1">Vurgu Rengi (Accent)</label>
-                  <div className="flex items-center gap-2">
-                    <input 
-                      type="color" 
-                      value={accentColor} 
-                      onChange={(e) => setAccentColor(e.target.value)}
-                      className="w-8 h-8 rounded border border-stone-300 cursor-pointer"
-                    />
-                    <input 
-                      type="text" 
-                      value={accentColor} 
-                      onChange={(e) => setAccentColor(e.target.value)}
-                      className="text-xs font-mono p-2 border border-stone-200 rounded-lg flex-1"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Story / Post Mockup Generator */}
-            <div className="md:col-span-2 bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+        {/* TAB 2: GOOGLE BUSINESS PROFILE & STORE SETTINGS */}
+        {activeTab === "google" && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {/* Live Google Business Card */}
+            <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold">Instagram Story & Post Şablon Önizlemesi</h3>
-                  <p className="text-xs text-stone-500">Seçtiğiniz renk paleti ve tipografi doğrudan şablona uygulanır.</p>
-                </div>
-                <span className="text-xs bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-full">
-                  Otomatik Üretim
+                <span className="text-xs font-bold uppercase tracking-wider text-rose-600 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5" /> Google Haritalar Kartı
+                </span>
+                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                  Doğrulanmış
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4">
-                {/* Story Template */}
-                <div 
-                  style={{ backgroundColor: brandColor }}
-                  className="aspect-[9/16] rounded-2xl p-6 text-white flex flex-col justify-between shadow-lg relative overflow-hidden"
-                >
-                  <div className="flex justify-between items-center text-xs opacity-75">
-                    <span>Maison Blanche</span>
-                    <span>YENİ SEZON</span>
+              <div className="border-b border-stone-100 pb-4">
+                <h3 className="text-2xl font-bold font-serif text-stone-900">{boutique.name}</h3>
+                <p className="text-xs text-stone-500 mt-0.5">Kadın Giyim & Butik Mağazası</p>
+
+                <div className="flex items-center gap-1.5 mt-2">
+                  <div className="flex text-amber-500">
+                    {[...Array(5)].map((_, i) => (
+                      <Star key={i} className="w-4 h-4 fill-amber-500 text-amber-500" />
+                    ))}
                   </div>
-                  <div className="text-center my-auto">
-                    <div 
-                      style={{ color: accentColor }}
-                      className="text-xs tracking-widest font-bold uppercase mb-1"
-                    >
-                      Kapsül Koleksiyon
-                    </div>
-                    <div className="text-2xl font-serif font-bold">
-                      Zarafet & Konfor
-                    </div>
-                    <p className="text-xs text-stone-300 mt-2">
-                      Sınırlı sayıda üretilen keten parçalar mağazamızda.
-                    </p>
-                  </div>
-                  <div className="text-center">
-                    <span className="inline-block bg-white/20 backdrop-blur-md text-[11px] font-bold px-4 py-1.5 rounded-full">
-                      Yukarı Kaydır / Link Bio'da
+                  <span className="font-extrabold text-sm text-stone-900">5,0</span>
+                  <span className="text-xs text-stone-500">(4 yorum)</span>
+                </div>
+              </div>
+
+              <div className="space-y-3 text-xs text-stone-700">
+                <div className="flex items-start gap-2">
+                  <MapPin className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                  <span>{boutique.address}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="font-semibold text-emerald-700">{boutique.openingHours}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="font-bold">{boutique.whatsappNumber}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Instagram className="w-4 h-4 text-pink-500 shrink-0" />
+                  <a href="https://www.instagram.com/misbetyy" target="_blank" rel="noreferrer" className="hover:underline">
+                    instagram.com/{boutique.instagramHandle}
+                  </a>
+                </div>
+              </div>
+
+              <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200">
+                <span className="text-[11px] font-bold text-stone-600 uppercase tracking-wider block mb-2">
+                  Kabul Edilen Ödeme Yöntemleri
+                </span>
+                <div className="flex flex-wrap gap-1.5 text-xs text-stone-700">
+                  {boutique.paymentMethods?.map((pm, i) => (
+                    <span key={i} className="bg-white px-2.5 py-1 rounded-lg border border-stone-200 font-medium">
+                      ✓ {pm}
                     </span>
-                  </div>
-                </div>
-
-                {/* Post Square Template */}
-                <div 
-                  style={{ backgroundColor: brandColor }}
-                  className="aspect-square rounded-2xl p-6 text-white flex flex-col justify-between shadow-lg"
-                >
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-bold tracking-wider">MAISON BLANCHE</span>
-                    <span style={{ color: accentColor }} className="font-bold text-xs">ÖZEL SEÇKİ</span>
-                  </div>
-                  <div className="text-center py-6">
-                    <div className="text-xl font-serif font-bold">
-                      İpek Kruvaze Ceket
-                    </div>
-                    <div style={{ color: accentColor }} className="text-lg font-bold mt-1">
-                      2.750 ₺
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-stone-300 border-t border-white/10 pt-3">
-                    <span>Hızlı WhatsApp Siparişi</span>
-                    <span>Ücretsiz Kargo</span>
-                  </div>
+                  ))}
                 </div>
               </div>
+
+              <a
+                href={boutique.googleMapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Google Haritalar'da Görüntüle
+              </a>
             </div>
-          </div>
-        )}
 
-        {/* TAB 3: SOSYAL MEDYA & AI PLANLAYICI */}
-        {activeTab === "social" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {/* AI Caption Generator */}
-            <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-              <div className="flex items-center gap-2 text-amber-600">
-                <Sparkles className="w-5 h-5" />
-                <h3 className="font-bold text-base text-stone-900">AI Gönderi Metni & Hashtag Üretici</h3>
-              </div>
-              <p className="text-xs text-stone-500">Butik ürünleriniz için saniyeler içinde etkileşimi artıran sosyal medya metni üretin.</p>
+            {/* Dynamic Store Information Editor Form */}
+            <div className="lg:col-span-2 bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm">
+              <h3 className="text-xl font-bold text-stone-900 mb-1">Butik ve İşletme Bilgilerini Düzenle</h3>
+              <p className="text-xs text-stone-500 mb-6">
+                Burada yapacağınız değişiklikler vitrin sayfasında ve WhatsApp sipariş şablonlarında dinamik olarak güncellenir.
+              </p>
 
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-stone-600 mb-1">Ürün / Koleksiyon</label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Butik Adı</label>
                   <input
                     type="text"
-                    value={aiProduct}
-                    onChange={(e) => setAiProduct(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    value={boutique.name}
+                    onChange={(e) => setBoutique({ ...boutique, name: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-stone-900"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-stone-600 mb-1">Marka Dili & Tonu</label>
-                  <select
-                    value={aiTone}
-                    onChange={(e) => setAiTone(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
-                  >
-                    <option>Lüks & Zarafet Odaklı</option>
-                    <option>Samimi & Sıcak Butik Dili</option>
-                    <option>Sokak Modası & Enerjik</option>
-                  </select>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Şehir & İlçe</label>
+                  <input
+                    type="text"
+                    value={boutique.city}
+                    onChange={(e) => setBoutique({ ...boutique, city: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  />
                 </div>
 
-                <button
-                  onClick={handleGenerateCaption}
-                  className="w-full py-2.5 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  Yapay Zeka ile Metin Üret
-                </button>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Açık Adres</label>
+                  <input
+                    type="text"
+                    value={boutique.address}
+                    onChange={(e) => setBoutique({ ...boutique, address: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  />
+                </div>
 
-                {generatedCaption && (
-                  <div className="mt-4 p-3 bg-stone-50 border border-stone-200 rounded-xl text-xs leading-relaxed text-stone-800 relative">
-                    <p>{generatedCaption}</p>
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">WhatsApp & Telefon Numarası</label>
+                  <input
+                    type="text"
+                    value={boutique.whatsappNumber}
+                    onChange={(e) => setBoutique({ ...boutique, whatsappNumber: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Instagram Kullanıcı Adı</label>
+                  <input
+                    type="text"
+                    value={boutique.instagramHandle}
+                    onChange={(e) => setBoutique({ ...boutique, instagramHandle: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Çalışma & Kapanış Saati</label>
+                  <input
+                    type="text"
+                    value={boutique.openingHours}
+                    onChange={(e) => setBoutique({ ...boutique, openingHours: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Google Haritalar Linki</label>
+                  <input
+                    type="text"
+                    value={boutique.googleMapsUrl}
+                    onChange={(e) => setBoutique({ ...boutique, googleMapsUrl: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Slogan / Tanıtım Başlığı</label>
+                  <textarea
+                    rows={2}
+                    value={boutique.tagline}
+                    onChange={(e) => setBoutique({ ...boutique, tagline: e.target.value })}
+                    className="w-full text-xs p-2.5 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-stone-900"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-6 flex justify-end">
+                <button
+                  onClick={() => alert("Bilgiler yerel oturumunuzda başarıyla güncellendi! Vitrin sayfasını inceleyebilirsiniz.")}
+                  className="px-6 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl shadow-sm transition-colors"
+                >
+                  Değişiklikleri Kaydet
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: BRANDING STUDIO & STORY PREVIEW */}
+        {activeTab === "branding" && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {/* Color Palette Controls */}
+            <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm space-y-6">
+              <div>
+                <h3 className="font-bold text-lg text-stone-900">Marka Renk Paleti</h3>
+                <p className="text-xs text-stone-500 mt-1">
+                  Butiğinizin hikaye şablonları ve vitrin rengini anlık özelleştirin.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-2">Ana Marka Rengi</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    value={brandColor}
+                    onChange={(e) => setBrandColor(e.target.value)}
+                    className="w-10 h-10 rounded-xl cursor-pointer border border-stone-200 p-0.5"
+                  />
+                  <input
+                    type="text"
+                    value={brandColor}
+                    onChange={(e) => setBrandColor(e.target.value)}
+                    className="text-xs font-mono px-3 py-2 border border-stone-200 rounded-xl w-28 uppercase"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-2">Vurgu / Gold Rengi</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    value={accentColor}
+                    onChange={(e) => setAccentColor(e.target.value)}
+                    className="w-10 h-10 rounded-xl cursor-pointer border border-stone-200 p-0.5"
+                  />
+                  <input
+                    type="text"
+                    value={accentColor}
+                    onChange={(e) => setAccentColor(e.target.value)}
+                    className="text-xs font-mono px-3 py-2 border border-stone-200 rounded-xl w-28 uppercase"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-2">Hazır Tema Presetleri</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: "luxury", label: "Lüks Gold & Noir", p: "#1A1A1A", a: "#D4AF37" },
+                    { id: "minimal", label: "Modern Taş Minimal", p: "#292524", a: "#A8A29E" },
+                    { id: "streetwear", label: "Rose & Vizon", p: "#831843", a: "#F472B6" },
+                    { id: "bohemian", label: "Sıcak Terakota", p: "#7C2D12", a: "#FB923C" }
+                  ].map((t) => (
                     <button
-                      onClick={() => copyToClipboard(generatedCaption, "ai-generated")}
-                      className="mt-2 text-[11px] font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1"
+                      key={t.id}
+                      onClick={() => {
+                        setSelectedTheme(t.id as ThemePreset);
+                        setBrandColor(t.p);
+                        setAccentColor(t.a);
+                      }}
+                      className={`p-3 rounded-2xl border text-left text-xs transition-all ${
+                        selectedTheme === t.id ? "border-stone-900 bg-stone-50 font-bold shadow-sm" : "border-stone-200 hover:border-stone-300"
+                      }`}
                     >
-                      {copiedCaptionId === "ai-generated" ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                      {copiedCaptionId === "ai-generated" ? "Kopyalandı!" : "Metni Kopyala"}
+                      <div className="flex gap-1.5 mb-1.5">
+                        <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: t.p }}></span>
+                        <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: t.a }}></span>
+                      </div>
+                      <span>{t.label}</span>
                     </button>
-                  </div>
-                )}
+                  ))}
+                </div>
               </div>
             </div>
 
-            {/* Scheduled Posts Calendar / Queue */}
-            <div className="md:col-span-2 bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
+            {/* Live Instagram Story & Post Preview */}
+            <div className="lg:col-span-2 bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm">
+              <div className="flex items-center justify-between mb-6">
                 <div>
-                  <h3 className="text-base font-bold">Planlanan Gönderiler & İçerik Takvimi</h3>
-                  <p className="text-xs text-stone-500">Instagram ve TikTok için zamanlanan gönderileriniz.</p>
+                  <h3 className="font-bold text-lg text-stone-900">Canlı Instagram Şablon Önizleme</h3>
+                  <p className="text-xs text-stone-500">Seçtiğiniz renk paleti ve Misbetyy Butik bilgileriyle render edilir.</p>
                 </div>
-                <span className="text-xs font-bold bg-stone-100 px-3 py-1.5 rounded-full flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-stone-600" />
-                  Haftalık Görünüm
+                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-pink-50 text-pink-700 border border-pink-200">
+                  @misbetyy
                 </span>
               </div>
 
-              <div className="space-y-4 pt-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center justify-items-center">
+                {/* 9:16 Instagram Story Preview */}
+                <div 
+                  className="w-64 h-[440px] rounded-3xl p-5 shadow-2xl flex flex-col justify-between relative overflow-hidden transition-all"
+                  style={{ backgroundColor: brandColor, color: "#FFFFFF" }}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold tracking-widest text-[11px]" style={{ color: accentColor }}>
+                      {boutique.name.toUpperCase()}
+                    </span>
+                    <span className="text-[10px] opacity-70">KONYA</span>
+                  </div>
+
+                  <div className="my-auto text-center">
+                    <div className="w-24 h-24 mx-auto rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center mb-3 border border-white/20">
+                      <ShoppingBag className="w-10 h-10" style={{ color: accentColor }} />
+                    </div>
+                    <span className="text-[10px] uppercase tracking-widest font-semibold opacity-80">
+                      YENİ SEZON KOLEKSİYONU
+                    </span>
+                    <h4 className="text-base font-bold font-serif mt-1">
+                      Saten Abiye & Takımlar
+                    </h4>
+                    <p className="text-[11px] opacity-80 mt-1 max-w-[180px] mx-auto">
+                      Sarıyakup, Karaman Cd. mağazamızda sizi bekliyor.
+                    </p>
+                  </div>
+
+                  <div className="text-center pt-3 border-t border-white/10">
+                    <span 
+                      className="inline-block px-4 py-1.5 rounded-full text-[11px] font-bold shadow-sm"
+                      style={{ backgroundColor: accentColor, color: "#1A1A1A" }}
+                    >
+                      WhatsApp'tan Sipariş Ver ↗
+                    </span>
+                    <p className="text-[9px] opacity-60 mt-1">0532 053 20 85</p>
+                  </div>
+                </div>
+
+                {/* 1:1 Square Post Preview */}
+                <div 
+                  className="w-64 h-64 rounded-3xl p-5 shadow-xl flex flex-col justify-between relative overflow-hidden border border-stone-200 transition-all"
+                  style={{ backgroundColor: "#FFFFFF", color: "#1A1A1A" }}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-extrabold tracking-wider text-xs" style={{ color: brandColor }}>
+                      {boutique.name.toUpperCase()}
+                    </span>
+                    <span className="text-[10px] text-stone-500 font-medium">@misbetyy</span>
+                  </div>
+
+                  <div className="text-center my-auto">
+                    <div className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded mb-1">
+                      ⭐ 5.0 Google Puanı
+                    </div>
+                    <h4 className="text-sm font-bold font-serif leading-tight">
+                      Özel Tasarım Dökümlü Parçalar
+                    </h4>
+                    <p className="text-[10px] text-stone-500 mt-1">
+                      Karatay, Konya • NFC & Kredi Kartı Geçerlidir
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[10px] font-bold pt-2 border-t border-stone-100">
+                    <span className="text-emerald-600">Açık (Kapanış 20:00)</span>
+                    <span style={{ color: brandColor }}>misbetyy.com ↗</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: SOCIAL MEDIA & AI PLANNER */}
+        {activeTab === "social" && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {/* AI Generator Box */}
+            <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm space-y-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-600 flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5" /> Butik Yapay Zekâ Asistanı
+                </span>
+                <h3 className="font-bold text-lg text-stone-900 mt-1">Instagram İçerik & Caption Üretici</h3>
+                <p className="text-xs text-stone-500 mt-1">
+                  Misbetyy Butik ürünleri için tek tıkla yüksek etkileşimli paylaşım metni ve hashtag oluşturun.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1.5">Öne Çıkarılacak Ürün</label>
+                <select
+                  value={aiProduct}
+                  onChange={(e) => setAiProduct(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-xl border border-stone-200 bg-white"
+                >
+                  {INITIAL_PRODUCTS.map((p) => (
+                    <option key={p.id} value={p.title}>{p.title} ({p.category})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1.5">İçerik Tonu</label>
+                <select
+                  value={aiTone}
+                  onChange={(e) => setAiTone(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-xl border border-stone-200 bg-white"
+                >
+                  <option value="Zarif & Samimi Butik Dili">Zarif & Samimi Butik Dili (Önerilen)</option>
+                  <option value="Özel İndirim & Fırsat Vurgusu">Özel İndirim & Fırsat Vurgusu</option>
+                  <option value="Konya Mağaza Ziyareti Çağrısı">Konya Mağaza Ziyareti & Deneme Çağrısı</option>
+                </select>
+              </div>
+
+              <button
+                onClick={handleGenerateCaption}
+                className="w-full py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                Yapay Zekâ ile Üret
+              </button>
+
+              {generatedCaption && (
+                <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200 mt-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] font-bold text-stone-500 uppercase">Üretilen Gönderi Metni</span>
+                    <button
+                      onClick={() => copyToClipboard(generatedCaption, "ai-caption")}
+                      className="text-xs text-stone-700 font-bold hover:text-stone-950 flex items-center gap-1"
+                    >
+                      {copiedCaptionId === "ai-caption" ? (
+                        <>
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Kopyalandı
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" /> Kopyala
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-xs text-stone-700 leading-relaxed">{generatedCaption}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Scheduled Posts Feed */}
+            <div className="lg:col-span-2 bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h3 className="font-bold text-lg text-stone-900">Haftalık Yayın Akışı</h3>
+                  <p className="text-xs text-stone-500">Planlanmış @misbetyy sosyal medya içerikleri</p>
+                </div>
+                <button
+                  onClick={() => alert("Yeni gönderi planlama modalı açıldı.")}
+                  className="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Yeni Paylaşım Ekle
+                </button>
+              </div>
+
+              <div className="space-y-4">
                 {INITIAL_POSTS.map((post) => (
-                  <div key={post.id} className="p-4 rounded-xl border border-stone-200 bg-stone-50/50 space-y-2">
-                    <div className="flex items-center justify-between">
+                  <div key={post.id} className="p-4 rounded-2xl border border-stone-200 hover:border-stone-300 transition-all bg-stone-50/50">
+                    <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
-                        {post.platform === "instagram" && <Instagram className="w-4 h-4 text-pink-600" />}
-                        {post.platform === "tiktok" && <Share2 className="w-4 h-4 text-stone-900" />}
-                        <span className="text-xs font-bold capitalize">{post.platform}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-pink-100 text-pink-800">
+                          {post.platform}
+                        </span>
+                        {post.scheduledAt && (
+                          <span className="text-[11px] text-stone-500 flex items-center gap-1 font-medium">
+                            <Clock className="w-3 h-3" /> {post.scheduledAt}
+                          </span>
+                        )}
                       </div>
-                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                        post.status === "scheduled" ? "bg-amber-100 text-amber-800" : "bg-stone-200 text-stone-700"
-                      }`}>
-                        {post.status === "scheduled" ? `⏳ ${post.scheduledAt}` : "Taslak"}
-                      </span>
+                      <button
+                        onClick={() => copyToClipboard(post.caption, post.id)}
+                        className="text-xs text-stone-600 hover:text-stone-900 flex items-center gap-1"
+                      >
+                        {copiedCaptionId === post.id ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        <span className="text-[11px]">Kopyala</span>
+                      </button>
                     </div>
 
                     <p className="text-xs text-stone-800 leading-relaxed">{post.caption}</p>
 
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {post.hashtags.map((tag) => (
-                        <span key={tag} className="text-[11px] text-stone-500 font-medium">
+                    <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                      {post.hashtags.map((tag, i) => (
+                        <span key={i} className="text-[11px] text-blue-600 hover:underline">
                           #{tag}
                         </span>
                       ))}

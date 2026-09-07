@@ -74,3 +74,40 @@ This log records all architectural decisions, implementations, and verified stat
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: Live and publicly accessible on Vercel.
 
+### [2026-09-07 16:19] Rebranding & Production Deployment for Misbetyy Butik (Konya Karatay)
+- **Goal & Purpose**: Align the boutique platform with the verified Google Business Profile for `Misbetyy Butik` (Konya Karatay), including working hours, 5.0 Google rating, contact/WhatsApp links, and live Vercel domains.
+- **Implementation Highlights**:
+  1. **Google Business Profile & Store Metadata**:
+     - Name: `Misbetyy Butik`
+     - Address: `Sarıyakup, Karaman Cd., 42020 Karatay/Konya`
+     - Working Hours: `Açık · Kapanış saati: 20:00` (Fast visit & In-store shopping)
+     - Contact & WhatsApp: `0532 053 20 85` (`+905320532085`)
+     - Instagram: `@misbetyy` (`https://www.instagram.com/misbetyy`)
+     - Rating: `5.0 (4 Google Reviews)`
+     - Payment Methods: `Banka kartları, Kredi kartı, NFC ile mobil ödeme`
+  2. **Storefront & Catalog Engine (`web/src/app/store/[slug]/page.tsx`)**:
+     - Updated catalog with authentic women's boutique items: Satin evening dresses, linen sets, trench coats, and poplin tunics.
+     - Direct WhatsApp order link formatted with product name, selected size, and color to `+905320532085`.
+     - Google 5.0 badge, location directions link, and mobile bottom quick-action bar (Ara, Yol Tarifi, Instagram, WhatsApp).
+  3. **Management Dashboard & Branding Studio (`web/src/app/page.tsx`)**:
+     - Interactive Google Business card and real-time store details editor.
+     - Instagram Story (9:16) & Post (1:1) live aesthetic preview templates branded for Misbetyy.
+     - AI Caption & Hashtag generator tailored for Misbetyy Butik and Konya local market.
+  4. **Vercel Production Deployment & Aliases**:
+     - Renamed Vercel project to `misbetyy-butik`.
+     - Live Primary Alias: `https://misbetyy-butik.vercel.app`
+     - Live Secondary Alias: `https://misbetyy.vercel.app`
+     - Verified `HTTP/2 200` responses on root (`/`) and store route (`/store/misbetyy`).
+  5. **Automated Testing & Database**:
+     - Verified unit tests in `web/tests/storefront.test.ts` (3/3 passed).
+     - Updated `backend/supabase/seed.sql` with Misbetyy initial records.
+- **Affected Files**:
+  - [web/src/app/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/page.tsx)
+  - [web/src/app/store/[slug]/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/store/[slug]/page.tsx)
+  - [web/src/types/index.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/types/index.ts)
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+  - [backend/supabase/seed.sql](file:///Users/umut/mycodespaces/boutique-platform/backend/supabase/seed.sql)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 100% operational, verified tests, and live on `misbetyy-butik.vercel.app`.
+
+

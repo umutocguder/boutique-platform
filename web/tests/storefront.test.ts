@@ -29,10 +29,11 @@ test('Theme presets validation', () => {
 });
 
 test('WhatsApp order link generator formatting', () => {
-  const url = generateWhatsAppOrderUrl('+90 (555) 123-4567', 'Maison Blanche', 'Silk Dress', 1250);
-  assert.ok(url.startsWith('https://wa.me/905551234567?text='), 'Phone number must be digits only');
-  assert.ok(url.includes('Silk%20Dress'), 'Product title must be URL-encoded');
-  assert.ok(url.includes('1250'), 'Price must be in message');
+  const url = generateWhatsAppOrderUrl('0532 053 20 85', 'Misbetyy Butik', 'Saten Abiye Elbise', 1950);
+  assert.ok(url.startsWith('https://wa.me/05320532085?text='), 'Phone number must be digits only');
+  assert.ok(url.includes('Misbetyy%20Butik'), 'Boutique name must be URL-encoded');
+  assert.ok(url.includes('Saten%20Abiye%20Elbise'), 'Product title must be URL-encoded');
+  assert.ok(url.includes('1950'), 'Price must be in message');
 });
 
 test('Boutique data integrity and discount calculation', () => {

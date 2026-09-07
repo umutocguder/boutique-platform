@@ -1,14 +1,14 @@
--- Sample Seed Data for Demo Boutique
+-- Seed Data for Misbetyy Butik (Konya Karatay)
 INSERT INTO boutiques (id, user_id, name, slug, tagline, description, whatsapp_number, instagram_handle, theme_preset)
 VALUES (
     'b0000001-0000-0000-0000-000000000001',
     gen_random_uuid(),
-    'Maison Blanche Boutique',
-    'maison-blanche',
-    'Zamansız Şıklık & Özel Tasarım Parçalar',
-    'Doğal kumaşlar, zarif kesimler ve modern İtalyan çizgilerini butik deneyimiyle buluşturuyoruz.',
-    '+905074902605',
-    'maisonblanche.boutique',
+    'Misbetyy Butik',
+    'misbetyy',
+    'Konya Karatay''ın En Özel Kadın Giyim & Butik Koleksiyonları',
+    'Sarıyakup, Karaman Caddesi''ndeki mağazamızda şık elbiseler, takımlar, dış giyim ve modern kombin parçalarını sizlerle buluşturuyoruz.',
+    '+905320532085',
+    'misbetyy',
     'luxury'
 ) ON CONFLICT (id) DO NOTHING;
 
@@ -20,45 +20,45 @@ VALUES (
     '#E2D4C9',
     'Playfair Display',
     'Montserrat',
-    'Minimal, sofistike ve kaliteli'
+    'Zarif, samimi ve kaliteli Konya butik stili'
 ) ON CONFLICT DO NOTHING;
 
 INSERT INTO products (boutique_id, title, slug, description, price, discount_price, category, sizes, colors, is_featured)
 VALUES 
 (
     'b0000001-0000-0000-0000-000000000001',
-    'İpek Karışımlı Kruvaze Ceket',
-    'ipek-karisimli-kruvaze-ceket',
-    'Özel dikiş detaylı, astarlı ve gold düğmeli şık ceket.',
-    3250.00,
-    2750.00,
-    'Ceket & Takım',
-    ARRAY['S', 'M', 'L'],
-    ARRAY['Krem', 'Siyah', 'Taba'],
-    true
-),
-(
-    'b0000001-0000-0000-0000-000000000001',
-    'Keten Piliseli Palazzo Pantolon',
-    'keten-piliseli-palazzo-pantolon',
-    'Yüksek bel, nefes alan %100 keten rahat kesim pantolon.',
-    1850.00,
-    NULL,
-    'Pantolon',
-    ARRAY['36', '38', '40'],
-    ARRAY['Taş', 'Haki'],
-    true
-),
-(
-    'b0000001-0000-0000-0000-000000000001',
-    'Minimal Askılı Saten Elbise',
-    'minimal-askili-saten-elbise',
-    'Gece davetleri ve yaz akşamları için akıcı kumaş zarif kesim.',
-    2400.00,
+    'Saten Dökümlü Kuşaklı Abiye Elbise',
+    'saten-dokumlu-kusakli-abiye-elbise',
+    'Özel davetler için dökümlü ithal saten kumaş, kuşak ve gizli fermuar detayı.',
+    2450.00,
     1950.00,
-    'Elbise',
-    ARRAY['XS', 'S', 'M'],
-    ARRAY['Zümrüt Yeşili', 'Bordo'],
+    'Elbise & Abiye',
+    ARRAY['36', '38', '40', '42', '44'],
+    ARRAY['Zümrüt Yeşili', 'Bordo', 'Gece Mavisi', 'Siyah'],
+    true
+),
+(
+    'b0000001-0000-0000-0000-000000000001',
+    'Keten İkili Yelek & Palazzo Takım',
+    'keten-ikili-yelek-palazzo-takim',
+    'Nefes alan doğal keten kumaş. Yüksek bel palazzo pantolon ve yelek kombini.',
+    2150.00,
+    1750.00,
+    'Takım & Ceket',
+    ARRAY['S', 'M', 'L', 'XL'],
+    ARRAY['Taş', 'Krem', 'Haki'],
+    true
+),
+(
+    'b0000001-0000-0000-0000-000000000001',
+    'Oversize Klasik Kuşaklı Trençkot',
+    'oversize-klasik-kusakli-trenckot',
+    'Su itici lüks gabardin kumaş, apolet detayları ve kemer tokalı şık tasarım.',
+    2850.00,
+    2350.00,
+    'Dış Giyim',
+    ARRAY['Standart (36-44)'],
+    ARRAY['Camel', 'Haki', 'Siyah'],
     true
 );
 
@@ -66,8 +66,8 @@ INSERT INTO social_posts (boutique_id, platform, caption, hashtags, scheduled_at
 VALUES (
     'b0000001-0000-0000-0000-000000000001',
     'instagram',
-    'Zarafetin yeni tanımı: Maison Blanche Sonbahar Kapsül Koleksiyonu şimdi mağazamızda ve web sitemizde! 🤍✨ Bio''daki linkten WhatsApp ile hızlı sipariş verebilirsiniz.',
-    ARRAY['butik', 'stil', 'zamansizmoda', 'sonbahartrendleri', 'kombinonerileri'],
+    'Yeni sezonun en göz alıcı parçası: Saten Dökümlü Abiye Elbisemiz Konya Karatay mağazamızda ve web vitrinimizde yayında! 💚 Hızlı ziyaret ve deneme için mağazamıza bekliyoruz.',
+    ARRAY['misbetyy', 'konyabutik', 'karataybutik', 'abiyeelbise', 'konyamoda'],
     NOW() + INTERVAL '2 hours',
     'scheduled'
 );
