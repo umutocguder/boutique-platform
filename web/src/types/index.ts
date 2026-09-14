@@ -64,3 +64,66 @@ export interface SocialPost {
   scheduledAt?: string;
   status: PostStatus;
 }
+
+export interface CartItem {
+  id: string; // product.id + '-' + size + '-' + color
+  productId: string;
+  title: string;
+  slug: string;
+  price: number;
+  size: string;
+  color: string;
+  quantity: number;
+  imageUrl?: string;
+}
+
+export type PaymentMethod = 'credit_card' | 'bank_transfer' | 'cash_on_delivery' | 'shopier';
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type OrderStatus = 'received' | 'preparing' | 'shipped' | 'delivered' | 'cancelled';
+
+export interface CustomerAddress {
+  fullName: string;
+  phone: string;
+  email: string;
+  city: string;
+  district: string;
+  address: string;
+  postalCode?: string;
+  orderNote?: string;
+}
+
+export interface OrderItem {
+  id: string;
+  orderId: string;
+  productId: string;
+  productTitle: string;
+  size: string;
+  color: string;
+  unitPrice: number;
+  quantity: number;
+  subtotal: number;
+}
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  boutiqueId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  shippingCity: string;
+  shippingDistrict?: string;
+  shippingPostalCode?: string;
+  notes?: string;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  totalAmount: number;
+  shippingFee: number;
+  discountAmount: number;
+  trackingNumber?: string;
+  items: OrderItem[];
+  createdAt: string;
+}
+

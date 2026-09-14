@@ -21,10 +21,14 @@ import {
   ExternalLink,
   Navigation,
   ShieldCheck,
-  Truck
+  Truck,
+  Check
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Product, Boutique } from "@/types";
+import { useCart } from "@/context/cart-context";
+import CartDrawer from "@/components/cart-drawer";
 
 const MISBETYY_BOUTIQUE: Boutique = {
   id: "b_misbetyy",
@@ -202,6 +206,9 @@ const REAL_MISBETYY_PRODUCTS: (Product & { shopierUrl?: string })[] = [
 ];
 
 export default function StorefrontPage() {
+  const router = useRouter();
+  const { addItem, totalItems, setIsCartOpen } = useCart();
+
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedProduct, setSelectedProduct] = useState<(Product & { shopierUrl?: string }) | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>("");
@@ -239,6 +246,19 @@ export default function StorefrontPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <button 
+              onClick={() => setIsCartOpen(true)}
+              className="relative flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-stone-950 px-2.5 py-0.5 rounded text-[11px] font-bold transition-all shadow-sm"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Sepetim</span>
+              {totalItems > 0 && (
+                <span className="bg-stone-950 text-amber-400 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
+                  {totalItems}
+                </span>
+              )}
+            </button>
+
             <a 
               href="tel:05320532085" 
               className="hover:text-white flex items-center gap-1 font-semibold text-stone-300"
@@ -274,6 +294,19 @@ export default function StorefrontPage() {
 
           {/* Badges and Links */}
           <div className="flex flex-wrap items-center justify-center gap-3 mt-5">
+            <button
+              onClick={() => setIsCartOpen(true)}
+              className="inline-flex items-center gap-2 bg-amber-400 hover:bg-amber-300 text-stone-950 px-4 py-1.5 rounded-full text-xs font-bold transition-all shadow-md scale-105 hover:scale-110 transform"
+            >
+              <ShoppingBag className="w-4 h-4 text-stone-950" />
+              <span>Sepeti Görüntüle</span>
+              {totalItems > 0 && (
+                <span className="bg-stone-950 text-amber-400 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                  {totalItems}
+                </span>
+              )}
+            </button>
+
             <div className="inline-flex items-center gap-1.5 bg-white/10 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 text-xs text-stone-200">
               <div className="flex text-amber-400">
                 {[...Array(5)].map((_, i) => (
