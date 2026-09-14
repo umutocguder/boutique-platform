@@ -58,3 +58,43 @@ test('Boutique data integrity and discount calculation', () => {
   const discountPercentage = Math.round(((demoProduct.price - demoProduct.discountPrice!) / demoProduct.price) * 100);
   assert.strictEqual(discountPercentage, 15, 'Discount should be 15%');
 });
+
+test('Cart calculations and free shipping threshold', () => {
+  const FREE_SHIPPING_THRESHOLD = 1000;
+  const STANDARD_SHIPPING_FEE = 75;
+
+  const calculateCart = (items: { price: number; quantity: number }[]) => {
+    const totalItems = items.reduce((acc, item) => acc + item.quantity, 0);
+    const totalPrice = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+    const shippingFee = totalPrice >= FREE_SHIPPING_THRESHOLD || items.length === 0 ? 0 : STANDARD_SHIPPING_FEE;
+    const grandTotal = totalPrice + shippingFee;
+    const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - totalPrice);
+    return { totalItems, totalPrice, shippingFee, grandTotal, remainingForFreeShipping };
+  };
+
+  // Case 1: Under threshold
+  const cart1 = calculateCart([{ price: 400, quantity: 2 }]);
+  assert.strictEqual(cart1.totalPrice, 800);
+  assert.strictEqual(cart1.shippingFee, 75);
+  assert.strictEqual(cart1.grandTotal, 875);
+  assert.strictEqual(cart1.remainingForFreeShipping, 200);
+
+  // Case 2: Above threshold (Free shipping)
+  const cart2 = calculateCart([{ price: 1200, quantity: 1 }]);
+  assert.strictEqual(cart2.totalPrice, 1200);
+  assert.strictEqual(cart2.shippingFee, 0);
+  assert.strictEqual(cart2.grandTotal, 1200);
+  assert.strictEqual(cart2.remainingForFreeShipping, 0);
+
+  // Case 3: Empty cart
+  const cartEmpty = calculateCart([]);
+  assert.strictEqual(cartEmpty.totalPrice, 0);
+  assert.strictEqual(cartEmpty.shippingFee, 0);
+});
+
+test('Order number format validation', () => {
+  const generateOrderNumber = () => `MB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const orderNo = generateOrderNumber();
+  assert.match(orderNo, /^MB-2026-\d{4}$/, 'Order number must follow MB-2026-XXXX format');
+});
+

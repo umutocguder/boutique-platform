@@ -455,17 +455,31 @@ export default function StorefrontPage() {
               </div>
 
               <div className="p-4 pt-0 space-y-2">
-                <button
-                  onClick={() => {
-                    setSelectedProduct(product);
-                    setSelectedSize(product.sizes[0] || "");
-                    setSelectedColor(product.colors[0] || "");
-                  }}
-                  className="w-full py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-                  WhatsApp ile Sor & Sipariş Ver
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => {
+                      setSelectedProduct(product);
+                      setSelectedSize(product.sizes[0] || "");
+                      setSelectedColor(product.colors[0] || "");
+                    }}
+                    className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 text-stone-950" />
+                    Sepete Ekle
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setSelectedProduct(product);
+                      setSelectedSize(product.sizes[0] || "");
+                      setSelectedColor(product.colors[0] || "");
+                    }}
+                    className="w-full py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+                    WhatsApp
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -592,7 +606,7 @@ export default function StorefrontPage() {
       </main>
 
       {/* Floating Bottom Quick Action Bar for Mobile */}
-      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[92%] max-w-md bg-stone-900/95 backdrop-blur-md text-white py-2.5 px-4 rounded-2xl shadow-2xl z-40 flex items-center justify-between border border-stone-700">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[94%] max-w-md bg-stone-900/95 backdrop-blur-md text-white py-2 px-3 rounded-2xl shadow-2xl z-40 flex items-center justify-between border border-stone-700">
         <a 
           href="tel:05320532085"
           className="flex flex-col items-center gap-1 text-[10px] text-stone-300 hover:text-white"
@@ -611,6 +625,21 @@ export default function StorefrontPage() {
           <span>Yol Tarifi</span>
         </a>
 
+        <button 
+          onClick={() => setIsCartOpen(true)}
+          className="relative flex flex-col items-center gap-1 text-[10px] text-amber-300 font-bold"
+        >
+          <div className="relative">
+            <ShoppingBag className="w-4 h-4" />
+            {totalItems > 0 && (
+              <span className="absolute -top-1.5 -right-2 bg-amber-400 text-stone-950 text-[9px] font-extrabold px-1 rounded-full min-w-4 text-center">
+                {totalItems}
+              </span>
+            )}
+          </div>
+          <span>Sepetim</span>
+        </button>
+
         <a 
           href="https://www.instagram.com/misbetyy?igsh=MWNiNTc3eWxudDk5bg=="
           target="_blank"
@@ -625,14 +654,14 @@ export default function StorefrontPage() {
           href="https://wa.me/905320532085?text=Merhaba%20Miss%20Betyy%20Butik,%20siparis%20vermek%20istiyorum."
           target="_blank"
           rel="noreferrer"
-          className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm"
+          className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-xl flex items-center gap-1 shadow-sm"
         >
           <MessageCircle className="w-3.5 h-3.5" />
           <span>WhatsApp</span>
         </a>
       </div>
 
-      {/* Product Detail / WhatsApp Order Modal */}
+      {/* Product Detail / E-Commerce Order Modal */}
       {selectedProduct && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-stone-200">
@@ -696,7 +725,31 @@ export default function StorefrontPage() {
               </div>
             </div>
 
+            {/* Actions: Add to Cart, Quick Checkout, WhatsApp, Shopier */}
             <div className="space-y-2">
+              <button
+                onClick={() => {
+                  addItem(selectedProduct, selectedSize, selectedColor, 1);
+                  setSelectedProduct(null);
+                }}
+                className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
+              >
+                <ShoppingBag className="w-4 h-4 text-stone-950" />
+                Sepete Ekle ({selectedProduct.price} ₺)
+              </button>
+
+              <button
+                onClick={() => {
+                  addItem(selectedProduct, selectedSize, selectedColor, 1);
+                  setSelectedProduct(null);
+                  router.push(`/store/${MISBETYY_BOUTIQUE.slug}/checkout`);
+                }}
+                className="w-full py-2.5 bg-stone-950 hover:bg-stone-900 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors"
+              >
+                <CreditCard className="w-4 h-4 text-amber-400" />
+                Hemen Satın Al (Kart / Havale / Kapıda Ödeme)
+              </button>
+
               <a
                 href={`https://wa.me/905320532085?text=${formatWhatsAppMessage(
                   selectedProduct,
@@ -705,7 +758,7 @@ export default function StorefrontPage() {
                 )}`}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-md transition-colors"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors"
               >
                 <MessageCircle className="w-4 h-4" />
                 WhatsApp ile Sipariş & Beden Danış
@@ -716,9 +769,9 @@ export default function StorefrontPage() {
                   href={selectedProduct.shopierUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="w-full py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl flex items-center justify-center gap-2 border border-amber-200 transition-colors"
+                  className="w-full py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl flex items-center justify-center gap-2 border border-amber-200 transition-colors"
                 >
-                  <ShoppingBag className="w-4 h-4" />
+                  <ShoppingBag className="w-3.5 h-3.5" />
                   Shopier Üzerinden Kartla Hemen Al
                 </a>
               )}
@@ -730,6 +783,13 @@ export default function StorefrontPage() {
           </div>
         </div>
       )}
+
+      {/* Cart Drawer Component */}
+      <CartDrawer 
+        boutiqueSlug={MISBETYY_BOUTIQUE.slug}
+        whatsappNumber={MISBETYY_BOUTIQUE.whatsappNumber}
+        boutiqueName={MISBETYY_BOUTIQUE.name}
+      />
     </div>
   );
 }

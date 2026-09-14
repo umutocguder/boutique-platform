@@ -6,7 +6,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
   ShoppingBag, 
   Palette, 
@@ -27,10 +27,17 @@ import {
   Star,
   CreditCard,
   Wifi,
-  Edit3
+  Edit3,
+  Package,
+  Truck,
+  TrendingUp,
+  RefreshCw,
+  User,
+  AlertCircle,
+  Mail
 } from "lucide-react";
 import Link from "next/link";
-import { Boutique, Product, ThemePreset, SocialPost } from "@/types";
+import { Boutique, Product, ThemePreset, SocialPost, Order } from "@/types";
 
 const INITIAL_BOUTIQUE: Boutique = {
   id: "b_misbetyy",
@@ -130,12 +137,56 @@ const INITIAL_POSTS: SocialPost[] = [
 ];
 
 export default function DashboardPage() {
-  const [activeTab, setActiveTab] = useState<"store" | "branding" | "social" | "google">("store");
+  const [activeTab, setActiveTab] = useState<"store" | "orders" | "branding" | "social" | "google">("store");
   const [boutique, setBoutique] = useState<Boutique>(INITIAL_BOUTIQUE);
   const [selectedTheme, setSelectedTheme] = useState<ThemePreset>("luxury");
   const [brandColor, setBrandColor] = useState("#1A1A1A");
   const [accentColor, setAccentColor] = useState("#D4AF37");
   const [copiedCaptionId, setCopiedCaptionId] = useState<string | null>(null);
+
+  // Orders desk state
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+
+  const fetchOrders = async () => {
+    setOrdersLoading(true);
+    try {
+      const res = await fetch("/api/orders");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.orders) {
+          setOrders(data.orders);
+        }
+      }
+    } catch (e) {
+      console.error("Failed to fetch orders", e);
+    } finally {
+      setOrdersLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchOrders();
+  }, []);
+
+  const updateOrderStatus = async (orderNumber: string, status: Order["orderStatus"]) => {
+    try {
+      const res = await fetch("/api/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderNumber, orderStatus: status })
+      });
+      if (res.ok) {
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.orderNumber === orderNumber ? { ...o, orderStatus: status } : o
+          )
+        );
+      }
+    } catch (e) {
+      console.error("Failed to update status", e);
+    }
+  };
 
   // Social AI Generator state
   const [aiProduct, setAiProduct] = useState("Saten Dökümlü Abiye Elbise");
@@ -186,6 +237,21 @@ export default function DashboardPage() {
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Vitrin</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab("orders")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  activeTab === "orders" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <Package className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="hidden sm:inline">Sipariş Masası</span>
+                {orders.length > 0 && (
+                  <span className="bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
+                    {orders.length}
+                  </span>
+                )}
               </button>
 
               <button
@@ -307,6 +373,333 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* TAB: ORDERS & E-COMMERCE SALES DESK */}
+        {activeTab === "orders" && (
+          <div className="space-y-6">
+            {/* Header & Stats Banner */}
+            <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                      Canlı E-Ticaret Sipariş Masası
+                    </span>
+                  </div>
+                  <h2 className="text-2xl font-bold font-serif text-stone-900 mt-1">
+                    Gelen Siparişler & Sevkiyat Takibi
+                  </h2>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Miss Betyy Butik vitrininizden verilen online siparişleri yönetin, kargoya verin ve müşteriye anında WhatsApp ile bilgi iletin.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={fetchOrders}
+                    disabled={ordersLoading}
+                    className="flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold px-3 py-2 rounded-xl transition-all"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? "animate-spin" : ""}`} />
+                    <span>Yenile</span>
+                  </button>
+                  <Link
+                    href={`/store/${boutique.slug}/checkout`}
+                    target="_blank"
+                    className="flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold px-3 py-2 rounded-xl border border-indigo-200 transition-all"
+                  >
+                    <span>Ödeme Sayfasını Aç</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              {/* KPI Cards */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
+                <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80">
+                  <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
+                    Toplam Ciro
+                  </span>
+                  <div className="text-2xl font-extrabold text-stone-950 mt-1">
+                    {orders.reduce((acc, o) => acc + o.totalAmount, 0).toLocaleString("tr-TR")} ₺
+                  </div>
+                  <span className="text-[10px] text-emerald-600 font-semibold mt-1 inline-flex items-center gap-0.5">
+                    <TrendingUp className="w-3 h-3" /> Canlı Satışlar Dahil
+                  </span>
+                </div>
+
+                <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80">
+                  <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
+                    Toplam Sipariş
+                  </span>
+                  <div className="text-2xl font-extrabold text-stone-950 mt-1">
+                    {orders.length} Adet
+                  </div>
+                  <span className="text-[10px] text-stone-500 font-medium mt-1 block">
+                    Online Mağaza Girişleri
+                  </span>
+                </div>
+
+                <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80">
+                  <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
+                    Hazırlanan Siparişler
+                  </span>
+                  <div className="text-2xl font-extrabold text-amber-700 mt-1">
+                    {orders.filter((o) => o.orderStatus === "received" || o.orderStatus === "preparing").length} Adet
+                  </div>
+                  <span className="text-[10px] text-amber-600 font-medium mt-1 block">
+                    Sevkiyat Bekliyor
+                  </span>
+                </div>
+
+                <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80">
+                  <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
+                    Teslim Edilenler
+                  </span>
+                  <div className="text-2xl font-extrabold text-emerald-700 mt-1">
+                    {orders.filter((o) => o.orderStatus === "delivered").length} Adet
+                  </div>
+                  <span className="text-[10px] text-emerald-600 font-medium mt-1 block">
+                    Başarıyla Tamamlandı
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Orders Feed */}
+            {orders.length === 0 ? (
+              <div className="bg-white rounded-3xl p-12 text-center border border-stone-200">
+                <Package className="w-12 h-12 text-stone-300 mx-auto mb-3" />
+                <h3 className="font-bold text-lg text-stone-800">Henüz Sipariş Bulunmuyor</h3>
+                <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
+                  Müşteriler vitrinden veya checkout sayfasından sipariş verdiğinde anında burada listelenecektir.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {orders.map((order) => {
+                  const paymentLabels: Record<string, string> = {
+                    credit_card: "Kredi Kartı / 3D Secure",
+                    bank_transfer: "Havale / EFT",
+                    cash_on_delivery: "Kapıda Nakit / Kart",
+                    shopier: "Shopier Güvenli Ödeme"
+                  };
+
+                  const statusBadges: Record<string, { label: string; bg: string; text: string }> = {
+                    received: { label: "Yeni Sipariş", bg: "bg-blue-100", text: "text-blue-800" },
+                    preparing: { label: "Hazırlanıyor", bg: "bg-amber-100", text: "text-amber-800" },
+                    shipped: { label: "Kargoya Verildi", bg: "bg-purple-100", text: "text-purple-800" },
+                    delivered: { label: "Teslim Edildi", bg: "bg-emerald-100", text: "text-emerald-800" },
+                    cancelled: { label: "İptal Edildi", bg: "bg-rose-100", text: "text-rose-800" }
+                  };
+
+                  const currentBadge = statusBadges[order.orderStatus] || statusBadges.received;
+
+                  const whatsappMessage = encodeURIComponent(
+                    `Merhaba Sayın ${order.customerName}! 👋\n\nMiss Betyy Butik'ten verdiğiniz ${order.orderNumber} numaralı siparişiniz (${order.totalAmount} ₺) ile ilgili durum güncellemesi:\nSipariş Durumu: ${currentBadge.label}${order.trackingNumber ? `\nKargo Takip No: ${order.trackingNumber}` : ""}\n\nBizi tercih ettiğiniz için teşekkür ederiz! ✨`
+                  );
+
+                  return (
+                    <div
+                      key={order.id}
+                      className="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm hover:shadow-md transition-all space-y-4"
+                    >
+                      {/* Top Order Row */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-4">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="bg-stone-900 text-amber-400 font-mono font-extrabold text-sm px-3 py-1 rounded-xl">
+                            {order.orderNumber}
+                          </div>
+                          <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${currentBadge.bg} ${currentBadge.text}`}>
+                            {currentBadge.label}
+                          </span>
+                          <span className="text-xs text-stone-400">
+                            {new Date(order.createdAt).toLocaleString("tr-TR", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit"
+                            })}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={`https://wa.me/${order.customerPhone.replace(/[^0-9]/g, "")}?text=${whatsappMessage}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition-all shadow-sm"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Müşteriye WhatsApp'tan Yaz</span>
+                          </a>
+                        </div>
+                      </div>
+
+                      {/* Customer & Shipping & Payment Info Grid */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                        {/* Customer Column */}
+                        <div className="bg-stone-50 rounded-2xl p-3.5 space-y-1.5 border border-stone-100">
+                          <span className="font-bold text-stone-500 uppercase tracking-wider text-[10px] block">
+                            Müşteri Bilgileri
+                          </span>
+                          <div className="font-extrabold text-stone-900 flex items-center gap-1.5">
+                            <User className="w-3.5 h-3.5 text-stone-600" />
+                            {order.customerName}
+                          </div>
+                          <div className="text-stone-600 flex items-center gap-1.5">
+                            <Phone className="w-3.5 h-3.5 text-amber-600" />
+                            {order.customerPhone}
+                          </div>
+                          {order.customerEmail && (
+                            <div className="text-stone-500 flex items-center gap-1.5">
+                              <Mail className="w-3.5 h-3.5 text-stone-400" />
+                              {order.customerEmail}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Delivery Address Column */}
+                        <div className="bg-stone-50 rounded-2xl p-3.5 space-y-1.5 border border-stone-100">
+                          <span className="font-bold text-stone-500 uppercase tracking-wider text-[10px] block">
+                            Teslimat Adresi
+                          </span>
+                          <div className="font-bold text-stone-800 flex items-start gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+                            <span>
+                              {order.shippingAddress}, {order.shippingDistrict} / {order.shippingCity}
+                            </span>
+                          </div>
+                          {order.notes && (
+                            <p className="text-[11px] text-amber-900 bg-amber-50 p-1.5 rounded-lg border border-amber-200">
+                              <strong>Not:</strong> {order.notes}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Payment & Tracking Column */}
+                        <div className="bg-stone-50 rounded-2xl p-3.5 space-y-1.5 border border-stone-100">
+                          <span className="font-bold text-stone-500 uppercase tracking-wider text-[10px] block">
+                            Ödeme & Kargo
+                          </span>
+                          <div className="flex items-center justify-between">
+                            <span className="text-stone-600">Ödeme:</span>
+                            <span className="font-bold text-stone-900">
+                              {paymentLabels[order.paymentMethod] || order.paymentMethod}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-stone-600">Ödeme Durumu:</span>
+                            <span className={`font-bold ${order.paymentStatus === "paid" ? "text-emerald-700" : "text-amber-700"}`}>
+                              {order.paymentStatus === "paid" ? "✓ Ödendi" : "⏳ Tahsilat Bekliyor"}
+                            </span>
+                          </div>
+                          {order.trackingNumber && (
+                            <div className="flex items-center justify-between pt-1 border-t border-stone-200/60">
+                              <span className="text-stone-600">Kargo Takip:</span>
+                              <span className="font-mono font-bold text-indigo-700">
+                                {order.trackingNumber}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Items Ordered Table */}
+                      <div className="bg-stone-50 rounded-2xl p-4 border border-stone-100">
+                        <span className="font-bold text-stone-700 text-xs block mb-2">
+                          Sipariş Edilen Parçalar ({order.items.length})
+                        </span>
+                        <div className="divide-y divide-stone-200/70">
+                          {order.items.map((item) => (
+                            <div key={item.id} className="py-2 flex items-center justify-between text-xs">
+                              <div>
+                                <span className="font-bold text-stone-900">{item.productTitle}</span>
+                                <div className="text-[11px] text-stone-500 mt-0.5">
+                                  Beden: <strong className="text-stone-800">{item.size}</strong> • Renk: <strong className="text-stone-800">{item.color}</strong> • Adet: <strong className="text-stone-800">{item.quantity}</strong>
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <span className="font-extrabold text-stone-900">{item.subtotal} ₺</span>
+                                <span className="text-[10px] text-stone-400 block">({item.unitPrice} ₺ / adet)</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="border-t border-stone-200 pt-3 mt-2 flex items-center justify-between">
+                          <span className="text-xs text-stone-500">
+                            Kargo: {order.shippingFee === 0 ? "Ücretsiz Kargo" : `${order.shippingFee} ₺`}
+                          </span>
+                          <div className="text-right">
+                            <span className="text-xs text-stone-500 mr-2">Genel Toplam:</span>
+                            <span className="text-lg font-black text-stone-950">{order.totalAmount} ₺</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Order Status Action Controls */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                        <div className="flex items-center gap-1.5 text-xs text-stone-500">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Sipariş Durumunu Değiştir:</span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            onClick={() => updateOrderStatus(order.orderNumber, "preparing")}
+                            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all border ${
+                              order.orderStatus === "preparing"
+                                ? "bg-amber-600 text-white border-amber-600"
+                                : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
+                            }`}
+                          >
+                            Hazırlanıyor
+                          </button>
+
+                          <button
+                            onClick={() => updateOrderStatus(order.orderNumber, "shipped")}
+                            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all border ${
+                              order.orderStatus === "shipped"
+                                ? "bg-purple-600 text-white border-purple-600"
+                                : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
+                            }`}
+                          >
+                            Kargoya Verildi
+                          </button>
+
+                          <button
+                            onClick={() => updateOrderStatus(order.orderNumber, "delivered")}
+                            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all border ${
+                              order.orderStatus === "delivered"
+                                ? "bg-emerald-600 text-white border-emerald-600"
+                                : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
+                            }`}
+                          >
+                            Teslim Edildi
+                          </button>
+
+                          <button
+                            onClick={() => updateOrderStatus(order.orderNumber, "cancelled")}
+                            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all border ${
+                              order.orderStatus === "cancelled"
+                                ? "bg-rose-600 text-white border-rose-600"
+                                : "bg-white text-rose-600 border-rose-200 hover:bg-rose-50"
+                            }`}
+                          >
+                            İptal
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
