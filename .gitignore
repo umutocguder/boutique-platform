@@ -22,3 +22,5 @@ web/.vercel/
 *.swp
 *.lock
 
+.vercel
+.env*

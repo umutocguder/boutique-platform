@@ -162,5 +162,40 @@ This log records all architectural decisions, implementations, and verified stat
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: 100% operational, fully tested, and live in production on both `misbetyy-butik.vercel.app` and `misbetyy.vercel.app`.
 
+### [2026-09-17 15:20] Storefront Overhaul: Authentic Shopier Photography, Direct Funnel, Admin PIN Gate & Security Hardening
+- **Goal & Purpose**: Align the platform with the boutique owner's production requirements:
+  1. Download authentic product photos directly from Shopier CDN and replace all placeholders.
+  2. Transition away from on-site credit card / cash-on-delivery checkout liabilities; route 100% of purchases through official licensed channels (Shopier BDDK-compliant 3D Secure, direct WhatsApp ordering, and Instagram lookbooks).
+  3. Relocate internal admin dashboard from the public root to a secured `/admin` route protected by PIN authentication (`2026`), preventing visitors from viewing management tools.
+  4. Implement production HTTP security headers (HSTS, SAMEORIGIN, nosniff, permissions policy) and `robots.ts` blocking search engines from indexing `/admin` and `/api`.
+  5. Prepare DNS / custom domain integration guide for `missbetty.com` / `misbetyy.com`.
+- **Key Implementations**:
+  - **Authentic Photography**: Downloaded 11 high-res product photos from Shopier to `web/public/products/*.jpg` and linked them to `REAL_MISBETYY_PRODUCTS`.
+  - **Clean Public Storefront (`web/src/components/storefront-view.tsx` & `web/src/app/page.tsx`)**:
+    - The root URL `/` now renders the public luxury boutique storefront.
+    - Product cards feature high-res zoomable photos, size/color selectors, and dual action buttons: "Shopier ile Al ↗" and "WhatsApp".
+    - Removed "Yönetim Paneli" button from public navigation.
+  - **Secured Admin Desk (`web/src/app/admin/page.tsx`)**:
+    - Dedicated management dashboard with PIN authentication (`2026`), session persistence (`sessionStorage`), and secure logout button.
+  - **Redirect Checkout Page (`web/src/app/store/[slug]/checkout/page.tsx`)**:
+    - Directs any checkout visitors to the official Shopier store and WhatsApp order hotline.
+  - **Security & Crawler Protection (`web/next.config.ts` & `web/src/app/robots.ts`)**:
+    - Injected standard security headers (`X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Strict-Transport-Security`).
+    - Configured `robots.txt` disallowing `/admin/` and `/api/`.
+  - **Vercel Production Deployment**:
+    - Re-built and deployed to production via `vercel build --prod` and promoted aliases `misbetyy-butik.vercel.app` and `misbetyy.vercel.app`.
+- **Affected Files**:
+  - [web/public/products/](file:///Users/umut/mycodespaces/boutique-platform/web/public/products)
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/src/app/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/page.tsx)
+  - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
+  - [web/src/app/store/[slug]/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/store/[slug]/page.tsx)
+  - [web/src/app/store/[slug]/checkout/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/store/[slug]/checkout/page.tsx)
+  - [web/src/app/robots.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/robots.ts)
+  - [web/next.config.ts](file:///Users/umut/mycodespaces/boutique-platform/web/next.config.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 100% verified, production live on `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app`.
+
+
 
 
