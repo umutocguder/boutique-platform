@@ -741,18 +741,6 @@ export default function StorefrontView() {
         <p className="mt-1 text-[11px] text-stone-400">
           Online siparişler Shopier altyapısı üzerinden güvenle tamamlanmaktadır.
         </p>
-
-        {/* Prominent Admin Access Button for the User */}
-        <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-center gap-2 text-stone-400">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1 text-[11px] hover:text-[#99244f] transition-colors p-1"
-            title="Yönetici Girişi (PIN: 2026)"
-          >
-            <Lock className="w-3 h-3" />
-            <span>Yönetici Masası Girişi</span>
-          </Link>
-        </div>
       </footer>
     </div>
   );

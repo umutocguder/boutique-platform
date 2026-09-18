@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import { TelemetryLogger } from '../src/telemetry/logger.ts';
 import { FIREBASE_ECOSYSTEM_CONFIG } from '../src/telemetry/firebaseConfig.ts';
 
-test('FIREBASE_ECOSYSTEM_CONFIG targets umutocguder@gmail.com and hopem-software-cloud', () => {
-  assert.equal(FIREBASE_ECOSYSTEM_CONFIG.account, 'umutocguder@gmail.com');
+test('FIREBASE_ECOSYSTEM_CONFIG targets umutocgdr@gmail.com and hopem-software-cloud', () => {
+  assert.equal(FIREBASE_ECOSYSTEM_CONFIG.account, 'umutocgdr@gmail.com');
   assert.equal(FIREBASE_ECOSYSTEM_CONFIG.projectId, 'hopem-software-cloud');
 });
 

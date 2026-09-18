@@ -223,7 +223,7 @@ This log records all architectural decisions, implementations, and verified stat
        3. Products Catalog Desk (add new, edit prices/discounts/sizes/colors/Shopier links, delete, reset to factory 11 authentic items).
        4. Google Cloud Telemetry Stream (live viewer of user/admin events, JSON export, clear).
   4. **Google Cloud / Firebase Telemetry Integration (`web/src/telemetry/logger.ts`)**:
-     - Connected to `hopem-software-cloud` (`umutocguder@gmail.com`).
+     - Connected to `hopem-software-cloud` (`umutocgdr@gmail.com`).
      - Event dispatching for `PAGE_VIEW`, `SEARCH_QUERY`, `CATEGORY_FILTER`, `PRODUCT_VIEW`, `SHOPIER_REDIRECT`, `WHATSAPP_CLICK`, and `ADMIN_ACTION`.
      - Dual reporting to Google Cloud Logging and Google Cloud Error Reporting with local buffer fallback.
   5. **Security Hardening (`web/src/lib/security.ts` & `web/next.config.ts`)**:
