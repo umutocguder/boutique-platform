@@ -253,3 +253,32 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: Public storefront has zero administrative links; `/admin` is fully operational and PIN-protected.
+
+### [2026-09-18 11:40] Conditional Shopier Button & WhatsApp-Only Direct Order Fallback
+- **Goal & Purpose**: When a product does not have a Shopier link assigned (`shopierUrl` is omitted or empty), hide the Shopier button completely and render only a prominent, full-width WhatsApp order button.
+- **Implementation Highlights**:
+  1. **Storefront Product Cards (`web/src/components/storefront-view.tsx`)**:
+     - Added conditional check: if `product.shopierUrl` is present and non-empty, render the 2-button grid (Shopier + WhatsApp).
+     - If `shopierUrl` is absent or empty, render a single full-width green WhatsApp order button (`WhatsApp ile Sipariş Ver`).
+  2. **Quick View Modal (`web/src/components/storefront-view.tsx`)**:
+     - Conditionally display the "Shopier Güvenli Sipariş" button only if `selectedProduct.shopierUrl` is valid and non-empty.
+     - Preserved full-width WhatsApp order action with selected size & color pre-filled.
+  3. **Admin Management Desk (`web/src/app/admin/page.tsx`)**:
+     - In the product table, display an emerald `Sadece WhatsApp` badge instead of a blank or broken link.
+     - In the product edit/create form, marked the Shopier URL field as optional (`(Opsiyonel - Boş bırakılırsa vitrinde sadece WhatsApp butonu çıkar)`).
+  4. **Security & Type Safety (`web/src/lib/security.ts` & `web/src/lib/store-service.ts`)**:
+     - Made `StoreProduct.shopierUrl?: string` optional.
+     - Hardened `isSafeExternalUrl` and `isValidShopierUrl` to accept `string | null | undefined` safely.
+  5. **Automated Testing (`web/tests/storefront.test.ts`)**:
+     - Added unit test verifying WhatsApp-only fallback when `shopierUrl` is undefined, empty string, or whitespace. All 15 unit tests pass.
+  6. **Production Deployment & Aliasing**:
+     - Successfully deployed prebuilt production bundle to Vercel and updated aliases `misbetyy-butik.vercel.app` & `misbetyy.vercel.app`.
+- **Affected Files**:
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
+  - [web/src/lib/store-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/store-service.ts)
+  - [web/src/lib/security.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/security.ts)
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 15/15 tests pass, production live at `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app`.
+

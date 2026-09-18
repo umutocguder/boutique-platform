@@ -19,7 +19,7 @@ export function sanitizeInput(input: string): string {
  * Validates whether a given URL is safe to open (prevents javascript: or data: phishing URIs).
  * Specifically verifies http/https protocols and checks if it belongs to legitimate domains.
  */
-export function isSafeExternalUrl(url: string, allowedDomains?: string[]): boolean {
+export function isSafeExternalUrl(url?: string | null, allowedDomains?: string[]): boolean {
   if (!url || typeof url !== "string") return false;
 
   const trimmed = url.trim();
@@ -49,7 +49,8 @@ export function isSafeExternalUrl(url: string, allowedDomains?: string[]): boole
 /**
  * Validates Shopier checkout URLs to ensure they point strictly to legitimate shopier.com endpoints.
  */
-export function isValidShopierUrl(url: string): boolean {
+export function isValidShopierUrl(url?: string | null): boolean {
+  if (!url || typeof url !== "string") return false;
   return isSafeExternalUrl(url, ["shopier.com"]);
 }
 

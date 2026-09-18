@@ -38,7 +38,7 @@ export interface BoutiqueSettings extends Boutique {
 }
 
 export type StoreProduct = Product & {
-  shopierUrl: string;
+  shopierUrl?: string;
   discountPrice?: number;
 };
 

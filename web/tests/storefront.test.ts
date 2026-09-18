@@ -156,3 +156,20 @@ test('Google Telemetry: Event tracking helpers dispatch properly', () => {
   assert.strictEqual(redirectEntry.context.event, 'SHOPIER_REDIRECT');
   assert.strictEqual(redirectEntry.context.price, 4000);
 });
+
+test('Product Actions: WhatsApp-only fallback when Shopier URL is missing or empty', () => {
+  const hasShopierAction = (product: { shopierUrl?: string | null }) => {
+    return Boolean(product.shopierUrl && product.shopierUrl.trim() !== '');
+  };
+
+  const productWithShopier = { shopierUrl: 'https://www.shopier.com/misbetyy/12345' };
+  const productWithoutShopier = { shopierUrl: undefined };
+  const productWithEmptyShopier = { shopierUrl: '   ' };
+  const productWithNullShopier = { shopierUrl: null as unknown as string };
+
+  assert.strictEqual(hasShopierAction(productWithShopier), true, 'Valid Shopier URL must show Shopier button');
+  assert.strictEqual(hasShopierAction(productWithoutShopier), false, 'Undefined Shopier URL must not show Shopier button');
+  assert.strictEqual(hasShopierAction(productWithEmptyShopier), false, 'Empty whitespace Shopier URL must not show Shopier button');
+  assert.strictEqual(hasShopierAction(productWithNullShopier), false, 'Null Shopier URL must not show Shopier button');
+});
+

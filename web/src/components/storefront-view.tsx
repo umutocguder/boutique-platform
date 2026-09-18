@@ -117,7 +117,7 @@ export default function StorefrontView() {
 
   const handleShopierClick = (product: StoreProduct) => {
     const url = product.shopierUrl;
-    if (isValidShopierUrl(url)) {
+    if (url && isValidShopierUrl(url)) {
       logger.trackShopierRedirect(product.id, url, product.discountPrice || product.price);
       window.open(url, "_blank", "noopener,noreferrer");
     } else {
@@ -469,23 +469,34 @@ export default function StorefrontView() {
                       </div>
 
                       {/* Direct Buttons: Shopier & WhatsApp */}
-                      <div className="grid grid-cols-4 gap-1.5">
-                        <button
-                          onClick={() => handleShopierClick(product)}
-                          className="col-span-3 bg-[#99244f] hover:bg-[#801b40] text-white py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                        >
-                          <ShoppingBag className="w-3.5 h-3.5" />
-                          <span className="truncate">Shopier ile Al</span>
-                        </button>
+                      {product.shopierUrl && product.shopierUrl.trim() !== "" ? (
+                        <div className="grid grid-cols-4 gap-1.5">
+                          <button
+                            onClick={() => handleShopierClick(product)}
+                            className="col-span-3 bg-[#99244f] hover:bg-[#801b40] text-white py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                          >
+                            <ShoppingBag className="w-3.5 h-3.5" />
+                            <span className="truncate">Shopier ile Al</span>
+                          </button>
 
+                          <button
+                            onClick={() => handleWhatsAppOrder(product, product.sizes?.[0] || "", product.colors?.[0] || "")}
+                            className="col-span-1 bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2 rounded-lg flex items-center justify-center transition-colors cursor-pointer shadow-xs"
+                            title="WhatsApp ile Sor / Sipariş Ver"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 fill-white" />
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           onClick={() => handleWhatsAppOrder(product, product.sizes?.[0] || "", product.colors?.[0] || "")}
-                          className="col-span-1 bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2 rounded-lg flex items-center justify-center transition-colors cursor-pointer shadow-xs"
+                          className="w-full bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
                           title="WhatsApp ile Sor / Sipariş Ver"
                         >
                           <MessageCircle className="w-3.5 h-3.5 fill-white" />
+                          <span>WhatsApp ile Sipariş Ver</span>
                         </button>
-                      </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -712,13 +723,15 @@ export default function StorefrontView() {
               </div>
 
               <div className="space-y-2 pt-4 mt-4 border-t border-stone-100">
-                <button
-                  onClick={() => handleShopierClick(selectedProduct)}
-                  className="w-full bg-[#99244f] hover:bg-[#801b40] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
-                >
-                  <ShoppingBag className="w-4 h-4" />
-                  <span>Shopier Güvenli Sipariş</span>
-                </button>
+                {selectedProduct.shopierUrl && selectedProduct.shopierUrl.trim() !== "" && (
+                  <button
+                    onClick={() => handleShopierClick(selectedProduct)}
+                    className="w-full bg-[#99244f] hover:bg-[#801b40] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
+                  >
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>Shopier Güvenli Sipariş</span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => handleWhatsAppOrder(selectedProduct, selectedSize, selectedColor)}

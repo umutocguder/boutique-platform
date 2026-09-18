@@ -740,15 +740,21 @@ export default function AdminPage() {
                             : "-"}
                         </td>
                         <td className="p-3">
-                          <a
-                            href={prod.shopierUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-amber-700 hover:underline flex items-center gap-1 truncate max-w-[180px]"
-                          >
-                            <span>{prod.shopierUrl}</span>
-                            <ExternalLink className="w-3 h-3 shrink-0" />
-                          </a>
+                          {prod.shopierUrl && prod.shopierUrl.trim() !== "" ? (
+                            <a
+                              href={prod.shopierUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-amber-700 hover:underline flex items-center gap-1 truncate max-w-[180px]"
+                            >
+                              <span>{prod.shopierUrl}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                              Sadece WhatsApp
+                            </span>
+                          )}
                         </td>
                         <td className="p-3 text-right space-x-1 whitespace-nowrap">
                           <button
@@ -864,15 +870,15 @@ export default function AdminPage() {
 
                     <div className="md:col-span-2">
                       <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Shopier Doğrudan Satın Alma Linki
+                        Shopier Doğrudan Satın Alma Linki <span className="text-stone-400 font-normal">(Opsiyonel - Boş bırakılırsa vitrinde sadece WhatsApp butonu çıkar)</span>
                       </label>
                       <input
                         type="text"
-                        value={editingProduct.shopierUrl}
+                        value={editingProduct.shopierUrl || ""}
                         onChange={(e) =>
                           setEditingProduct({ ...editingProduct, shopierUrl: e.target.value })
                         }
-                        placeholder="https://www.shopier.com/misbetyy/49577981"
+                        placeholder="Örn: https://www.shopier.com/misbetyy/49577981 (Boş bırakılabilir)"
                         className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-mono"
                       />
                     </div>
