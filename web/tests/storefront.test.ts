@@ -98,3 +98,61 @@ test('Order number format validation', () => {
   assert.match(orderNo, /^MB-2026-\d{4}$/, 'Order number must follow MB-2026-XXXX format');
 });
 
+
+import { calculateDiscountPercent, DEFAULT_STORE_PRODUCTS, DEFAULT_BOUTIQUE_SETTINGS } from '../src/lib/store-service.ts';
+import { logger } from '../src/telemetry/logger.ts';
+
+test('Zirkon Butik: Discount percentage calculation helper', () => {
+  assert.strictEqual(calculateDiscountPercent(4500, 4000), 11);
+  assert.strictEqual(calculateDiscountPercent(3600, 3200), 11);
+  assert.strictEqual(calculateDiscountPercent(2000, 2000), null);
+  assert.strictEqual(calculateDiscountPercent(2000, 2500), null);
+  assert.strictEqual(calculateDiscountPercent(2000, undefined), null);
+});
+
+test('Zirkon Butik: Store catalog and boutique settings integrity', () => {
+  assert.strictEqual(DEFAULT_STORE_PRODUCTS.length, 11, 'Must contain 11 authentic Shopier products');
+  for (const product of DEFAULT_STORE_PRODUCTS) {
+    assert.ok(product.title, 'Product must have title');
+    assert.ok(product.price > 0, 'Price must be positive');
+    assert.ok(product.shopierUrl.startsWith('https://www.shopier.com/misbetyy/'), 'Shopier URL must be authentic');
+    assert.ok(product.sizes.length > 0, 'Sizes array must not be empty');
+    assert.ok(product.imageUrl?.startsWith('/products/'), 'Image path must point to /products/');
+  }
+
+  assert.strictEqual(DEFAULT_BOUTIQUE_SETTINGS.name, 'Miss Betyy Butik');
+  assert.strictEqual(DEFAULT_BOUTIQUE_SETTINGS.phone, '0532 053 20 85');
+  assert.strictEqual(DEFAULT_BOUTIQUE_SETTINGS.announcement.enabled, true);
+  assert.strictEqual(DEFAULT_BOUTIQUE_SETTINGS.ticker.enabled, true);
+});
+
+test('Zirkon Butik: Search and Category filtering logic', () => {
+  const query = 'çiçek';
+  const matched = DEFAULT_STORE_PRODUCTS.filter(p =>
+    p.title.toLowerCase().includes(query) ||
+    p.description.toLowerCase().includes(query)
+  );
+  assert.ok(matched.length >= 1, 'Should find at least 1 flower patterned dress');
+  assert.strictEqual(matched[0].slug, '003-kabartma-cicek-desenli-elbise');
+
+  const dressCategory = DEFAULT_STORE_PRODUCTS.filter(p => p.category === 'Elbise');
+  assert.ok(dressCategory.length >= 3, 'Should have multiple dresses');
+});
+
+test('Google Telemetry: Event tracking helpers dispatch properly', () => {
+  const pageViewEntry = logger.trackPageView('storefront', { boutiqueId: 'b_misbetyy' });
+  assert.ok(pageViewEntry);
+  assert.strictEqual(pageViewEntry.level, 'INFO');
+  assert.strictEqual(pageViewEntry.context.event, 'PAGE_VIEW');
+  assert.strictEqual(pageViewEntry.context.page, 'storefront');
+
+  const searchEntry = logger.trackSearch('elbise', 4);
+  assert.ok(searchEntry);
+  assert.strictEqual(searchEntry.context.event, 'SEARCH_QUERY');
+  assert.strictEqual(searchEntry.context.query, 'elbise');
+
+  const redirectEntry = logger.trackShopierRedirect('mb-01', 'https://www.shopier.com/misbetyy/49577981', 4000);
+  assert.ok(redirectEntry);
+  assert.strictEqual(redirectEntry.context.event, 'SHOPIER_REDIRECT');
+  assert.strictEqual(redirectEntry.context.price, 4000);
+});

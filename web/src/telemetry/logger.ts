@@ -23,7 +23,8 @@ export class TelemetryLogger {
   public localKey: string;
   public maxLocalLogs: number;
   public inMemoryBuffer: LogEntry[];
-  public cloudEndpoint: string;
+  public errorEndpoint: string;
+  public loggingEndpoint: string;
   public autoCapture: boolean;
 
   constructor(config: {
@@ -33,6 +34,7 @@ export class TelemetryLogger {
     localKey?: string;
     maxLocalLogs?: number;
     cloudEndpoint?: string;
+    loggingEndpoint?: string;
     autoCapture?: boolean;
   } = {}) {
     this.appName = config.appName || 'boutique-platform';
@@ -41,7 +43,8 @@ export class TelemetryLogger {
     this.localKey = config.localKey || `${this.appName}_telemetry_logs`;
     this.maxLocalLogs = config.maxLocalLogs || 100;
     this.inMemoryBuffer = [];
-    this.cloudEndpoint = config.cloudEndpoint || FIREBASE_ECOSYSTEM_CONFIG.errorReportingUrl;
+    this.errorEndpoint = config.cloudEndpoint || FIREBASE_ECOSYSTEM_CONFIG.errorReportingUrl;
+    this.loggingEndpoint = config.loggingEndpoint || FIREBASE_ECOSYSTEM_CONFIG.cloudLoggingUrl;
     this.autoCapture = config.autoCapture !== false;
 
     if (this.autoCapture && typeof window !== 'undefined') {
@@ -96,9 +99,7 @@ export class TelemetryLogger {
         } catch (_) {}
       }
 
-      if (entry.level === 'ERROR' || entry.level === 'CRASH') {
-        this.dispatchToCloud(entry);
-      }
+      this.dispatchToCloud(entry);
 
       return entry;
     } catch (_) {
@@ -111,10 +112,45 @@ export class TelemetryLogger {
   public error(msg: unknown, ctx?: Record<string, unknown>) { return this.log('ERROR', msg, ctx); }
   public crash(msg: unknown, ctx?: Record<string, unknown>) { return this.log('CRASH', msg, ctx); }
 
+  public trackEvent(eventName: string, properties: Record<string, unknown> = {}) {
+    return this.log('INFO', `EVENT: ${eventName}`, { event: eventName, ...properties });
+  }
+
+  public trackPageView(page: string, meta: Record<string, unknown> = {}) {
+    return this.trackEvent('PAGE_VIEW', { page, url: typeof window !== 'undefined' ? window.location.href : '', ...meta });
+  }
+
+  public trackSearch(query: string, resultCount: number) {
+    return this.trackEvent('SEARCH_QUERY', { query, resultCount });
+  }
+
+  public trackCategoryFilter(category: string) {
+    return this.trackEvent('CATEGORY_FILTER', { category });
+  }
+
+  public trackProductView(productId: string, title: string, price: number) {
+    return this.trackEvent('PRODUCT_VIEW', { productId, title, price });
+  }
+
+  public trackShopierRedirect(productId: string, shopierUrl: string, price?: number) {
+    return this.trackEvent('SHOPIER_REDIRECT', { productId, shopierUrl, price });
+  }
+
+  public trackWhatsAppClick(productId: string, details?: Record<string, unknown>) {
+    return this.trackEvent('WHATSAPP_CLICK', { productId, ...details });
+  }
+
+  public trackAdminAction(action: string, meta?: Record<string, unknown>) {
+    return this.trackEvent('ADMIN_ACTION', { action, ...meta });
+  }
+
   private dispatchToCloud(entry: LogEntry): void {
-    if (this.cloudEndpoint && typeof fetch !== 'undefined') {
-      try {
-        fetch(this.cloudEndpoint, {
+    if (typeof fetch === 'undefined') return;
+
+    try {
+      // 1. Error / Crash reporting to Google Cloud Error Reporting
+      if ((entry.level === 'ERROR' || entry.level === 'CRASH') && this.errorEndpoint) {
+        fetch(this.errorEndpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -124,8 +160,33 @@ export class TelemetryLogger {
           }),
           mode: 'no-cors'
         }).catch(() => {});
-      } catch (_) {}
-    }
+      }
+
+      // 2. Telemetry and Event Stream to Google Cloud Logging
+      if (this.loggingEndpoint) {
+        fetch(this.loggingEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            entries: [
+              {
+                logName: `projects/${this.projectId}/logs/${this.appName}`,
+                resource: { type: 'global', labels: { project_id: this.projectId } },
+                timestamp: entry.timestamp,
+                severity: entry.level === 'CRASH' ? 'CRITICAL' : entry.level,
+                jsonPayload: {
+                  message: entry.message,
+                  appName: entry.appName,
+                  appVersion: entry.appVersion,
+                  ...entry.context
+                }
+              }
+            ]
+          }),
+          mode: 'no-cors'
+        }).catch(() => {});
+      }
+    } catch (_) {}
   }
 
   public getRecentLogs(limit = 50): LogEntry[] {

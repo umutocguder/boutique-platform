@@ -199,3 +199,46 @@ This log records all architectural decisions, implementations, and verified stat
 
 
 
+
+### [2026-09-18 08:55] Zirkon Butik Aesthetic Transformation, Dynamic Admin Management, Google Services Telemetry & Security Suite
+- **Goal & Purpose**: Redesign the boutique platform to mirror the high-fashion aesthetic design language of `https://www.zirkonbutik.com` while maintaining zero on-site checkout liabilities (Shopier & WhatsApp funnel), eliminating member login/favorites per user instruction, providing 100% admin manageability, logging all interactions to Google Cloud / Firebase telemetry, and establishing security hardening with automated unit tests.
+- **Key Implementations**:
+  1. **Zirkon Butik Aesthetic Overhaul (`web/src/components/storefront-view.tsx`)**:
+     - **Top Announcement Bar**: Deep maroon/burgundy campaign ribbon with pulsating 'FIRSAT' badge and direct Shopier link.
+     - **Marquee Ticker Bar**: High-fashion continuous sliding ribbon with seasonal discount & safe shopping highlights.
+     - **Clean Luxury Header**: Centered typography branding (`MISS BETYY BUTİK - HAUTE COUTURE & FASHION`), live interactive search bar with instant product filtering, quick contact channels (WhatsApp, Shopier, Call, Instagram).
+     - **Category Navigation Pills**: Clean horizontal strip (`TÜMÜ`, `ELBİSE`, `TAKIM`, `GÖMLEK & TUNİK`, `İNDİRİMDEKİLER`).
+     - **Hero Showcase Cards**: 3-column promo grid for custom dresses, luxury sets, and silk tunics.
+     - **Zirkon-Style Product Cards**: Clean aspect ratio, hover-zoom imagery, green 'KARGO BEDAVA' badge, percentage discount badge (`-%XX İNDİRİM`), strikethrough list price with bold sale price, Quick View modal, and direct 'Shopier ile Al' + 'WhatsApp' buttons.
+     - **Trust & Assurance Badges**: Shopier 256-bit SSL, same-day shipping, 100% original product guarantee, WhatsApp live support.
+     - **Physical Store & Google Maps Card**: Sarıyakup Karatay Konya store card with direct directions link and verified store details.
+  2. **Dynamic Store & Admin Service (`web/src/lib/store-service.ts`)**:
+     - Shared reactive data layer providing dynamic retrieval, persistence, and synchronization between admin and storefront.
+     - Supports live editing of announcement bars, marquee ticker, contact details, and catalog products with instant cross-tab update events.
+  3. **Comprehensive Admin Desk (`web/src/app/admin/page.tsx`)**:
+     - Secured gatekeeper PIN authentication (`2026`) with brute-force lockout protection (3-minute lock after 5 failed attempts).
+     - 4-tab management desk:
+       1. Storefront & Announcement Bar (toggle, text, badge, link).
+       2. Store Profile & Contact (phone, WhatsApp, hours, address, Google Maps).
+       3. Products Catalog Desk (add new, edit prices/discounts/sizes/colors/Shopier links, delete, reset to factory 11 authentic items).
+       4. Google Cloud Telemetry Stream (live viewer of user/admin events, JSON export, clear).
+  4. **Google Cloud / Firebase Telemetry Integration (`web/src/telemetry/logger.ts`)**:
+     - Connected to `hopem-software-cloud` (`umutocguder@gmail.com`).
+     - Event dispatching for `PAGE_VIEW`, `SEARCH_QUERY`, `CATEGORY_FILTER`, `PRODUCT_VIEW`, `SHOPIER_REDIRECT`, `WHATSAPP_CLICK`, and `ADMIN_ACTION`.
+     - Dual reporting to Google Cloud Logging and Google Cloud Error Reporting with local buffer fallback.
+  5. **Security Hardening (`web/src/lib/security.ts` & `web/next.config.ts`)**:
+     - HTML/XSS input sanitization stripping script tags.
+     - Strict URL validator ensuring Shopier redirect links point strictly to `shopier.com`.
+     - Admin PIN rate-limiting and brute-force lockout logic.
+  6. **Automated Unit Tests (`web/tests/security.test.ts` & `web/tests/storefront.test.ts`)**:
+     - 14/14 tests passing across security sanitization, URL validation, PIN lockout, discount calculations, catalog integrity, search filtering, and Google telemetry dispatching.
+- **Affected Files**:
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
+  - [web/src/lib/store-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/store-service.ts)
+  - [web/src/lib/security.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/security.ts)
+  - [web/src/telemetry/logger.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/telemetry/logger.ts)
+  - [web/tests/security.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/security.test.ts)
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 100% verified, all 14 unit tests pass, `next build` produces optimal production bundles with 0 errors.
