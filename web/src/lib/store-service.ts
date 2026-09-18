@@ -57,7 +57,7 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   rating: 5.0,
   reviewCount: 4,
   openingHours: "Açık · Kapanış saati: 20:00",
-  paymentMethods: ["Banka kartları", "Kredi kartı", "NFC ile mobil ödeme", "Shopier 3D Secure"],
+  paymentMethods: ["Shopier Güvenli Ödeme", "WhatsApp Canlı Sipariş"],
   googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya",
   freeShippingThreshold: 1500,
   announcement: {

@@ -26,7 +26,7 @@ export default function CheckoutRedirectPage() {
         </div>
 
         <p className="text-xs text-stone-600 leading-relaxed bg-stone-50 p-4 rounded-2xl border border-stone-200/70">
-          Sitemiz üzerinden doğrudan kart bilgisi toplanmamaktadır. Tüm kartlı ve taksitli alışverişleriniz <strong>Shopier Güvenli Ödeme</strong> altyapısıyla, beden ve özel siparişleriniz ise <strong>WhatsApp</strong> hattımız üzerinden alınmaktadır.
+          Sitemiz üzerinden doğrudan ödeme bilgisi toplanmamaktadır. Tüm online alışverişleriniz <strong>Shopier Güvenli Ödeme</strong> altyapısıyla, beden ve özel siparişleriniz ise <strong>WhatsApp</strong> hattımız üzerinden alınmaktadır.
         </p>
 
         <div className="space-y-3 pt-2">
@@ -37,7 +37,7 @@ export default function CheckoutRedirectPage() {
             className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
           >
             <ShoppingBag className="w-4 h-4" />
-            <span>Shopier Mağazamızdan Kartla Güvenle Al ↗</span>
+            <span>Shopier Mağazamızdan Güvenle Al ↗</span>
           </a>
 
           <a

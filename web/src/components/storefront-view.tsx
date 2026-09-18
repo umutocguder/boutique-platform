@@ -11,7 +11,6 @@ import {
   ShoppingBag, 
   MessageCircle, 
   Instagram, 
-  Sparkles, 
   MapPin, 
   Clock, 
   Phone, 
@@ -20,13 +19,12 @@ import {
   Truck, 
   Search, 
   X, 
-  Check, 
   ArrowRight, 
-  RefreshCw,
   Eye,
-  SlidersHorizontal,
-  ChevronRight
+  Lock,
+  Sparkles
 } from "lucide-react";
+import Link from "next/link";
 import { 
   getBoutiqueSettings, 
   getStoreProducts, 
@@ -47,9 +45,7 @@ export default function StorefrontView() {
   const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [selectedColor, setSelectedColor] = useState<string>("");
-  const [copiedShopier, setCopiedShopier] = useState(false);
 
-  // Load dynamic settings and products from store-service
   useEffect(() => {
     const loadStoreData = () => {
       setSettings(getBoutiqueSettings());
@@ -67,17 +63,20 @@ export default function StorefrontView() {
     return () => window.removeEventListener("misbetyy_store_updated", handleUpdate);
   }, []);
 
-  // Category list derived from products
   const categories = useMemo(() => {
-    const rawCategories = Array.from(new Set(products.map((p) => p.category)));
-    return ["all", ...rawCategories, "İndirimdekiler"];
-  }, [products]);
+    return [
+      { id: "all", label: "TÜM ÜRÜNLER" },
+      { id: "Elbise", label: "ELBİSE" },
+      { id: "Takım", label: "TAKIM" },
+      { id: "Gömlek & Tunik", label: "GÖMLEK & TUNİK" },
+      { id: "indirim", label: "İNDİRİMDEKİLER" }
+    ];
+  }, []);
 
-  // Filtered products based on category and live search query
   const filteredProducts = useMemo(() => {
     let result = products;
 
-    if (selectedCategory === "İndirimdekiler") {
+    if (selectedCategory === "indirim") {
       result = result.filter((p) => p.discountPrice && p.discountPrice < p.price);
     } else if (selectedCategory !== "all") {
       result = result.filter((p) => p.category.toLowerCase() === selectedCategory.toLowerCase());
@@ -96,7 +95,6 @@ export default function StorefrontView() {
     return result;
   }, [products, selectedCategory, searchQuery]);
 
-  // Handle Search Input Change
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setSearchQuery(val);
@@ -105,13 +103,11 @@ export default function StorefrontView() {
     }
   };
 
-  // Handle Category Click
-  const handleCategorySelect = (cat: string) => {
-    setSelectedCategory(cat);
-    logger.trackCategoryFilter(cat);
+  const handleCategorySelect = (catId: string) => {
+    setSelectedCategory(catId);
+    logger.trackCategoryFilter(catId);
   };
 
-  // Handle Quick View Modal Open
   const handleOpenQuickView = (product: StoreProduct) => {
     setSelectedProduct(product);
     setSelectedSize(product.sizes && product.sizes.length > 0 ? product.sizes[0] : "");
@@ -119,7 +115,6 @@ export default function StorefrontView() {
     logger.trackProductView(product.id, product.title, product.discountPrice || product.price);
   };
 
-  // Handle Shopier Direct Checkout
   const handleShopierClick = (product: StoreProduct) => {
     const url = product.shopierUrl;
     if (isValidShopierUrl(url)) {
@@ -130,7 +125,6 @@ export default function StorefrontView() {
     }
   };
 
-  // Handle WhatsApp Order Trigger
   const handleWhatsAppOrder = (product: StoreProduct, size: string, color: string) => {
     const sizeText = size ? ` (Beden: ${size})` : "";
     const colorText = color ? ` (Renk: ${color})` : "";
@@ -144,7 +138,7 @@ export default function StorefrontView() {
     });
 
     const msg = encodeURIComponent(
-      `Merhaba Miss Betyy Butik! 👋\n\nWeb sitenizden "${product.title}"${sizeText}${colorText} ürününüzü inceledim (Fiyat: ${price} ₺). Beden/stok durumu ve sipariş hakkında bilgi alabilir miyim?`
+      `Merhaba Miss Betyy Butik! 👋\n\nWeb sitenizden "${product.title}"${sizeText}${colorText} ürününüzü inceledim (Fiyat: ${price} ₺). Stok durumu ve sipariş hakkında bilgi alabilir miyim?`
     );
 
     const cleanNumber = settings.whatsappNumber.replace(/[^0-9]/g, "");
@@ -152,25 +146,18 @@ export default function StorefrontView() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fafaf9] text-stone-900 font-sans selection:bg-stone-900 selection:text-white pb-24">
-      {/* 1. TOP ANNOUNCEMENT BAR (Zirkon Campaign Bar) */}
+    <div className="min-h-screen bg-white text-stone-900 font-sans selection:bg-[#99244f] selection:text-white pb-20">
+      {/* 1. ZİRKON CAMPAIGN TOP BAR (Deep Crimson #610000) */}
       {settings.announcement?.enabled && (
-        <div className="bg-[#831843] text-rose-50 text-[11px] sm:text-xs py-2 px-4 border-b border-rose-950/40 relative z-50">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 tracking-wide font-medium">
-            <div className="flex items-center gap-2 mx-auto sm:mx-0">
-              {settings.announcement.badge && (
-                <span className="bg-white text-[#831843] text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider animate-pulse">
-                  {settings.announcement.badge}
-                </span>
-              )}
-              <span>{settings.announcement.text}</span>
-            </div>
+        <div className="bg-[#610000] text-white text-xs sm:text-sm py-2.5 px-4 font-semibold text-center tracking-wide border-b border-[#4a0000]">
+          <div className="max-w-7xl mx-auto flex items-center justify-center gap-2">
+            <span>{settings.announcement.text}</span>
             {settings.announcement.linkText && (
               <a
                 href={settings.announcement.linkUrl || "https://www.shopier.com/misbetyy"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden md:inline-flex items-center gap-1 hover:underline text-amber-200 font-semibold"
+                className="underline text-amber-200 hover:text-white font-bold ml-1 text-xs"
               >
                 {settings.announcement.linkText} ↗
               </a>
@@ -179,10 +166,11 @@ export default function StorefrontView() {
         </div>
       )}
 
-      {/* 2. SCROLLING MARQUEE TICKER (Zirkon Fashion Ribbon) */}
+      {/* 2. ZİRKON SCROLLING MARQUEE BAR (Berry Crimson #99244f) */}
       {settings.ticker?.enabled && (
-        <div className="bg-stone-900 text-stone-300 py-1.5 overflow-hidden border-b border-stone-800 text-[11px] tracking-wider font-medium">
-          <div className="whitespace-nowrap flex gap-8 animate-pulse">
+        <div className="bg-[#99244f] text-white py-2 overflow-hidden border-b border-[#801b40] text-xs sm:text-sm font-bold tracking-wider">
+          <div className="flex whitespace-nowrap animate-marquee gap-8">
+            <span className="inline-block px-4">{settings.ticker.text}</span>
             <span className="inline-block px-4">{settings.ticker.text}</span>
             <span className="inline-block px-4">{settings.ticker.text}</span>
             <span className="inline-block px-4">{settings.ticker.text}</span>
@@ -190,112 +178,107 @@ export default function StorefrontView() {
         </div>
       )}
 
-      {/* 3. STORE HEADER (Zirkon Clean White Header) */}
+      {/* 3. MAIN HEADER (Zirkon Clean White Header with Logo, Wide Search & Quick Actions) */}
       <header className="bg-white border-b border-stone-200 sticky top-0 z-40 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Top Bar: Store Contact & Quick Channels */}
-          <div className="flex items-center justify-between py-3 border-b border-stone-100 text-xs text-stone-600">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                {settings.openingHours}
-              </span>
-              <span className="hidden sm:inline text-stone-300">|</span>
-              <a 
-                href={`tel:${settings.phone.replace(/[^0-9]/g, '')}`} 
-                className="hidden sm:flex items-center gap-1.5 hover:text-stone-900 font-medium transition-colors"
-              >
-                <Phone className="w-3.5 h-3.5 text-stone-500" />
-                {settings.phone}
+          <div className="flex items-center justify-between py-4 sm:py-5 gap-4">
+            {/* Left: Brand Logo */}
+            <div className="shrink-0">
+              <a href="/" className="inline-block">
+                <div className="text-2xl sm:text-3xl font-serif font-black tracking-tight text-stone-950">
+                  MISS BETYY
+                </div>
+                <div className="text-[10px] sm:text-xs font-bold tracking-[0.3em] text-[#99244f] uppercase -mt-1">
+                  B U T İ K
+                </div>
               </a>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3">
-              <a
-                href={`https://instagram.com/${settings.instagramHandle}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-pink-600 transition-colors p-1.5"
-                title="Instagram"
-              >
-                <Instagram className="w-4 h-4" />
-              </a>
+            {/* Center: Wide Zirkon Search Box */}
+            <div className="flex-1 max-w-xl mx-2 sm:mx-6 hidden sm:block">
+              <div className="relative">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={handleSearchChange}
+                  placeholder="Aramak istediğin ürünü yaz, kolayca bul!"
+                  className="w-full pl-4 pr-12 py-2.5 text-xs sm:text-sm bg-stone-50 hover:bg-stone-100 focus:bg-white border border-stone-300 focus:border-[#99244f] rounded-lg outline-none transition-all placeholder:text-stone-400 text-stone-900"
+                />
+                <button
+                  type="button"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#99244f] hover:bg-[#801b40] text-white p-2 rounded-md transition-colors"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                </button>
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-10 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
 
+            {/* Right: Quick Action Channels */}
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <a
-                href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`}
+                href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}?text=Merhaba%20Miss%20Betyy%20Butik!%20Sipari%C5%9F%20vermek%20istiyorum.`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs"
+                className="bg-[#25D366] hover:bg-[#1EBE5D] text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
               >
-                <MessageCircle className="w-3.5 h-3.5 fill-white" />
-                <span className="hidden xs:inline">WhatsApp Sipariş</span>
+                <MessageCircle className="w-4 h-4 fill-white" />
+                <span className="hidden md:inline">WhatsApp Sipariş</span>
               </a>
 
               <a
                 href="https://www.shopier.com/misbetyy"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs"
+                className="bg-[#99244f] hover:bg-[#801b40] text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
               >
-                <ShoppingBag className="w-3.5 h-3.5 fill-white" />
-                <span>Shopier Mağaza</span>
+                <ShoppingBag className="w-4 h-4" />
+                <span className="hidden sm:inline">Shopier Mağaza</span>
               </a>
             </div>
           </div>
 
-          {/* Center Brand Identity (Zirkon Luxury Logo) */}
-          <div className="py-6 sm:py-8 text-center">
-            <a href="/" className="inline-block group">
-              <span className="text-3xl sm:text-4xl lg:text-5xl font-serif font-black tracking-tight text-stone-950 block transition-transform group-hover:scale-101">
-                {settings.name.toUpperCase()}
-              </span>
-              <div className="flex items-center justify-center gap-2 mt-1.5 text-stone-400">
-                <div className="h-[1px] w-8 bg-stone-300"></div>
-                <span className="text-[10px] sm:text-xs uppercase tracking-[0.3em] font-semibold text-stone-500">
-                  HAUTE COUTURE & FASHION
-                </span>
-                <div className="h-[1px] w-8 bg-stone-300"></div>
-              </div>
-            </a>
-          </div>
-
-          {/* Interactive Live Search Bar */}
-          <div className="pb-4 max-w-xl mx-auto">
+          {/* Mobile Search Box */}
+          <div className="pb-3 sm:hidden">
             <div className="relative">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={handleSearchChange}
-                placeholder="Elbise, takım, gömlek veya renk ara... (Örn: Çiçekli, Keten, Bordo)"
-                className="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm bg-stone-100 hover:bg-stone-100/80 focus:bg-white border border-stone-200 focus:border-stone-900 rounded-full outline-none transition-all placeholder:text-stone-400 text-stone-900"
+                placeholder="Aramak istediğin ürünü yaz..."
+                className="w-full pl-3 pr-10 py-2 text-xs bg-stone-50 border border-stone-300 rounded-lg outline-none focus:border-[#99244f] text-stone-900"
               />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+              <button
+                type="button"
+                className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#99244f] text-white p-1.5 rounded-md"
+              >
+                <Search className="w-3 h-3" />
+              </button>
             </div>
           </div>
 
-          {/* Category Navigation Pills (Zirkon Category Strip) */}
-          <nav className="flex items-center justify-center gap-1.5 sm:gap-2 pb-3 overflow-x-auto no-scrollbar text-xs font-semibold uppercase tracking-wider">
+          {/* 4. ZİRKON CATEGORY MENU BAR */}
+          <nav className="border-t border-stone-200 py-2.5 flex items-center justify-center gap-2 sm:gap-6 overflow-x-auto no-scrollbar text-xs sm:text-sm font-bold tracking-wider uppercase">
             {categories.map((cat) => {
-              const isSelected = selectedCategory === cat;
+              const isActive = selectedCategory === cat.id;
               return (
                 <button
-                  key={cat}
-                  onClick={() => handleCategorySelect(cat)}
-                  className={`px-3.5 py-1.5 rounded-full transition-all whitespace-nowrap cursor-pointer ${
-                    isSelected
-                      ? "bg-stone-900 text-white shadow-xs"
-                      : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+                  key={cat.id}
+                  onClick={() => handleCategorySelect(cat.id)}
+                  className={`px-3 py-1.5 transition-all whitespace-nowrap cursor-pointer border-b-2 ${
+                    isActive
+                      ? "border-[#99244f] text-[#99244f]"
+                      : "border-transparent text-stone-700 hover:text-[#99244f]"
                   }`}
                 >
-                  {cat === "all" ? "TÜM ÜRÜNLER" : cat}
+                  {cat.label}
                 </button>
               );
             })}
@@ -303,32 +286,67 @@ export default function StorefrontView() {
         </div>
       </header>
 
-      {/* 4. HERO SHOWCASE PROMOTIONAL BANNERS (Zirkon Style Cards) */}
+      {/* 5. ZİRKON HERO BANNER & SHOWCASE BANNERS */}
       {selectedCategory === "all" && !searchQuery && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
+          {/* Main Seasonal Big Banner */}
+          <div className="relative rounded-xl overflow-hidden bg-stone-900 h-64 sm:h-80 shadow-md">
+            <img
+              src="/products/003-kabartma-cicek-desenli-elbise.jpg"
+              alt="Yeni Sezon"
+              className="w-full h-full object-cover object-center opacity-85 hover:scale-102 transition-transform duration-700"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/40 to-transparent p-6 sm:p-12 flex flex-col justify-center text-white">
+              <span className="bg-[#99244f] text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded w-max tracking-widest mb-3">
+                YENİ SEZON KOLEKSİYONU
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-serif font-black tracking-tight text-white max-w-lg leading-tight">
+                Özel Tasarım Elbiseler & Şık Takımlar
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-200 mt-2 max-w-md line-clamp-2">
+                Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi.
+              </p>
+              <div className="flex items-center gap-3 mt-5">
+                <a
+                  href="https://www.shopier.com/misbetyy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-[#99244f] hover:bg-[#801b40] text-white px-5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-md"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>Shopier Mağazasını İncele</span>
+                </a>
+                <button
+                  onClick={() => handleCategorySelect("Takım")}
+                  className="bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-4 py-2.5 rounded-lg text-xs font-bold transition-all"
+                >
+                  Takımları Gör
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 3-Column Promo Grid Banners */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
             {settings.showcases?.map((banner) => (
               <div
                 key={banner.id}
                 onClick={() => handleCategorySelect(banner.category)}
-                className="group relative rounded-2xl overflow-hidden cursor-pointer shadow-xs border border-stone-200/70 bg-stone-900 h-52 sm:h-64"
+                className="group relative rounded-xl overflow-hidden cursor-pointer shadow-xs border border-stone-200 bg-stone-900 h-48 sm:h-56"
               >
                 <img
                   src={banner.imageUrl}
                   alt={banner.title}
-                  className="w-full h-full object-cover object-center opacity-85 group-hover:scale-105 group-hover:opacity-90 transition-all duration-700 ease-out"
+                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-5 flex flex-col justify-end text-white">
-                  <span className="inline-block text-[10px] font-bold tracking-widest uppercase bg-rose-600/90 text-white px-2 py-0.5 rounded w-max mb-1.5">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent p-4 flex flex-col justify-end text-white">
+                  <span className="text-[10px] font-extrabold uppercase bg-[#99244f] text-white px-2 py-0.5 rounded w-max mb-1">
                     {banner.badge}
                   </span>
-                  <h3 className="text-lg font-serif font-bold tracking-tight text-white group-hover:text-amber-200 transition-colors">
+                  <h3 className="text-base font-bold text-white group-hover:text-amber-200 transition-colors">
                     {banner.title}
                   </h3>
-                  <p className="text-xs text-stone-300 mt-0.5 line-clamp-1">
-                    {banner.subtitle}
-                  </p>
-                  <div className="flex items-center gap-1 text-xs font-semibold text-amber-300 mt-2">
+                  <div className="flex items-center gap-1 text-xs font-semibold text-amber-300 mt-1">
                     <span>{banner.actionText}</span>
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                   </div>
@@ -339,39 +357,35 @@ export default function StorefrontView() {
         </section>
       )}
 
-      {/* 5. MAIN PRODUCT CATALOG GRID (Zirkon Butik Style Cards) */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
-        <div className="flex items-center justify-between mb-6 pb-2 border-b border-stone-200">
+      {/* 6. MAIN PRODUCT CATALOG GRID (Exact Zirkon Style Cards) */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+        <div className="flex items-center justify-between pb-3 mb-6 border-b border-stone-200">
           <div>
-            <h2 className="text-xl sm:text-2xl font-serif font-bold text-stone-950">
-              {selectedCategory === "all" ? "Öne Çıkan Koleksiyon" : selectedCategory}
+            <h2 className="text-lg sm:text-xl font-bold uppercase tracking-wide text-stone-900">
+              {selectedCategory === "all" ? "Öne Çıkan Ürünler" : selectedCategory}
             </h2>
-            <p className="text-xs text-stone-500 mt-0.5">
-              {filteredProducts.length} adet seçkin ürün listeleniyor
-            </p>
+            <span className="text-xs text-stone-500">
+              {filteredProducts.length} ürün listeleniyor
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-stone-400 font-medium hidden sm:inline">
-              Shopier 3D Secure Güvencesiyle
-            </span>
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#99244f]">
+            <span>Shopier Güvenli Ödeme</span>
           </div>
         </div>
 
         {/* Product Cards Grid */}
         {filteredProducts.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-2xl border border-stone-200 p-8">
+          <div className="text-center py-20 bg-stone-50 rounded-2xl border border-stone-200 p-8">
             <ShoppingBag className="w-12 h-12 mx-auto text-stone-300 mb-3" />
-            <h3 className="text-lg font-semibold text-stone-800">Ürün Bulunamadı</h3>
-            <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
-              Arama kriterlerinize uygun ürün bulunamadı. Lütfen farklı bir kelime deneyin veya filtreyi sıfırlayın.
-            </p>
+            <h3 className="text-base font-bold text-stone-800">Ürün Bulunamadı</h3>
+            <p className="text-xs text-stone-500 mt-1">Arama kriterinize uygun ürün bulunamadı.</p>
             <button
               onClick={() => {
                 setSelectedCategory("all");
                 setSearchQuery("");
               }}
-              className="mt-4 bg-stone-900 text-white px-4 py-2 rounded-full text-xs font-semibold hover:bg-stone-800 transition-colors"
+              className="mt-4 bg-[#99244f] text-white px-4 py-2 rounded-lg text-xs font-bold"
             >
               Tüm Ürünleri Göster
             </button>
@@ -384,121 +398,92 @@ export default function StorefrontView() {
               return (
                 <div
                   key={product.id}
-                  className="group bg-white rounded-xl sm:rounded-2xl border border-stone-200/80 overflow-hidden shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col justify-between"
+                  className="group bg-white rounded-lg border border-stone-200 overflow-hidden shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between"
                 >
                   {/* Image Container with Badges */}
                   <div className="relative aspect-[3/4] bg-stone-100 overflow-hidden cursor-pointer">
                     <img
                       src={product.imageUrl || "/products/uclu-takim.jpg"}
                       alt={product.title}
-                      className="w-full h-full object-cover object-top group-hover:scale-106 transition-transform duration-500 ease-out"
+                      className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                       onClick={() => handleOpenQuickView(product)}
                     />
 
-                    {/* Zirkon Badges (Top-Left) */}
-                    <div className="absolute top-2.5 left-2.5 flex flex-col gap-1.5 z-10">
-                      {/* Free Shipping Badge */}
-                      <span className="bg-emerald-600 text-white text-[9px] sm:text-[10px] font-extrabold uppercase px-2 py-0.5 rounded shadow-xs tracking-wider">
+                    {/* Zirkon "KARGO BEDAVA" green badge */}
+                    <div className="absolute top-2 left-2 z-10">
+                      <span className="bg-[#15803d] text-white text-[10px] sm:text-[11px] font-extrabold uppercase px-2.5 py-1 rounded shadow-xs tracking-wider">
                         KARGO BEDAVA
                       </span>
-
-                      {/* Discount Percentage Badge */}
-                      {discountPct && (
-                        <span className="bg-[#831843] text-white text-[9px] sm:text-[10px] font-extrabold uppercase px-2 py-0.5 rounded shadow-xs tracking-wider">
-                          -%{discountPct} İNDİRİM
-                        </span>
-                      )}
-
-                      {/* New / Featured Badge */}
-                      {product.isFeatured && !discountPct && (
-                        <span className="bg-amber-600 text-white text-[9px] sm:text-[10px] font-extrabold uppercase px-2 py-0.5 rounded shadow-xs tracking-wider">
-                          YENİ SEZON
-                        </span>
-                      )}
                     </div>
 
                     {/* Quick View Hover Button */}
                     <button
                       onClick={() => handleOpenQuickView(product)}
-                      className="absolute inset-x-3 bottom-3 bg-stone-900/90 hover:bg-stone-900 text-white text-xs font-semibold py-2 rounded-lg opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1.5 backdrop-blur-xs shadow-md"
+                      className="absolute inset-x-2 bottom-2 bg-stone-950/85 hover:bg-stone-950 text-white text-xs font-bold py-2 rounded opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1.5 shadow-md"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       Hızlı İncele
                     </button>
                   </div>
 
-                  {/* Card Content */}
+                  {/* Card Content (Title, Price Group, Actions) */}
                   <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-3">
                     <div>
-                      {/* Category Label */}
-                      <span className="text-[10px] sm:text-[11px] font-bold text-stone-400 uppercase tracking-widest block">
+                      <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block">
                         {product.category}
                       </span>
 
-                      {/* Title */}
                       <h3 
                         onClick={() => handleOpenQuickView(product)}
-                        className="text-xs sm:text-sm font-semibold text-stone-900 mt-1 line-clamp-2 cursor-pointer hover:text-stone-600 transition-colors"
+                        className="text-xs sm:text-sm font-semibold text-stone-900 mt-1 line-clamp-2 cursor-pointer hover:text-[#99244f] transition-colors"
                       >
                         {product.title}
                       </h3>
+                    </div>
 
-                      {/* Available Sizes Pills */}
-                      {product.sizes && product.sizes.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-2">
-                          {product.sizes.slice(0, 4).map((size) => (
-                            <span 
-                              key={size}
-                              className="text-[9px] text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded border border-stone-200/60 font-mono"
-                            >
-                              {size}
-                            </span>
-                          ))}
-                          {product.sizes.length > 4 && (
-                            <span className="text-[9px] text-stone-400 py-0.5 font-mono">
-                              +{product.sizes.length - 4}
+                    {/* Zirkon Price Group: Left Discount Box + Right Prices */}
+                    <div>
+                      <div className="flex items-center gap-2 mb-3">
+                        {discountPct && (
+                          <div className="bg-[#dc2626] text-white text-xs font-extrabold px-2 py-1 rounded">
+                            %{discountPct}
+                          </div>
+                        )}
+
+                        <div className="flex flex-col">
+                          {product.discountPrice ? (
+                            <>
+                              <span className="text-xs text-stone-400 line-through">
+                                {product.price.toLocaleString("tr-TR")},00 TL
+                              </span>
+                              <span className="text-sm sm:text-base font-extrabold text-stone-950">
+                                {product.discountPrice.toLocaleString("tr-TR")},00 TL
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-sm sm:text-base font-extrabold text-stone-950">
+                              {product.price.toLocaleString("tr-TR")},00 TL
                             </span>
                           )}
                         </div>
-                      )}
-                    </div>
-
-                    {/* Price & Action Section */}
-                    <div>
-                      <div className="flex items-baseline gap-2 mb-3">
-                        {product.discountPrice ? (
-                          <>
-                            <span className="text-base sm:text-lg font-extrabold text-[#831843]">
-                              {product.discountPrice.toLocaleString("tr-TR")} ₺
-                            </span>
-                            <span className="text-xs text-stone-400 line-through">
-                              {product.price.toLocaleString("tr-TR")} ₺
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-base sm:text-lg font-extrabold text-stone-950">
-                            {product.price.toLocaleString("tr-TR")} ₺
-                          </span>
-                        )}
                       </div>
 
                       {/* Direct Buttons: Shopier & WhatsApp */}
                       <div className="grid grid-cols-4 gap-1.5">
                         <button
                           onClick={() => handleShopierClick(product)}
-                          className="col-span-3 bg-stone-900 hover:bg-stone-800 text-white py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                          title="Shopier Güvenli Ödeme Sayfasına Git"
+                          className="col-span-3 bg-[#99244f] hover:bg-[#801b40] text-white py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                         >
-                          <ShoppingBag className="w-3.5 h-3.5 text-amber-400" />
+                          <ShoppingBag className="w-3.5 h-3.5" />
                           <span className="truncate">Shopier ile Al</span>
                         </button>
 
                         <button
                           onClick={() => handleWhatsAppOrder(product, product.sizes?.[0] || "", product.colors?.[0] || "")}
-                          className="col-span-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg flex items-center justify-center transition-colors cursor-pointer shadow-xs"
-                          title="WhatsApp ile Sipariş Ver / Bilgi Al"
+                          className="col-span-1 bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2 rounded-lg flex items-center justify-center transition-colors cursor-pointer shadow-xs"
+                          title="WhatsApp ile Sor / Sipariş Ver"
                         >
-                          <MessageCircle className="w-3.5 h-3.5" />
+                          <MessageCircle className="w-3.5 h-3.5 fill-white" />
                         </button>
                       </div>
                     </div>
@@ -510,222 +495,188 @@ export default function StorefrontView() {
         )}
       </main>
 
-      {/* 6. TRUST & ASSURANCE BADGES STRIP (Zirkon Guarantee Strip) */}
+      {/* 7. TRUST & QUALITY BADGES (NO Credit Card or Installment claims) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-16">
-        <div className="bg-white rounded-2xl border border-stone-200/90 p-6 sm:p-8 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-stone-800">
+        <div className="bg-stone-50 rounded-xl border border-stone-200 p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-stone-800">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
-              <ShieldCheck className="w-6 h-6" />
+            <div className="w-10 h-10 rounded-lg bg-rose-100 flex items-center justify-center text-[#99244f] shrink-0">
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-stone-950">Shopier 3D Secure</h4>
-              <p className="text-xs text-stone-500 mt-0.5">256-Bit SSL güvencesiyle BDDK onaylı kartlı ödeme</p>
+              <h4 className="text-xs sm:text-sm font-bold text-stone-950">Shopier Güvenli Ödeme</h4>
+              <p className="text-[11px] text-stone-500 mt-0.5">Resmi Shopier altyapısı üzerinden güvenli alışveriş</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
-              <Truck className="w-6 h-6" />
+            <div className="w-10 h-10 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+              <Truck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-stone-950">Aynı Gün Hızlı Kargo</h4>
-              <p className="text-xs text-stone-500 mt-0.5">Tüm Türkiye'ye özenle paketlenmiş sigortalı gönderim</p>
+              <h4 className="text-xs sm:text-sm font-bold text-stone-950">Aynı Gün Hızlı Kargo</h4>
+              <p className="text-[11px] text-stone-500 mt-0.5">Tüm Türkiye'ye özenle hazırlanmış paket teslimatı</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
-              <Sparkles className="w-6 h-6" />
+            <div className="w-10 h-10 rounded-lg bg-amber-100 flex items-center justify-center text-amber-700 shrink-0">
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-stone-950">%100 Orijinal Ürün</h4>
-              <p className="text-xs text-stone-500 mt-0.5">Konya Karatay mağazamızdan birebir butik dikim ve kalite</p>
+              <h4 className="text-xs sm:text-sm font-bold text-stone-950">%100 Orijinal Ürün</h4>
+              <p className="text-[11px] text-stone-500 mt-0.5">Konya Karatay mağazamızdan birebir butik kalitesi</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600 shrink-0">
-              <MessageCircle className="w-6 h-6" />
+            <div className="w-10 h-10 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
+              <MessageCircle className="w-5 h-5 fill-emerald-600" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-stone-950">WhatsApp Canlı Destek</h4>
-              <p className="text-xs text-stone-500 mt-0.5">Beden, boy ve kombin sorularınız için anında yanıt</p>
+              <h4 className="text-xs sm:text-sm font-bold text-stone-950">WhatsApp Canlı Destek</h4>
+              <p className="text-[11px] text-stone-500 mt-0.5">Beden, kombin ve sipariş danışmanlığı</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 7. PHYSICAL BOUTIQUE LOCATION & GOOGLE MAPS */}
+      {/* 8. PHYSICAL STORE & GOOGLE MAPS */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12">
-        <div className="bg-stone-900 text-white rounded-2xl p-6 sm:p-8 relative overflow-hidden shadow-lg border border-stone-800">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+        <div className="bg-stone-900 text-white rounded-xl p-6 sm:p-8 border border-stone-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
             <div>
-              <span className="text-amber-400 text-xs font-bold uppercase tracking-widest mb-2 block">
-                Fiziki Mağazamız & Konum
+              <span className="text-[#ec95a3] text-xs font-bold uppercase tracking-widest block mb-1">
+                Fiziki Butik Mağazamız
               </span>
-              <h3 className="text-2xl sm:text-3xl font-serif font-bold text-white tracking-tight">
-                {settings.name} Karatay Mağazası
+              <h3 className="text-xl sm:text-2xl font-serif font-bold text-white">
+                {settings.name} — Konya Karatay
               </h3>
-              <p className="text-xs sm:text-sm text-stone-300 mt-3 leading-relaxed">
+              <p className="text-xs text-stone-300 mt-2 leading-relaxed">
                 {settings.description}
               </p>
 
-              <div className="space-y-2.5 mt-5 text-xs sm:text-sm text-stone-300">
-                <div className="flex items-start gap-2.5">
-                  <MapPin className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <div className="space-y-2 mt-4 text-xs text-stone-300">
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-rose-400 shrink-0" />
                   <span>{settings.address}</span>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>{settings.openingHours}</span>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <a href={`tel:${settings.phone.replace(/[^0-9]/g, '')}`} className="hover:text-white underline">
+                  <a href={`tel:${settings.phone.replace(/[^0-9]/g, '')}`} className="hover:underline">
                     {settings.phone}
                   </a>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 mt-6">
+              <div className="flex items-center gap-3 mt-5">
                 <a
                   href={settings.googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-white text-stone-950 hover:bg-stone-100 px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  className="bg-white text-stone-950 px-4 py-2 rounded-lg text-xs font-bold hover:bg-stone-100 transition-colors flex items-center gap-1.5"
                 >
                   <MapPin className="w-3.5 h-3.5 text-rose-600" />
-                  Google Haritalar'da Aç ↗
-                </a>
-
-                <a
-                  href={`https://instagram.com/${settings.instagramHandle}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bg-pink-600/20 text-pink-300 border border-pink-500/40 hover:bg-pink-600/30 px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                >
-                  <Instagram className="w-3.5 h-3.5" />
-                  @{settings.instagramHandle}
+                  <span>Google Haritalar'da Yol Tarifi Al ↗</span>
                 </a>
               </div>
             </div>
 
-            {/* Google Maps Embed Card */}
-            <div className="bg-stone-800/80 rounded-xl p-5 border border-stone-700/60">
-              <div className="flex items-center justify-between border-b border-stone-700 pb-3 mb-4">
-                <div>
-                  <div className="flex items-center gap-1 text-amber-400">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
-                    ))}
-                    <span className="font-bold text-white text-xs ml-1">5.0</span>
-                  </div>
-                  <span className="text-[11px] text-stone-400">Google Haritalar Doğrulanmış İşletme</span>
+            <div className="bg-stone-800 rounded-lg p-4 border border-stone-700">
+              <div className="flex items-center justify-between border-b border-stone-700 pb-2 mb-3">
+                <div className="flex items-center gap-1 text-amber-400">
+                  {[...Array(5)].map((_, i) => (
+                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
+                  ))}
+                  <span className="font-bold text-white text-xs ml-1">5.0</span>
+                  <span className="text-[10px] text-stone-400">(4 Google Yorumu)</span>
                 </div>
-                <span className="bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded border border-emerald-500/30">
+                <span className="bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded">
                   Açık
                 </span>
               </div>
-              <p className="text-xs text-stone-300 italic mb-4">
-                "Konya Karatay Sarıyakup'ta en kaliteli kadın giyim takımları, abiyeler ve şık kombinler için mağazamıza davetlisiniz."
+              <p className="text-xs text-stone-300 italic">
+                "Konya Karatay Sarıyakup'ta şık takımlar, abiyeler ve günlük parçalar için mağazamıza bekleriz."
               </p>
-              <a
-                href={settings.googleMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full bg-stone-700 hover:bg-stone-600 text-stone-200 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Yol Tarifi Al (Karatay / Konya)</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </a>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 8. QUICK VIEW MODAL (Hızlı İncele) */}
+      {/* 9. QUICK VIEW MODAL */}
       {selectedProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div 
-            className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-stone-200 max-h-[90vh] flex flex-col md:flex-row relative"
+            className="bg-white rounded-xl max-w-2xl w-full overflow-hidden shadow-2xl border border-stone-200 max-h-[90vh] flex flex-col md:flex-row relative"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Close Button */}
             <button
               onClick={() => setSelectedProduct(null)}
-              className="absolute right-3.5 top-3.5 z-10 bg-white/80 hover:bg-white text-stone-700 hover:text-stone-950 p-2 rounded-full shadow-xs border border-stone-200 transition-colors"
+              className="absolute right-3 top-3 z-10 bg-white/90 hover:bg-white text-stone-700 p-2 rounded-full border border-stone-200"
             >
               <X className="w-4 h-4" />
             </button>
 
-            {/* Product Image */}
             <div className="md:w-1/2 aspect-[3/4] md:aspect-auto bg-stone-100 relative">
               <img
                 src={selectedProduct.imageUrl || "/products/uclu-takim.jpg"}
                 alt={selectedProduct.title}
                 className="w-full h-full object-cover"
               />
-              <div className="absolute top-3 left-3 flex flex-col gap-1">
-                <span className="bg-emerald-600 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded shadow-xs">
-                  KARGO BEDAVA
-                </span>
-                {calculateDiscountPercent(selectedProduct.price, selectedProduct.discountPrice) && (
-                  <span className="bg-[#831843] text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded shadow-xs">
-                    -%{calculateDiscountPercent(selectedProduct.price, selectedProduct.discountPrice)} İNDİRİM
-                  </span>
-                )}
-              </div>
+              <span className="absolute top-3 left-3 bg-[#15803d] text-white text-[10px] font-bold px-2 py-0.5 rounded">
+                KARGO BEDAVA
+              </span>
             </div>
 
-            {/* Product Details & Actions */}
-            <div className="md:w-1/2 p-6 flex flex-col justify-between overflow-y-auto">
+            <div className="md:w-1/2 p-5 flex flex-col justify-between overflow-y-auto">
               <div>
-                <span className="text-[11px] font-bold text-stone-400 uppercase tracking-widest">
+                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">
                   {selectedProduct.category}
                 </span>
 
-                <h3 className="text-lg font-serif font-bold text-stone-900 mt-1">
+                <h3 className="text-base font-bold text-stone-900 mt-1">
                   {selectedProduct.title}
                 </h3>
 
-                {/* Price */}
-                <div className="flex items-baseline gap-2.5 mt-2">
+                <div className="flex items-baseline gap-2 mt-2">
                   {selectedProduct.discountPrice ? (
                     <>
-                      <span className="text-xl font-extrabold text-[#831843]">
-                        {selectedProduct.discountPrice.toLocaleString("tr-TR")} ₺
+                      <span className="text-lg font-extrabold text-[#99244f]">
+                        {selectedProduct.discountPrice.toLocaleString("tr-TR")},00 TL
                       </span>
                       <span className="text-xs text-stone-400 line-through">
-                        {selectedProduct.price.toLocaleString("tr-TR")} ₺
+                        {selectedProduct.price.toLocaleString("tr-TR")},00 TL
                       </span>
                     </>
                   ) : (
-                    <span className="text-xl font-extrabold text-stone-950">
-                      {selectedProduct.price.toLocaleString("tr-TR")} ₺
+                    <span className="text-lg font-extrabold text-stone-950">
+                      {selectedProduct.price.toLocaleString("tr-TR")},00 TL
                     </span>
                   )}
                 </div>
 
-                {/* Description */}
                 <p className="text-xs text-stone-600 mt-3 leading-relaxed">
                   {selectedProduct.description}
                 </p>
 
-                {/* Sizes Selector */}
+                {/* Sizes */}
                 {selectedProduct.sizes && selectedProduct.sizes.length > 0 && (
-                  <div className="mt-4">
-                    <label className="text-xs font-bold text-stone-800 block mb-1.5">
-                      Beden Seçimi: <span className="font-normal text-stone-500">{selectedSize}</span>
+                  <div className="mt-3">
+                    <label className="text-xs font-bold text-stone-800 block mb-1">
+                      Beden: <span className="font-normal text-stone-500">{selectedSize}</span>
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1">
                       {selectedProduct.sizes.map((size) => (
                         <button
                           key={size}
                           onClick={() => setSelectedSize(size)}
-                          className={`px-3 py-1.5 text-xs rounded-lg font-medium border transition-colors cursor-pointer ${
+                          className={`px-2.5 py-1 text-xs rounded border font-medium ${
                             selectedSize === size
-                              ? "border-stone-900 bg-stone-900 text-white"
-                              : "border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-400"
+                              ? "border-[#99244f] bg-[#99244f] text-white"
+                              : "border-stone-200 bg-stone-50 text-stone-700"
                           }`}
                         >
                           {size}
@@ -735,21 +686,21 @@ export default function StorefrontView() {
                   </div>
                 )}
 
-                {/* Colors Selector */}
+                {/* Colors */}
                 {selectedProduct.colors && selectedProduct.colors.length > 0 && (
-                  <div className="mt-4">
-                    <label className="text-xs font-bold text-stone-800 block mb-1.5">
+                  <div className="mt-3">
+                    <label className="text-xs font-bold text-stone-800 block mb-1">
                       Renk: <span className="font-normal text-stone-500">{selectedColor}</span>
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1">
                       {selectedProduct.colors.map((color) => (
                         <button
                           key={color}
                           onClick={() => setSelectedColor(color)}
-                          className={`px-2.5 py-1 text-xs rounded-full border transition-colors cursor-pointer ${
+                          className={`px-2 py-0.5 text-xs rounded border ${
                             selectedColor === color
-                              ? "border-stone-900 bg-stone-900 text-white"
-                              : "border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-400"
+                              ? "border-[#99244f] bg-[#99244f] text-white"
+                              : "border-stone-200 bg-stone-50 text-stone-700"
                           }`}
                         >
                           {color}
@@ -760,19 +711,18 @@ export default function StorefrontView() {
                 )}
               </div>
 
-              {/* Action Buttons */}
-              <div className="space-y-2 pt-6 mt-4 border-t border-stone-100">
+              <div className="space-y-2 pt-4 mt-4 border-t border-stone-100">
                 <button
                   onClick={() => handleShopierClick(selectedProduct)}
-                  className="w-full bg-stone-900 hover:bg-stone-800 text-white py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md"
+                  className="w-full bg-[#99244f] hover:bg-[#801b40] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
                 >
-                  <ShoppingBag className="w-4 h-4 text-amber-400" />
-                  <span>Shopier ile Güvenli Satın Al (3D Secure)</span>
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>Shopier Güvenli Sipariş</span>
                 </button>
 
                 <button
                   onClick={() => handleWhatsAppOrder(selectedProduct, selectedSize, selectedColor)}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md"
+                  className="w-full bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
                 >
                   <MessageCircle className="w-4 h-4 fill-white" />
                   <span>WhatsApp ile Sipariş Ver</span>
@@ -783,14 +733,26 @@ export default function StorefrontView() {
         </div>
       )}
 
-      {/* 9. BOTTOM FOOTER */}
-      <footer className="mt-20 border-t border-stone-200 pt-8 pb-12 text-center text-xs text-stone-500 max-w-7xl mx-auto px-4">
-        <p className="font-medium text-stone-700">
-          © 2026 {settings.name} — Konya Karatay Kadın Butiği. Tüm hakları saklıdır.
+      {/* 10. FOOTER WITH DISCREET ADMIN LINK */}
+      <footer className="mt-16 border-t border-stone-200 pt-8 pb-10 text-center text-xs text-stone-500 max-w-7xl mx-auto px-4">
+        <p className="font-semibold text-stone-700">
+          © 2026 {settings.name} — Konya Karatay Butik Giyim.
         </p>
         <p className="mt-1 text-[11px] text-stone-400">
-          Tüm kredi kartı ve banka kartı ödemeleri 256-Bit SSL güvencesiyle Shopier altyapısı üzerinden BDDK lisanslı bankalarla tamamlanmaktadır.
+          Online siparişler Shopier altyapısı üzerinden güvenle tamamlanmaktadır.
         </p>
+
+        {/* Prominent Admin Access Button for the User */}
+        <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-center gap-2 text-stone-400">
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-1 text-[11px] hover:text-[#99244f] transition-colors p-1"
+            title="Yönetici Girişi (PIN: 2026)"
+          >
+            <Lock className="w-3 h-3" />
+            <span>Yönetici Masası Girişi</span>
+          </Link>
+        </div>
       </footer>
     </div>
   );
