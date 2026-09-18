@@ -242,3 +242,14 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: 100% verified, all 14 unit tests pass, `next build` produces optimal production bundles with 0 errors.
+
+### [2026-09-18 09:43] Admin Link Isolation: Zero Public Visibility & Direct Private Path Protection
+- **Goal & Purpose**: Ensure normal website visitors and customers have zero awareness and zero access to the administration desk:
+  1. Completely removed the "Yönetici Masası Girişi" link and icon from the public footer and all storefront templates.
+  2. Maintained the admin panel as a private, unlinked route accessible strictly via direct URL (`/admin`).
+  3. Preserved the PIN authentication gatekeeper (`2026`) with 5-attempt brute-force rate-limiting and temporary lockout protection.
+  4. Deployed and aliased production release to `misbetyy-butik.vercel.app` and `misbetyy.vercel.app`.
+- **Affected Files**:
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: Public storefront has zero administrative links; `/admin` is fully operational and PIN-protected.
