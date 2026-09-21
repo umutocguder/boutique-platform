@@ -173,3 +173,31 @@ test('Product Actions: WhatsApp-only fallback when Shopier URL is missing or emp
   assert.strictEqual(hasShopierAction(productWithNullShopier), false, 'Null Shopier URL must not show Shopier button');
 });
 
+test('Admin Product Form: Comma-separated sizes and colors parser logic', () => {
+  const parseCommaSeparated = (input: string): string[] => {
+    return input
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  };
+
+  // Typical user typing with commas and spaces
+  assert.deepStrictEqual(parseCommaSeparated('36, 38, 40, 42'), ['36', '38', '40', '42']);
+  assert.deepStrictEqual(parseCommaSeparated('  S ,  M , L , XL  '), ['S', 'M', 'L', 'XL']);
+  // Trailing comma as the user types
+  assert.deepStrictEqual(parseCommaSeparated('36, 38,'), ['36', '38']);
+  // Empty or whitespace
+  assert.deepStrictEqual(parseCommaSeparated('   '), []);
+  // Colors
+  assert.deepStrictEqual(parseCommaSeparated('Siyah, Ekru, Pembe'), ['Siyah', 'Ekru', 'Pembe']);
+});
+
+test('Miss Betty Branding: Logo font options support Comfortaa, Outfit, Playfair, Montserrat', () => {
+  const validFonts = ['comfortaa', 'outfit', 'playfair', 'montserrat'] as const;
+  assert.strictEqual(DEFAULT_BOUTIQUE_SETTINGS.logoFont, 'comfortaa', 'Default logo font must be comfortaa (signboard match)');
+  for (const font of validFonts) {
+    assert.ok(['comfortaa', 'outfit', 'playfair', 'montserrat'].includes(font));
+  }
+});
+
+

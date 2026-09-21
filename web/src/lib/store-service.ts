@@ -29,12 +29,15 @@ export interface ShowcaseBanner {
   actionText: string;
 }
 
+export type LogoFontOption = "comfortaa" | "outfit" | "playfair" | "montserrat";
+
 export interface BoutiqueSettings extends Boutique {
   phone: string;
   announcement: AnnouncementBarConfig;
   ticker: MarqueeTickerConfig;
   showcases: ShowcaseBanner[];
   freeShippingThreshold: number;
+  logoFont?: LogoFontOption;
 }
 
 export type StoreProduct = Product & {
@@ -45,6 +48,7 @@ export type StoreProduct = Product & {
 export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   id: "b_misbetyy",
   name: "Miss Betyy Butik",
+  logoFont: "comfortaa",
   slug: "misbetyy",
   tagline: "Konya Karatay'ın En Özel Kadın Giyim & Butik Koleksiyonları",
   description: "Sarıyakup, Karaman Caddesi'ndeki mağazamızda kabartma çiçekli elbiseler, ipek kupra gömlekler, şık takımlar ve spor kombinleri sizlerle buluşturuyoruz.",

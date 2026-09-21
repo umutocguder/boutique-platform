@@ -146,10 +146,10 @@ export default function StorefrontView() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-stone-900 font-sans selection:bg-[#99244f] selection:text-white pb-20">
-      {/* 1. ZİRKON CAMPAIGN TOP BAR (Deep Crimson #610000) */}
+    <div className="min-h-screen bg-white text-stone-900 font-sans selection:bg-[#d82b7d] selection:text-white pb-20">
+      {/* 1. MISS BETYY CAMPAIGN TOP BAR (Deep Brand Pink #701238) */}
       {settings.announcement?.enabled && (
-        <div className="bg-[#610000] text-white text-xs sm:text-sm py-2.5 px-4 font-semibold text-center tracking-wide border-b border-[#4a0000]">
+        <div className="bg-[#701238] text-white text-xs sm:text-sm py-2.5 px-4 font-semibold text-center tracking-wide border-b border-[#5a0e2d]">
           <div className="max-w-7xl mx-auto flex items-center justify-center gap-2">
             <span>{settings.announcement.text}</span>
             {settings.announcement.linkText && (
@@ -157,7 +157,7 @@ export default function StorefrontView() {
                 href={settings.announcement.linkUrl || "https://www.shopier.com/misbetyy"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline text-amber-200 hover:text-white font-bold ml-1 text-xs"
+                className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs"
               >
                 {settings.announcement.linkText} ↗
               </a>
@@ -166,9 +166,9 @@ export default function StorefrontView() {
         </div>
       )}
 
-      {/* 2. ZİRKON SCROLLING MARQUEE BAR (Berry Crimson #99244f) */}
+      {/* 2. MISS BETYY SCROLLING MARQUEE BAR (Vibrant Brand Pink #d82b7d) */}
       {settings.ticker?.enabled && (
-        <div className="bg-[#99244f] text-white py-2 overflow-hidden border-b border-[#801b40] text-xs sm:text-sm font-bold tracking-wider">
+        <div className="bg-[#d82b7d] text-white py-2 overflow-hidden border-b border-[#c2256b] text-xs sm:text-sm font-bold tracking-wider shadow-xs">
           <div className="flex whitespace-nowrap animate-marquee gap-8">
             <span className="inline-block px-4">{settings.ticker.text}</span>
             <span className="inline-block px-4">{settings.ticker.text}</span>
@@ -178,23 +178,36 @@ export default function StorefrontView() {
         </div>
       )}
 
-      {/* 3. MAIN HEADER (Zirkon Clean White Header with Logo, Wide Search & Quick Actions) */}
+      {/* 3. MAIN HEADER (Clean White Header with Miss Betty Logo Typography, Wide Search & Quick Actions) */}
       <header className="bg-white border-b border-stone-200 sticky top-0 z-40 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between py-4 sm:py-5 gap-4">
             {/* Left: Brand Logo */}
             <div className="shrink-0">
-              <a href="/" className="inline-block">
-                <div className="text-2xl sm:text-3xl font-serif font-black tracking-tight text-stone-950">
-                  MISS BETYY
+              <a href="/" className="inline-block group">
+                <div className={`text-2xl sm:text-3xl transition-transform group-hover:scale-[1.02] ${
+                  settings.logoFont === "outfit"
+                    ? "font-outfit font-extrabold tracking-wide uppercase text-stone-900"
+                    : settings.logoFont === "playfair"
+                    ? "font-playfair font-bold tracking-normal text-stone-900"
+                    : settings.logoFont === "montserrat"
+                    ? "font-montserrat font-black tracking-tight uppercase text-stone-900"
+                    : "font-comfortaa font-bold tracking-tight lowercase text-stone-900"
+                }`}>
+                  {settings.logoFont === "outfit" || settings.logoFont === "montserrat"
+                    ? "MISS BETYY"
+                    : settings.logoFont === "playfair"
+                    ? "Miss Betyy"
+                    : "miss betyy"}
+                  <span className="text-[#d82b7d] text-xs sm:text-sm align-top font-sans font-black ml-0.5">®</span>
                 </div>
-                <div className="text-[10px] sm:text-xs font-bold tracking-[0.3em] text-[#99244f] uppercase -mt-1">
+                <div className="text-[10px] sm:text-xs font-bold tracking-[0.35em] text-[#d82b7d] uppercase -mt-0.5 font-sans">
                   B U T İ K
                 </div>
               </a>
             </div>
 
-            {/* Center: Wide Zirkon Search Box */}
+            {/* Center: Wide Search Box */}
             <div className="flex-1 max-w-xl mx-2 sm:mx-6 hidden sm:block">
               <div className="relative">
                 <input
@@ -202,11 +215,11 @@ export default function StorefrontView() {
                   value={searchQuery}
                   onChange={handleSearchChange}
                   placeholder="Aramak istediğin ürünü yaz, kolayca bul!"
-                  className="w-full pl-4 pr-12 py-2.5 text-xs sm:text-sm bg-stone-50 hover:bg-stone-100 focus:bg-white border border-stone-300 focus:border-[#99244f] rounded-lg outline-none transition-all placeholder:text-stone-400 text-stone-900"
+                  className="w-full pl-4 pr-12 py-2.5 text-xs sm:text-sm bg-stone-50 hover:bg-stone-100 focus:bg-white border border-stone-300 focus:border-[#d82b7d] rounded-lg outline-none transition-all placeholder:text-stone-400 text-stone-900"
                 />
                 <button
                   type="button"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#99244f] hover:bg-[#801b40] text-white p-2 rounded-md transition-colors"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#d82b7d] hover:bg-[#c2256b] text-white p-2 rounded-md transition-colors shadow-xs cursor-pointer"
                 >
                   <Search className="w-3.5 h-3.5" />
                 </button>
@@ -237,7 +250,7 @@ export default function StorefrontView() {
                 href="https://www.shopier.com/misbetyy"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-[#99244f] hover:bg-[#801b40] text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
+                className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span className="hidden sm:inline">Shopier Mağaza</span>
@@ -253,18 +266,18 @@ export default function StorefrontView() {
                 value={searchQuery}
                 onChange={handleSearchChange}
                 placeholder="Aramak istediğin ürünü yaz..."
-                className="w-full pl-3 pr-10 py-2 text-xs bg-stone-50 border border-stone-300 rounded-lg outline-none focus:border-[#99244f] text-stone-900"
+                className="w-full pl-3 pr-10 py-2 text-xs bg-stone-50 border border-stone-300 rounded-lg outline-none focus:border-[#d82b7d] text-stone-900"
               />
               <button
                 type="button"
-                className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#99244f] text-white p-1.5 rounded-md"
+                className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#d82b7d] text-white p-1.5 rounded-md"
               >
                 <Search className="w-3 h-3" />
               </button>
             </div>
           </div>
 
-          {/* 4. ZİRKON CATEGORY MENU BAR */}
+          {/* 4. MISS BETYY CATEGORY MENU BAR */}
           <nav className="border-t border-stone-200 py-2.5 flex items-center justify-center gap-2 sm:gap-6 overflow-x-auto no-scrollbar text-xs sm:text-sm font-bold tracking-wider uppercase">
             {categories.map((cat) => {
               const isActive = selectedCategory === cat.id;
@@ -274,8 +287,8 @@ export default function StorefrontView() {
                   onClick={() => handleCategorySelect(cat.id)}
                   className={`px-3 py-1.5 transition-all whitespace-nowrap cursor-pointer border-b-2 ${
                     isActive
-                      ? "border-[#99244f] text-[#99244f]"
-                      : "border-transparent text-stone-700 hover:text-[#99244f]"
+                      ? "border-[#d82b7d] text-[#d82b7d]"
+                      : "border-transparent text-stone-700 hover:text-[#d82b7d]"
                   }`}
                 >
                   {cat.label}
@@ -286,7 +299,7 @@ export default function StorefrontView() {
         </div>
       </header>
 
-      {/* 5. ZİRKON HERO BANNER & SHOWCASE BANNERS */}
+      {/* 5. HERO BANNER & SHOWCASE BANNERS */}
       {selectedCategory === "all" && !searchQuery && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
           {/* Main Seasonal Big Banner */}
@@ -297,7 +310,7 @@ export default function StorefrontView() {
               className="w-full h-full object-cover object-center opacity-85 hover:scale-102 transition-transform duration-700"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/40 to-transparent p-6 sm:p-12 flex flex-col justify-center text-white">
-              <span className="bg-[#99244f] text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded w-max tracking-widest mb-3">
+              <span className="bg-[#d82b7d] text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded w-max tracking-widest mb-3">
                 YENİ SEZON KOLEKSİYONU
               </span>
               <h2 className="text-2xl sm:text-4xl font-serif font-black tracking-tight text-white max-w-lg leading-tight">
@@ -311,7 +324,7 @@ export default function StorefrontView() {
                   href="https://www.shopier.com/misbetyy"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-[#99244f] hover:bg-[#801b40] text-white px-5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-md"
+                  className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-md"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
                   <span>Shopier Mağazasını İncele</span>
@@ -340,10 +353,10 @@ export default function StorefrontView() {
                   className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent p-4 flex flex-col justify-end text-white">
-                  <span className="text-[10px] font-extrabold uppercase bg-[#99244f] text-white px-2 py-0.5 rounded w-max mb-1">
+                  <span className="text-[10px] font-extrabold uppercase bg-[#d82b7d] text-white px-2 py-0.5 rounded w-max mb-1">
                     {banner.badge}
                   </span>
-                  <h3 className="text-base font-bold text-white group-hover:text-amber-200 transition-colors">
+                  <h3 className="text-base font-bold text-white group-hover:text-pink-200 transition-colors">
                     {banner.title}
                   </h3>
                   <div className="flex items-center gap-1 text-xs font-semibold text-amber-300 mt-1">
@@ -369,7 +382,7 @@ export default function StorefrontView() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#99244f]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#d82b7d]">
             <span>Shopier Güvenli Ödeme</span>
           </div>
         </div>
@@ -385,7 +398,7 @@ export default function StorefrontView() {
                 setSelectedCategory("all");
                 setSearchQuery("");
               }}
-              className="mt-4 bg-[#99244f] text-white px-4 py-2 rounded-lg text-xs font-bold"
+              className="mt-4 bg-[#d82b7d] hover:bg-[#c2256b] text-white px-4 py-2 rounded-lg text-xs font-bold"
             >
               Tüm Ürünleri Göster
             </button>
@@ -435,17 +448,17 @@ export default function StorefrontView() {
 
                       <h3 
                         onClick={() => handleOpenQuickView(product)}
-                        className="text-xs sm:text-sm font-semibold text-stone-900 mt-1 line-clamp-2 cursor-pointer hover:text-[#99244f] transition-colors"
+                        className="text-xs sm:text-sm font-semibold text-stone-900 mt-1 line-clamp-2 cursor-pointer hover:text-[#d82b7d] transition-colors"
                       >
                         {product.title}
                       </h3>
                     </div>
 
-                    {/* Zirkon Price Group: Left Discount Box + Right Prices */}
+                    {/* Price Group: Left Discount Box + Right Prices */}
                     <div>
                       <div className="flex items-center gap-2 mb-3">
                         {discountPct && (
-                          <div className="bg-[#dc2626] text-white text-xs font-extrabold px-2 py-1 rounded">
+                          <div className="bg-[#d82b7d] text-white text-xs font-extrabold px-2 py-1 rounded">
                             %{discountPct}
                           </div>
                         )}
@@ -456,7 +469,7 @@ export default function StorefrontView() {
                               <span className="text-xs text-stone-400 line-through">
                                 {product.price.toLocaleString("tr-TR")},00 TL
                               </span>
-                              <span className="text-sm sm:text-base font-extrabold text-stone-950">
+                              <span className="text-sm sm:text-base font-extrabold text-[#d82b7d]">
                                 {product.discountPrice.toLocaleString("tr-TR")},00 TL
                               </span>
                             </>
@@ -473,7 +486,7 @@ export default function StorefrontView() {
                         <div className="grid grid-cols-4 gap-1.5">
                           <button
                             onClick={() => handleShopierClick(product)}
-                            className="col-span-3 bg-[#99244f] hover:bg-[#801b40] text-white py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                            className="col-span-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                           >
                             <ShoppingBag className="w-3.5 h-3.5" />
                             <span className="truncate">Shopier ile Al</span>
@@ -510,7 +523,7 @@ export default function StorefrontView() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-16">
         <div className="bg-stone-50 rounded-xl border border-stone-200 p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-stone-800">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-lg bg-rose-100 flex items-center justify-center text-[#99244f] shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center text-[#d82b7d] shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
@@ -655,7 +668,7 @@ export default function StorefrontView() {
                 <div className="flex items-baseline gap-2 mt-2">
                   {selectedProduct.discountPrice ? (
                     <>
-                      <span className="text-lg font-extrabold text-[#99244f]">
+                      <span className="text-lg font-extrabold text-[#d82b7d]">
                         {selectedProduct.discountPrice.toLocaleString("tr-TR")},00 TL
                       </span>
                       <span className="text-xs text-stone-400 line-through">
@@ -686,7 +699,7 @@ export default function StorefrontView() {
                           onClick={() => setSelectedSize(size)}
                           className={`px-2.5 py-1 text-xs rounded border font-medium ${
                             selectedSize === size
-                              ? "border-[#99244f] bg-[#99244f] text-white"
+                              ? "border-[#d82b7d] bg-[#d82b7d] text-white"
                               : "border-stone-200 bg-stone-50 text-stone-700"
                           }`}
                         >
@@ -710,7 +723,7 @@ export default function StorefrontView() {
                           onClick={() => setSelectedColor(color)}
                           className={`px-2 py-0.5 text-xs rounded border ${
                             selectedColor === color
-                              ? "border-[#99244f] bg-[#99244f] text-white"
+                              ? "border-[#d82b7d] bg-[#d82b7d] text-white"
                               : "border-stone-200 bg-stone-50 text-stone-700"
                           }`}
                         >
@@ -726,7 +739,7 @@ export default function StorefrontView() {
                 {selectedProduct.shopierUrl && selectedProduct.shopierUrl.trim() !== "" && (
                   <button
                     onClick={() => handleShopierClick(selectedProduct)}
-                    className="w-full bg-[#99244f] hover:bg-[#801b40] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
+                    className="w-full bg-[#d82b7d] hover:bg-[#c2256b] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
                   >
                     <ShoppingBag className="w-4 h-4" />
                     <span>Shopier Güvenli Sipariş</span>

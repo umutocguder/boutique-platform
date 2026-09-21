@@ -282,3 +282,46 @@ This log records all architectural decisions, implementations, and verified stat
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: 15/15 tests pass, production live at `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app`.
 
+### [2026-09-21 16:00] Miss Betyy Pink Logo Theme, Typography Options & Comma Input Fix
+- **Goal & Purpose**:
+  1. Fix the bug in the admin panel where typing commas between product sizes and colors was not allowed/disappearing.
+  2. Overhaul the site's entire color palette from generic crimson/berry to the authentic Miss Betyy Pink (`#d82b7d` / `#701238` / `#c2256b`) extracted from the physical store signboard.
+  3. Introduce Miss Betty logo typography options (`Comfortaa` as default matching the authentic lowercase neon sign `miss betyy® BUTİK`, `Outfit`, `Playfair Display`, `Montserrat`) with a live interactive switcher in `/admin`.
+- **Implementation Highlights**:
+  1. **Sizes & Colors Comma Input Fix (`web/src/app/admin/page.tsx`)**:
+     - Removed inline `.split(',').join(', ')` re-formatting on every keystroke that wiped out trailing commas.
+     - Added independent `sizesInput` and `colorsInput` string states in the product edit/create modal.
+     - Users can freely type commas, spaces, and values (`36, 38, 40, 42`).
+     - Added live visual badge preview displaying parsed sizes and colors beneath the inputs.
+     - Cleanly parsed and trimmed on product save.
+  2. **Miss Betyy Logo Typography Engine (`web/src/app/globals.css` & `web/src/lib/store-service.ts`)**:
+     - Imported Google Fonts: `Comfortaa`, `Outfit`, `Playfair Display`, and `Montserrat`.
+     - Added `LogoFontOption` type and `logoFont` setting in `BoutiqueSettings` (default: `comfortaa`).
+     - Dynamic logo rendering on storefront header:
+       - `comfortaa`: lowercase `miss betyy` with pink registration mark `®` and spaced `B U T İ K`.
+       - `outfit`: all-caps geometric modern `MISS BETYY®`.
+       - `playfair`: high fashion serif `Miss Betyy®`.
+       - `montserrat`: bold modern grotesque `MISS BETYY®`.
+  3. **Admin Typography Switcher (`web/src/app/admin/page.tsx`)**:
+     - Added interactive 4-option card with live previews and descriptions in the Vitrin Ayarları tab.
+     - Allows instant switching and saving to persistent settings.
+  4. **Site-Wide Authentic Logo Pink Palette (`web/src/components/storefront-view.tsx`)**:
+     - Top campaign bar: Deep Miss Betyy Pink `#701238` with border `#5a0e2d`.
+     - Scrolling marquee ticker: Vibrant Miss Betyy Pink `#d82b7d` with border `#c2256b`.
+     - Header search button, Shopier action buttons, category highlights, discount badges, and modal actions: all styled in `#d82b7d` with hover `#c2256b`.
+     - Trust badges & cards accented with `#d82b7d` and soft pink tints `#fdf2f8`.
+  5. **Automated Unit Testing (`web/tests/storefront.test.ts`)**:
+     - Added unit tests for comma-separated size/color input parser and logo font option validation.
+     - 17/17 tests passing cleanly (`npm test`).
+  6. **Production Deployment & Aliasing**:
+     - Deployed via prebuilt pipeline to Vercel and updated production aliases `misbetyy-butik.vercel.app` & `misbetyy.vercel.app`.
+- **Affected Files**:
+  - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
+  - [web/src/app/globals.css](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/globals.css)
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/src/lib/store-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/store-service.ts)
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 17/17 tests pass, build 100% clean, live at `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app`.
+
+

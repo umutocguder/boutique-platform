@@ -70,6 +70,8 @@ export default function AdminPage() {
   // Product modal / editing
   const [editingProduct, setEditingProduct] = useState<StoreProduct | null>(null);
   const [isCreatingProduct, setIsCreatingProduct] = useState<boolean>(false);
+  const [sizesInput, setSizesInput] = useState<string>("");
+  const [colorsInput, setColorsInput] = useState<string>("");
 
   // Telemetry stream
   const [telemetryLogs, setTelemetryLogs] = useState<LogEntry[]>([]);
@@ -149,18 +151,33 @@ export default function AdminPage() {
 
   // 5. Product Save Handler
   const handleSaveProduct = (prod: StoreProduct) => {
+    const cleanedSizes = sizesInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const cleanedColors = colorsInput
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    const productToSave: StoreProduct = {
+      ...prod,
+      sizes: cleanedSizes.length > 0 ? cleanedSizes : ["Standart"],
+      colors: cleanedColors.length > 0 ? cleanedColors : []
+    };
+
     let updated: StoreProduct[];
     if (isCreatingProduct) {
-      updated = [prod, ...products];
+      updated = [productToSave, ...products];
     } else {
-      updated = products.map((p) => (p.id === prod.id ? prod : p));
+      updated = products.map((p) => (p.id === productToSave.id ? productToSave : p));
     }
     setProducts(updated);
     saveStoreProducts(updated);
     setEditingProduct(null);
     setIsCreatingProduct(false);
-    logger.trackAdminAction("ADMIN_SAVE_PRODUCT", { productId: prod.id, title: prod.title });
-    showSuccessToast(`"${prod.title}" ürünü başarıyla kaydedildi!`);
+    logger.trackAdminAction("ADMIN_SAVE_PRODUCT", { productId: productToSave.id, title: productToSave.title });
+    showSuccessToast(`"${productToSave.title}" ürünü başarıyla kaydedildi!`);
   };
 
   // 6. Product Delete Handler
@@ -521,6 +538,127 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {/* Miss Betty Logo & Yazı Tipi Seçenekleri */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="pb-4 border-b border-stone-100">
+                <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                  <span>Miss Betty Logo & Yazı Tipi Seçenekleri</span>
+                  <span className="text-xs bg-pink-100 text-[#c2256b] font-bold px-2 py-0.5 rounded font-mono">
+                    Pembe Marka Kimliği
+                  </span>
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Fiziki mağaza tabelanızdaki orijinal neon pembe logoya ve farklı yazı tipi seçeneklerine göre vitrin başlığınızı belirleyin.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+                {/* Option 1: Comfortaa (Original Signboard) */}
+                <div
+                  onClick={() => setSettings({ ...settings, logoFont: "comfortaa" })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    (settings.logoFont || "comfortaa") === "comfortaa"
+                      ? "border-[#d82b7d] bg-pink-50/50 shadow-xs"
+                      : "border-stone-200 hover:border-stone-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">Modern Yuvarlak Neon</span>
+                    {(settings.logoFont || "comfortaa") === "comfortaa" && (
+                      <span className="text-[10px] bg-[#d82b7d] text-white font-bold px-1.5 py-0.5 rounded">Seçili (Tabela)</span>
+                    )}
+                  </div>
+                  <div className="font-comfortaa text-xl font-bold lowercase text-stone-900 tracking-tight">
+                    miss betyy<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                  </div>
+                  <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
+                    B U T İ K
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-2">
+                    Orijinal mağaza tabelanızdaki yuvarlak neon harflerle birebir uyumlu yazı tipi.
+                  </p>
+                </div>
+
+                {/* Option 2: Outfit */}
+                <div
+                  onClick={() => setSettings({ ...settings, logoFont: "outfit" })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    settings.logoFont === "outfit"
+                      ? "border-[#d82b7d] bg-pink-50/50 shadow-xs"
+                      : "border-stone-200 hover:border-stone-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">Lüks Geometrik Modern</span>
+                    {settings.logoFont === "outfit" && (
+                      <span className="text-[10px] bg-[#d82b7d] text-white font-bold px-1.5 py-0.5 rounded">Seçili</span>
+                    )}
+                  </div>
+                  <div className="font-outfit text-xl font-extrabold uppercase text-stone-900 tracking-wide">
+                    MISS BETYY<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                  </div>
+                  <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
+                    B U T İ K
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-2">
+                    Lüks haute couture butikler için ferah ve modern geometrik büyük harfler.
+                  </p>
+                </div>
+
+                {/* Option 3: Playfair */}
+                <div
+                  onClick={() => setSettings({ ...settings, logoFont: "playfair" })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    settings.logoFont === "playfair"
+                      ? "border-[#d82b7d] bg-pink-50/50 shadow-xs"
+                      : "border-stone-200 hover:border-stone-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">Zarif Klasik Serif</span>
+                    {settings.logoFont === "playfair" && (
+                      <span className="text-[10px] bg-[#d82b7d] text-white font-bold px-1.5 py-0.5 rounded">Seçili</span>
+                    )}
+                  </div>
+                  <div className="font-playfair text-xl font-bold text-stone-900">
+                    Miss Betyy<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                  </div>
+                  <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
+                    B U T İ K
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-2">
+                    Vogue ve yüksek moda dergisi stili asil tırnaklı yazı karakteri.
+                  </p>
+                </div>
+
+                {/* Option 4: Montserrat */}
+                <div
+                  onClick={() => setSettings({ ...settings, logoFont: "montserrat" })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    settings.logoFont === "montserrat"
+                      ? "border-[#d82b7d] bg-pink-50/50 shadow-xs"
+                      : "border-stone-200 hover:border-stone-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">Cesur Moda Grotesk</span>
+                    {settings.logoFont === "montserrat" && (
+                      <span className="text-[10px] bg-[#d82b7d] text-white font-bold px-1.5 py-0.5 rounded">Seçili</span>
+                    )}
+                  </div>
+                  <div className="font-montserrat text-xl font-black uppercase text-stone-900 tracking-tight">
+                    MISS BETYY<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                  </div>
+                  <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
+                    B U T İ K
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-2">
+                    Güçlü, tok ve iddialı modern moda markası görünümü.
+                  </p>
+                </div>
+              </div>
+            </div>
+
             {/* Save Button */}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -688,6 +826,8 @@ export default function AdminPage() {
                     };
                     setEditingProduct(newProd);
                     setIsCreatingProduct(true);
+                    setSizesInput("36, 38, 40, 42");
+                    setColorsInput("Siyah, Ekru");
                   }}
                   className="bg-stone-900 hover:bg-stone-800 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                 >
@@ -761,6 +901,8 @@ export default function AdminPage() {
                             onClick={() => {
                               setEditingProduct(prod);
                               setIsCreatingProduct(false);
+                              setSizesInput(prod.sizes ? prod.sizes.join(", ") : "");
+                              setColorsInput(prod.colors ? prod.colors.join(", ") : "");
                             }}
                             className="p-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg transition-colors cursor-pointer"
                             title="Düzenle"
@@ -885,38 +1027,62 @@ export default function AdminPage() {
 
                     <div className="md:col-span-2">
                       <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Mevcut Bedenler (Virgülle ayırın)
+                        Mevcut Bedenler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın, örn: 36, 38, 40, 42)</span>
                       </label>
                       <input
                         type="text"
-                        value={editingProduct.sizes ? editingProduct.sizes.join(", ") : ""}
-                        onChange={(e) =>
-                          setEditingProduct({
-                            ...editingProduct,
-                            sizes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean)
-                          })
-                        }
-                        placeholder="36, 38, 40, 42, 44"
-                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        value={sizesInput}
+                        onChange={(e) => setSizesInput(e.target.value)}
+                        placeholder="Örn: 36, 38, 40, 42, 44"
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-[#d82b7d]"
                       />
+                      {sizesInput.trim() && (
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                          <span className="text-[10px] text-stone-400">Algılanan:</span>
+                          {sizesInput
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                            .map((size, idx) => (
+                              <span
+                                key={idx}
+                                className="text-[10px] bg-pink-50 text-[#c2256b] border border-pink-200 px-1.5 py-0.5 rounded font-medium"
+                              >
+                                {size}
+                              </span>
+                            ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="md:col-span-2">
                       <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Mevcut Renkler (Virgülle ayırın)
+                        Mevcut Renkler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın, örn: Siyah, Ekru, Pembe)</span>
                       </label>
                       <input
                         type="text"
-                        value={editingProduct.colors ? editingProduct.colors.join(", ") : ""}
-                        onChange={(e) =>
-                          setEditingProduct({
-                            ...editingProduct,
-                            colors: e.target.value.split(",").map((c) => c.trim()).filter(Boolean)
-                          })
-                        }
-                        placeholder="Siyah, Bej, Ekru"
-                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        value={colorsInput}
+                        onChange={(e) => setColorsInput(e.target.value)}
+                        placeholder="Örn: Siyah, Bej, Ekru"
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-[#d82b7d]"
                       />
+                      {colorsInput.trim() && (
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                          <span className="text-[10px] text-stone-400">Algılanan:</span>
+                          {colorsInput
+                            .split(",")
+                            .map((c) => c.trim())
+                            .filter(Boolean)
+                            .map((color, idx) => (
+                              <span
+                                key={idx}
+                                className="text-[10px] bg-stone-100 text-stone-700 border border-stone-200 px-1.5 py-0.5 rounded font-medium"
+                              >
+                                {color}
+                              </span>
+                            ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="md:col-span-2">
