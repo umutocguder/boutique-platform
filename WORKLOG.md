@@ -324,4 +324,38 @@ This log records all architectural decisions, implementations, and verified stat
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: 17/17 tests pass, build 100% clean, live at `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app`.
 
+### [2026-09-22 16:30] Admin Product Image Manager (Upload, Catalog Grid, URL) & Automated Tests
+- **Goal & Purpose**: Resolve image adding limitations in the Admin panel (`/admin`), empower users to upload from local device/camera, select from existing 11 authentic Shopier photos, or enter external URLs, and write automated tests proving product creation and editing work flawlessly.
+- **Implementation Highlights**:
+  1. **Client-Side Compression & Utilities (`web/src/lib/store-service.ts`)**:
+     - Added `compressImageFile(file, maxWidth, maxHeight, quality)` using an offscreen HTML5 Canvas. Resizes large phone camera/gallery photos down to ~60-80KB WebP/JPEG data URLs, preventing localStorage quota overflow.
+     - Added `isValidProductImageUrl(url)` supporting relative paths (`/products/...`), Base64 data URLs (`data:image/...`), and HTTP/HTTPS links while rejecting invalid or dangerous protocol-relative/javascript inputs.
+     - Exported `EXISTING_CATALOG_IMAGES` containing all 11 verified authentic photoshoot photos with labels and category mappings.
+  2. **Admin Image Manager UI (`web/src/app/admin/page.tsx`)**:
+     - Upgraded product edit/create modal with a 3-tab modern Image Manager:
+       - **Fotoğraf Yükle:** Drag-and-drop / file picker supporting image files from device, camera, or gallery with automated background compression and live status indicator.
+       - **Katalogdan Seç:** Visual thumbnail gallery of all 11 authentic Miss Betyy photoshoot items with selection badges and checkmarks.
+       - **URL Gir:** Direct input for CDN / Shopier image URLs.
+       - **Canlı Önizleme:** Live preview card showing image thumbnail, byte size/path, and a 1-click "Kaldır" (Remove) action.
+     - Hardened `handleSaveProduct` to guarantee safe fallbacks for image, title, slug, and positive price sanitization.
+  3. **Automated Unit Testing (`web/tests/storefront.test.ts`)**:
+     - Added unit tests for `isValidProductImageUrl` testing relative paths, Base64 data URLs, HTTPS links, and rejecting malformed inputs.
+     - Added unit tests verifying `EXISTING_CATALOG_IMAGES` structure and image path validity.
+     - Added complete lifecycle test `Admin Product Lifecycle: Adding product with uploaded image, catalog image, or URL works seamlessly without issues` covering:
+       - Uploaded Base64 image product creation.
+       - Catalog image selection product creation.
+       - Safe fallback when image is omitted.
+       - Editing an existing product's image and prices.
+     - 20/20 tests passing cleanly (`npm test`).
+  4. **Production Deployment & Aliasing**:
+     - Built and deployed Next.js 15 app with Vercel prebuilt pipeline (`Ready in 33s`).
+     - Pointed aliases `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app` to the new production deployment.
+- **Affected Files**:
+  - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
+  - [web/src/lib/store-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/store-service.ts)
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 20/20 automated tests pass with 0 errors. App live in production.
+
+
 

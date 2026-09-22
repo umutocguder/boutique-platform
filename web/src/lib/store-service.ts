@@ -351,3 +351,83 @@ export function calculateDiscountPercent(listPrice: number, salePrice?: number):
   const pct = Math.round(((listPrice - salePrice) / listPrice) * 100);
   return pct > 0 ? pct : null;
 }
+
+export const EXISTING_CATALOG_IMAGES = [
+  { url: "/products/003-kabartma-cicek-desenli-elbise.jpg", label: "Kabartma Çiçek Elbise", category: "Elbise" },
+  { url: "/products/005-ozel-seri-elbise.jpg", label: "Özel Seri Elbise", category: "Elbise" },
+  { url: "/products/gupurlu-elbise.jpg", label: "Güpürlü Elbise", category: "Elbise" },
+  { url: "/products/muslin-elbise.jpg", label: "Müslin Elbise", category: "Elbise" },
+  { url: "/products/001-spor-ikili-takim.jpg", label: "Spor İkili Takım (Açık)", category: "Takım" },
+  { url: "/products/006-spor-ikili-takim.jpg", label: "Spor İkili Takım (Koyu)", category: "Takım" },
+  { url: "/products/007-kemer-detayli-takim.jpg", label: "Kemer Detaylı Takım", category: "Takım" },
+  { url: "/products/etekli-takim.jpg", label: "Etekli Takım", category: "Takım" },
+  { url: "/products/tas-islemeli-pantolonlu-takim.jpg", label: "Taş İşlemeli Takım", category: "Takım" },
+  { url: "/products/uclu-takim.jpg", label: "Üçlü Takım", category: "Takım" },
+  { url: "/products/002-ipek-kupra-gomlek.jpg", label: "İpek Kupra Gömlek", category: "Gömlek & Tunik" },
+];
+
+/**
+ * Validates whether a product image string is acceptable:
+ * - relative local path (e.g. /products/...)
+ * - data URL (e.g. data:image/jpeg;base64,...)
+ * - external web URL (http:// or https://)
+ */
+export function isValidProductImageUrl(url?: string | null): boolean {
+  if (!url || typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+  if (trimmed.startsWith("data:image/")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Compresses an image file client-side using an offscreen canvas.
+ * Produces a lightweight data URL (~50-80KB) ideal for storage and instant preview.
+ */
+export async function compressImageFile(
+  file: File,
+  maxWidth = 900,
+  maxHeight = 1200,
+  quality = 0.82
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Dosya okunamadı."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Görsel yüklenemedi."));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        if (height > maxHeight) {
+          width = Math.round((width * maxHeight) / height);
+          height = maxHeight;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(reader.result as string);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressedDataUrl = canvas.toDataURL("image/jpeg", quality);
+        resolve(compressedDataUrl);
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+

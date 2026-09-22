@@ -29,7 +29,12 @@ import {
   AlertTriangle,
   FileText,
   ShieldCheck,
-  Eye
+  Eye,
+  Upload,
+  Image as ImageIcon,
+  Link as LinkIcon,
+  X,
+  Check
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -40,7 +45,10 @@ import {
   resetStoreToDefaults, 
   BoutiqueSettings, 
   StoreProduct, 
-  DEFAULT_BOUTIQUE_SETTINGS 
+  DEFAULT_BOUTIQUE_SETTINGS,
+  EXISTING_CATALOG_IMAGES,
+  compressImageFile,
+  isValidProductImageUrl
 } from "@/lib/store-service";
 import { logger, LogEntry } from "@/telemetry/logger";
 import { FIREBASE_ECOSYSTEM_CONFIG } from "@/telemetry/firebaseConfig";
@@ -72,6 +80,30 @@ export default function AdminPage() {
   const [isCreatingProduct, setIsCreatingProduct] = useState<boolean>(false);
   const [sizesInput, setSizesInput] = useState<string>("");
   const [colorsInput, setColorsInput] = useState<string>("");
+  const [imageInputMode, setImageInputMode] = useState<"upload" | "catalog" | "url">("upload");
+  const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
+  const [imageUploadError, setImageUploadError] = useState<string>("");
+
+  const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setImageUploadError("Lütfen geçerli bir görsel dosyası seçin (JPG, PNG, WebP).");
+      return;
+    }
+    setIsUploadingImage(true);
+    setImageUploadError("");
+    try {
+      const compressed = await compressImageFile(file);
+      if (editingProduct) {
+        setEditingProduct({ ...editingProduct, imageUrl: compressed });
+      }
+    } catch {
+      setImageUploadError("Görsel işlenirken bir hata oluştu.");
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
 
   // Telemetry stream
   const [telemetryLogs, setTelemetryLogs] = useState<LogEntry[]>([]);
@@ -160,8 +192,31 @@ export default function AdminPage() {
       .map((c) => c.trim())
       .filter(Boolean);
 
+    const validImage = prod.imageUrl && prod.imageUrl.trim() !== ""
+      ? prod.imageUrl.trim()
+      : "/products/003-kabartma-cicek-desenli-elbise.jpg";
+
+    const cleanTitle = sanitizeInput(prod.title || "Yeni Ürün");
+    const generatedSlug = (prod.slug && prod.slug !== "yeni-urun" && prod.slug.trim() !== "")
+      ? prod.slug.trim()
+      : cleanTitle
+          .toLowerCase()
+          .replace(/ğ/g, "g")
+          .replace(/ü/g, "u")
+          .replace(/ş/g, "s")
+          .replace(/ı/g, "i")
+          .replace(/ö/g, "o")
+          .replace(/ç/g, "c")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || `urun-${Date.now()}`;
+
     const productToSave: StoreProduct = {
       ...prod,
+      title: cleanTitle,
+      slug: generatedSlug,
+      imageUrl: validImage,
+      price: Math.max(0, Number(prod.price) || 0),
+      discountPrice: prod.discountPrice ? Math.max(0, Number(prod.discountPrice)) : undefined,
       sizes: cleanedSizes.length > 0 ? cleanedSizes : ["Standart"],
       colors: cleanedColors.length > 0 ? cleanedColors : []
     };
@@ -826,6 +881,8 @@ export default function AdminPage() {
                     };
                     setEditingProduct(newProd);
                     setIsCreatingProduct(true);
+                    setImageInputMode("upload");
+                    setImageUploadError("");
                     setSizesInput("36, 38, 40, 42");
                     setColorsInput("Siyah, Ekru");
                   }}
@@ -901,6 +958,8 @@ export default function AdminPage() {
                             onClick={() => {
                               setEditingProduct(prod);
                               setIsCreatingProduct(false);
+                              setImageInputMode("upload");
+                              setImageUploadError("");
                               setSizesInput(prod.sizes ? prod.sizes.join(", ") : "");
                               setColorsInput(prod.colors ? prod.colors.join(", ") : "");
                             }}
@@ -965,49 +1024,240 @@ export default function AdminPage() {
                       </select>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Görsel Yolu (Örn: /products/uclu-takim.jpg)
-                      </label>
-                      <input
-                        type="text"
-                        value={editingProduct.imageUrl || ""}
-                        onChange={(e) =>
-                          setEditingProduct({ ...editingProduct, imageUrl: e.target.value })
-                        }
-                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
-                      />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-stone-700 mb-1">
+                          Liste Fiyatı (₺)
+                        </label>
+                        <input
+                          type="number"
+                          value={editingProduct.price}
+                          onChange={(e) =>
+                            setEditingProduct({ ...editingProduct, price: Number(e.target.value) })
+                          }
+                          className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-stone-700 mb-1">
+                          İndirimli Fiyat (₺)
+                        </label>
+                        <input
+                          type="number"
+                          value={editingProduct.discountPrice || ""}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              discountPrice: e.target.value ? Number(e.target.value) : undefined
+                            })
+                          }
+                          placeholder="Opsiyonel"
+                          className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        />
+                      </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Normal / Liste Fiyatı (₺)
-                      </label>
-                      <input
-                        type="number"
-                        value={editingProduct.price}
-                        onChange={(e) =>
-                          setEditingProduct({ ...editingProduct, price: Number(e.target.value) })
-                        }
-                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
-                      />
-                    </div>
+                    {/* Ürün Görseli Seçici & Yükleyici */}
+                    <div className="md:col-span-2 bg-stone-50/80 border border-stone-200 rounded-xl p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                          <ImageIcon className="w-4 h-4 text-[#d82b7d]" />
+                          <span>Ürün Görseli Ekle / Seç</span>
+                        </label>
+                        <span className="text-[11px]">
+                          {isValidProductImageUrl(editingProduct.imageUrl) ? (
+                            <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              Görsel Seçildi
+                            </span>
+                          ) : (
+                            <span className="text-amber-700 font-semibold inline-flex items-center gap-1">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                              Görsel Yok
+                            </span>
+                          )}
+                        </span>
+                      </div>
 
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        İndirimli Satış Fiyatı (₺)
-                      </label>
-                      <input
-                        type="number"
-                        value={editingProduct.discountPrice || ""}
-                        onChange={(e) =>
-                          setEditingProduct({
-                            ...editingProduct,
-                            discountPrice: e.target.value ? Number(e.target.value) : undefined
-                          })
-                        }
-                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
-                      />
+                      {/* Seçim Modu Tabları */}
+                      <div className="flex items-center gap-1.5 p-1 bg-white border border-stone-200 rounded-lg mb-3">
+                        <button
+                          type="button"
+                          onClick={() => setImageInputMode("upload")}
+                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                            imageInputMode === "upload"
+                              ? "bg-stone-900 text-white shadow-xs"
+                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                          }`}
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Fotoğraf Yükle</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImageInputMode("catalog")}
+                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                            imageInputMode === "catalog"
+                              ? "bg-stone-900 text-white shadow-xs"
+                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                          }`}
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                          <span>Katalogdan Seç ({EXISTING_CATALOG_IMAGES.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImageInputMode("url")}
+                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                            imageInputMode === "url"
+                              ? "bg-stone-900 text-white shadow-xs"
+                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                          }`}
+                        >
+                          <LinkIcon className="w-3.5 h-3.5" />
+                          <span>URL Gir</span>
+                        </button>
+                      </div>
+
+                      {/* TAB 1: UPLOAD (Dosya / Kamera / Galeri) */}
+                      {imageInputMode === "upload" && (
+                        <div className="space-y-2">
+                          <label className="border-2 border-dashed border-stone-300 hover:border-[#d82b7d] rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all bg-white group">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={handleImageFileUpload}
+                              disabled={isUploadingImage}
+                            />
+                            <div className="w-10 h-10 rounded-full bg-pink-50 text-[#d82b7d] group-hover:bg-[#d82b7d] group-hover:text-white flex items-center justify-center mb-2 transition-colors">
+                              <Upload className="w-5 h-5" />
+                            </div>
+                            <span className="text-xs font-semibold text-stone-900 group-hover:text-[#d82b7d] transition-colors">
+                              {isUploadingImage
+                                ? "Görsel işleniyor ve sıkıştırılıyor..."
+                                : "Cihazınızdan, Kameradan veya Galeriden Fotoğraf Seçin"}
+                            </span>
+                            <span className="text-[11px] text-stone-400 mt-0.5">
+                              JPG, PNG, WebP desteklenir. Otomatik olarak optimize edilir (~60KB).
+                            </span>
+                          </label>
+                          {imageUploadError && (
+                            <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{imageUploadError}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* TAB 2: CATALOG PICKER */}
+                      {imageInputMode === "catalog" && (
+                        <div className="space-y-2">
+                          <p className="text-[11px] text-stone-500">
+                            Miss Betyy orijinal Shopier çekim fotoğraflarından birine tıklayarak seçin:
+                          </p>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-52 overflow-y-auto p-1 bg-white rounded-xl border border-stone-200">
+                            {EXISTING_CATALOG_IMAGES.map((item, idx) => {
+                              const isSelected = editingProduct.imageUrl === item.url;
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingProduct({ ...editingProduct, imageUrl: item.url })
+                                  }
+                                  className={`relative group rounded-lg overflow-hidden border text-left transition-all cursor-pointer ${
+                                    isSelected
+                                      ? "border-[#d82b7d] ring-2 ring-[#d82b7d]/40 shadow-xs"
+                                      : "border-stone-200 hover:border-stone-400 opacity-80 hover:opacity-100"
+                                  }`}
+                                >
+                                  <div className="aspect-3/4 relative bg-stone-100">
+                                    <img
+                                      src={item.url}
+                                      alt={item.label}
+                                      className="w-full h-full object-cover"
+                                    />
+                                    {isSelected && (
+                                      <div className="absolute top-1 right-1 w-4 h-4 bg-[#d82b7d] text-white rounded-full flex items-center justify-center shadow">
+                                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="p-1 bg-white">
+                                    <div className="text-[9px] font-semibold text-stone-800 truncate" title={item.label}>
+                                      {item.label}
+                                    </div>
+                                    <div className="text-[8px] text-stone-400 truncate">
+                                      {item.category}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* TAB 3: DIRECT URL */}
+                      {imageInputMode === "url" && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Harici Web URL'si veya Dosya Yolu
+                          </label>
+                          <input
+                            type="text"
+                            value={editingProduct.imageUrl || ""}
+                            onChange={(e) =>
+                              setEditingProduct({ ...editingProduct, imageUrl: e.target.value })
+                            }
+                            placeholder="https://... veya /products/ornek.jpg"
+                            className="w-full text-xs p-2.5 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-mono"
+                          />
+                          <p className="text-[10px] text-stone-400 mt-1">
+                            Shopier CDN, Instagram veya web görsel linki doğrudan yapıştırılabilir.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* CANLI ÖNİZLEME ALANI */}
+                      {editingProduct.imageUrl && (
+                        <div className="mt-3 pt-3 border-t border-stone-200/80 flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className="relative w-12 h-16 rounded-lg overflow-hidden border border-stone-200 bg-white shrink-0 shadow-xs">
+                              <img
+                                src={editingProduct.imageUrl}
+                                alt="Önizleme"
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                            <div className="overflow-hidden">
+                              <div className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
+                                <span>Seçilen Görsel</span>
+                                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-medium">
+                                  Aktif
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-stone-400 truncate max-w-[280px] font-mono mt-0.5">
+                                {editingProduct.imageUrl.startsWith("data:")
+                                  ? `Özel Yükleme (Base64 - ${Math.round(editingProduct.imageUrl.length / 1024)} KB)`
+                                  : editingProduct.imageUrl}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingProduct({ ...editingProduct, imageUrl: "" })
+                            }
+                            className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Kaldır</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div className="md:col-span-2">

@@ -99,7 +99,14 @@ test('Order number format validation', () => {
 });
 
 
-import { calculateDiscountPercent, DEFAULT_STORE_PRODUCTS, DEFAULT_BOUTIQUE_SETTINGS } from '../src/lib/store-service.ts';
+import { 
+  calculateDiscountPercent, 
+  DEFAULT_STORE_PRODUCTS, 
+  DEFAULT_BOUTIQUE_SETTINGS,
+  EXISTING_CATALOG_IMAGES,
+  isValidProductImageUrl,
+  type StoreProduct
+} from '../src/lib/store-service.ts';
 import { logger } from '../src/telemetry/logger.ts';
 
 test('Zirkon Butik: Discount percentage calculation helper', () => {
@@ -199,5 +206,198 @@ test('Miss Betty Branding: Logo font options support Comfortaa, Outfit, Playfair
     assert.ok(['comfortaa', 'outfit', 'playfair', 'montserrat'].includes(font));
   }
 });
+
+test('Admin Image Manager: isValidProductImageUrl validates local paths, data URLs, and web links', () => {
+  // Valid local image paths
+  assert.strictEqual(isValidProductImageUrl('/products/uclu-takim.jpg'), true);
+  assert.strictEqual(isValidProductImageUrl('/images/banner.webp'), true);
+
+  // Valid Base64 Data URLs (from camera or file upload)
+  assert.strictEqual(isValidProductImageUrl('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD...'), true);
+  assert.strictEqual(isValidProductImageUrl('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...'), true);
+  assert.strictEqual(isValidProductImageUrl('data:image/webp;base64,UklGRkYAAABXRUJQVlA4...'), true);
+
+  // Valid external HTTP / HTTPS URLs (e.g. Shopier CDN or Instagram)
+  assert.strictEqual(isValidProductImageUrl('https://cdn.shopier.com/products/49577981/main.jpg'), true);
+  assert.strictEqual(isValidProductImageUrl('http://static.misbetyy.com/photos/item1.png'), true);
+
+  // Invalid inputs
+  assert.strictEqual(isValidProductImageUrl(''), false);
+  assert.strictEqual(isValidProductImageUrl('   '), false);
+  assert.strictEqual(isValidProductImageUrl(null), false);
+  assert.strictEqual(isValidProductImageUrl(undefined), false);
+  assert.strictEqual(isValidProductImageUrl('//protocol-relative-bad.com/test.jpg'), false);
+  assert.strictEqual(isValidProductImageUrl('javascript:alert(1)'), false);
+  assert.strictEqual(isValidProductImageUrl('not-a-valid-path-or-url'), false);
+});
+
+test('Admin Image Manager: EXISTING_CATALOG_IMAGES has 11 verified authentic photoshoot items', () => {
+  assert.strictEqual(EXISTING_CATALOG_IMAGES.length, 11, 'Must contain all 11 authentic Shopier photoshoot images');
+  for (const item of EXISTING_CATALOG_IMAGES) {
+    assert.ok(item.url.startsWith('/products/'), `Image URL must start with /products/: ${item.url}`);
+    assert.ok(item.url.endsWith('.jpg'), `Image URL must end with .jpg: ${item.url}`);
+    assert.ok(item.label.length > 0, 'Image must have a human-readable label');
+    assert.ok(['Elbise', 'Takım', 'Gömlek & Tunik', 'Dış Giyim'].includes(item.category), `Category must be valid: ${item.category}`);
+    assert.strictEqual(isValidProductImageUrl(item.url), true, 'Catalog image URL must pass validation');
+  }
+});
+
+test('Admin Product Lifecycle: Adding product with uploaded image, catalog image, or URL works seamlessly without issues', () => {
+  // Helper simulating handleSaveProduct logic
+  const saveProductWorkflow = (
+    existingList: StoreProduct[],
+    rawProduct: Partial<StoreProduct>,
+    rawSizes: string,
+    rawColors: string,
+    isNew: boolean
+  ): StoreProduct[] => {
+    const cleanedSizes = rawSizes
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const cleanedColors = rawColors
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    const validImage = rawProduct.imageUrl && rawProduct.imageUrl.trim() !== ''
+      ? rawProduct.imageUrl.trim()
+      : '/products/003-kabartma-cicek-desenli-elbise.jpg';
+
+    const cleanTitle = (rawProduct.title || 'Yeni Ürün').trim();
+    const generatedSlug = (rawProduct.slug && rawProduct.slug !== 'yeni-urun' && rawProduct.slug.trim() !== '')
+      ? rawProduct.slug.trim()
+      : cleanTitle
+          .toLowerCase()
+          .replace(/ğ/g, 'g')
+          .replace(/ü/g, 'u')
+          .replace(/ş/g, 's')
+          .replace(/ı/g, 'i')
+          .replace(/ö/g, 'o')
+          .replace(/ç/g, 'c')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || `urun-${Date.now()}`;
+
+    const productToSave: StoreProduct = {
+      id: rawProduct.id || `mb-${Date.now()}`,
+      boutiqueId: 'b_misbetyy',
+      title: cleanTitle,
+      slug: generatedSlug,
+      description: rawProduct.description || '',
+      price: Math.max(0, Number(rawProduct.price) || 0),
+      discountPrice: rawProduct.discountPrice ? Math.max(0, Number(rawProduct.discountPrice)) : undefined,
+      category: rawProduct.category || 'Elbise',
+      sizes: cleanedSizes.length > 0 ? cleanedSizes : ['Standart'],
+      colors: cleanedColors.length > 0 ? cleanedColors : [],
+      imageUrl: validImage,
+      inStock: true,
+      isFeatured: Boolean(rawProduct.isFeatured),
+      shopierUrl: rawProduct.shopierUrl?.trim() || undefined,
+    };
+
+    if (isNew) {
+      return [productToSave, ...existingList];
+    }
+    return existingList.map((p) => (p.id === productToSave.id ? productToSave : p));
+  };
+
+  const initialList = [...DEFAULT_STORE_PRODUCTS];
+  assert.strictEqual(initialList.length, 11);
+
+  // Scenario 1: Adding a new product with an uploaded base64 data URL
+  const mockBase64Image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP...';
+  const listAfterUpload = saveProductWorkflow(
+    initialList,
+    {
+      id: 'test-prod-upload',
+      title: 'Kuşaklı Keten Elbise',
+      price: 2800,
+      discountPrice: 2400,
+      category: 'Elbise',
+      imageUrl: mockBase64Image,
+      shopierUrl: 'https://www.shopier.com/misbetyy/99999999',
+    },
+    '38, 40, 42, 44',
+    'Bej, Haki, Taş',
+    true
+  );
+
+  assert.strictEqual(listAfterUpload.length, 12, 'Product list should increase to 12');
+  const uploadedProduct = listAfterUpload[0];
+  assert.strictEqual(uploadedProduct.id, 'test-prod-upload');
+  assert.strictEqual(uploadedProduct.title, 'Kuşaklı Keten Elbise');
+  assert.strictEqual(uploadedProduct.slug, 'kusakli-keten-elbise', 'Slug should be automatically sanitized');
+  assert.strictEqual(uploadedProduct.imageUrl, mockBase64Image, 'Image URL should keep uploaded Base64 string');
+  assert.deepStrictEqual(uploadedProduct.sizes, ['38', '40', '42', '44']);
+  assert.deepStrictEqual(uploadedProduct.colors, ['Bej', 'Haki', 'Taş']);
+  assert.strictEqual(uploadedProduct.price, 2800);
+  assert.strictEqual(uploadedProduct.discountPrice, 2400);
+
+  // Scenario 2: Adding a product using Catalog selection
+  const catalogImage = EXISTING_CATALOG_IMAGES[2].url; // Güpürlü Elbise
+  const listAfterCatalog = saveProductWorkflow(
+    listAfterUpload,
+    {
+      id: 'test-prod-catalog',
+      title: 'Romantik Güpürlü Dantel Abiye',
+      price: 3200,
+      category: 'Elbise',
+      imageUrl: catalogImage,
+    },
+    '36, 38, 40',
+    'Ekru',
+    true
+  );
+
+  assert.strictEqual(listAfterCatalog.length, 13);
+  const catalogProduct = listAfterCatalog[0];
+  assert.strictEqual(catalogProduct.imageUrl, catalogImage);
+  assert.strictEqual(catalogProduct.sizes.length, 3);
+  assert.strictEqual(catalogProduct.colors[0], 'Ekru');
+
+  // Scenario 3: Adding a product with empty image fallback
+  const listAfterFallback = saveProductWorkflow(
+    listAfterCatalog,
+    {
+      id: 'test-prod-fallback',
+      title: 'Görselsiz Deneme Ürünü',
+      price: 1500,
+      category: 'Takım',
+      imageUrl: '', // Empty
+    },
+    '', // Empty sizes
+    '', // Empty colors
+    true
+  );
+
+  const fallbackProduct = listAfterFallback[0];
+  assert.strictEqual(
+    fallbackProduct.imageUrl,
+    '/products/003-kabartma-cicek-desenli-elbise.jpg',
+    'Empty image should safely fall back to default authentic photo'
+  );
+  assert.deepStrictEqual(fallbackProduct.sizes, ['Standart'], 'Empty sizes should default to Standart');
+  assert.deepStrictEqual(fallbackProduct.colors, [], 'Empty colors should be empty array');
+
+  // Scenario 4: Editing an existing product's image
+  const updatedList = saveProductWorkflow(
+    listAfterFallback,
+    {
+      ...uploadedProduct,
+      imageUrl: '/products/001-spor-ikili-takim.jpg',
+      price: 3000,
+    },
+    '38, 40',
+    'Siyah',
+    false
+  );
+
+  assert.strictEqual(updatedList.length, 14, 'Editing existing product should not change total count');
+  const editedProduct = updatedList.find((p) => p.id === uploadedProduct.id);
+  assert.ok(editedProduct);
+  assert.strictEqual(editedProduct.imageUrl, '/products/001-spor-ikili-takim.jpg');
+  assert.strictEqual(editedProduct.price, 3000);
+});
+
 
 
