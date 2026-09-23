@@ -4,7 +4,8 @@
  * Licensed under 11 Hopem Software Proprietary License.
  */
 
-import type { Boutique, Product } from "../types/index.ts";
+import type { Boutique, Product, ColorVariant } from "../types/index.ts";
+export type { ColorVariant };
 
 export interface AnnouncementBarConfig {
   enabled: boolean;
@@ -43,6 +44,8 @@ export interface BoutiqueSettings extends Boutique {
 export type StoreProduct = Product & {
   shopierUrl?: string;
   discountPrice?: number;
+  images?: string[];
+  colorVariants?: ColorVariant[];
 };
 
 export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
@@ -118,7 +121,17 @@ export const DEFAULT_STORE_PRODUCTS: StoreProduct[] = [
     category: "Takım",
     sizes: ["36", "38", "40", "42", "44"],
     colors: ["Siyah", "Taş", "Haki"],
+    colorVariants: [
+      { color: "Siyah", sizes: ["36", "38"] },
+      { color: "Taş", sizes: ["40", "42"] },
+      { color: "Haki", sizes: ["38", "40", "44"] }
+    ],
     imageUrl: "/products/uclu-takim.jpg",
+    images: [
+      "/products/uclu-takim.jpg",
+      "/products/007-kemer-detayli-takim.jpg",
+      "/products/tas-islemeli-pantolonlu-takim.jpg"
+    ],
     inStock: true,
     isFeatured: true,
     shopierUrl: "https://www.shopier.com/misbetyy/49577981"
@@ -134,7 +147,16 @@ export const DEFAULT_STORE_PRODUCTS: StoreProduct[] = [
     category: "Takım",
     sizes: ["Standart (36-42)", "Geniş Kalıp"],
     colors: ["Vizon", "Antrasit", "Lacivert"],
+    colorVariants: [
+      { color: "Vizon", sizes: ["Standart (36-42)"] },
+      { color: "Antrasit", sizes: ["Standart (36-42)", "Geniş Kalıp"] },
+      { color: "Lacivert", sizes: ["Geniş Kalıp"] }
+    ],
     imageUrl: "/products/007-kemer-detayli-takim.jpg",
+    images: [
+      "/products/007-kemer-detayli-takim.jpg",
+      "/products/uclu-takim.jpg"
+    ],
     inStock: true,
     isFeatured: true,
     shopierUrl: "https://www.shopier.com/misbetyy/49405055"
@@ -150,7 +172,17 @@ export const DEFAULT_STORE_PRODUCTS: StoreProduct[] = [
     category: "Elbise",
     sizes: ["36", "38", "40", "42"],
     colors: ["Ekru / Bej", "Pudra", "Siyah"],
+    colorVariants: [
+      { color: "Ekru / Bej", sizes: ["36", "38"] },
+      { color: "Pudra", sizes: ["38", "40"] },
+      { color: "Siyah", sizes: ["40", "42"] }
+    ],
     imageUrl: "/products/003-kabartma-cicek-desenli-elbise.jpg",
+    images: [
+      "/products/003-kabartma-cicek-desenli-elbise.jpg",
+      "/products/005-ozel-seri-elbise.jpg",
+      "/products/gupurlu-elbise.jpg"
+    ],
     inStock: true,
     isFeatured: true,
     shopierUrl: "https://www.shopier.com/misbetyy/49407822"
@@ -166,7 +198,16 @@ export const DEFAULT_STORE_PRODUCTS: StoreProduct[] = [
     category: "Takım",
     sizes: ["38", "40", "42", "44"],
     colors: ["Krem", "Haki", "Siyah"],
+    colorVariants: [
+      { color: "Krem", sizes: ["38", "40"] },
+      { color: "Haki", sizes: ["40", "42"] },
+      { color: "Siyah", sizes: ["42", "44"] }
+    ],
     imageUrl: "/products/etekli-takim.jpg",
+    images: [
+      "/products/etekli-takim.jpg",
+      "/products/tas-islemeli-pantolonlu-takim.jpg"
+    ],
     inStock: true,
     isFeatured: false,
     shopierUrl: "https://www.shopier.com/misbetyy/49402519"
@@ -182,7 +223,16 @@ export const DEFAULT_STORE_PRODUCTS: StoreProduct[] = [
     category: "Elbise",
     sizes: ["36", "38", "40", "42", "44"],
     colors: ["Zümrüt Yeşili", "Bordo", "Siyah"],
+    colorVariants: [
+      { color: "Zümrüt Yeşili", sizes: ["36", "38"] },
+      { color: "Bordo", sizes: ["38", "40", "42"] },
+      { color: "Siyah", sizes: ["40", "42", "44"] }
+    ],
     imageUrl: "/products/005-ozel-seri-elbise.jpg",
+    images: [
+      "/products/005-ozel-seri-elbise.jpg",
+      "/products/003-kabartma-cicek-desenli-elbise.jpg"
+    ],
     inStock: true,
     isFeatured: true,
     shopierUrl: "https://www.shopier.com/misbetyy/49425670"
@@ -198,7 +248,16 @@ export const DEFAULT_STORE_PRODUCTS: StoreProduct[] = [
     category: "Takım",
     sizes: ["S", "M", "L", "XL"],
     colors: ["Taş", "Gri Melanj", "Siyah"],
+    colorVariants: [
+      { color: "Taş", sizes: ["S", "M"] },
+      { color: "Gri Melanj", sizes: ["M", "L"] },
+      { color: "Siyah", sizes: ["L", "XL"] }
+    ],
     imageUrl: "/products/006-spor-ikili-takim.jpg",
+    images: [
+      "/products/006-spor-ikili-takim.jpg",
+      "/products/001-spor-ikili-takim.jpg"
+    ],
     inStock: true,
     isFeatured: true,
     shopierUrl: "https://www.shopier.com/misbetyy/49402883"
@@ -429,5 +488,132 @@ export async function compressImageFile(
     };
     reader.readAsDataURL(file);
   });
+}
+
+export const COMMON_BOUTIQUE_SIZES = [
+  "36",
+  "38",
+  "40",
+  "42",
+  "44",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "Standart",
+  "Standart (36-42)",
+  "Geniş Kalıp"
+];
+
+export const COMMON_BOUTIQUE_COLORS = [
+  "Siyah",
+  "Beyaz",
+  "Ekru",
+  "Ekru / Bej",
+  "Pudra",
+  "Bej",
+  "Pembe",
+  "Haki",
+  "Taş",
+  "Vizon",
+  "Krem",
+  "Bordo",
+  "Zümrüt Yeşili",
+  "Lacivert",
+  "Gri Melanj"
+];
+
+export function getProductImages(product?: StoreProduct | Partial<StoreProduct> | null): string[] {
+  if (!product) return ["/products/003-kabartma-cicek-desenli-elbise.jpg"];
+  if (Array.isArray(product.images) && product.images.length > 0) {
+    const valid = product.images.filter((img) => img && typeof img === "string" && img.trim() !== "");
+    if (valid.length > 0) return valid;
+  }
+  if (product.imageUrl && product.imageUrl.trim() !== "") {
+    return [product.imageUrl.trim()];
+  }
+  return ["/products/003-kabartma-cicek-desenli-elbise.jpg"];
+}
+
+export function getProductAllColors(product?: StoreProduct | null): string[] {
+  if (!product) return [];
+  const set = new Set<string>();
+  if (Array.isArray(product.colors)) {
+    product.colors.forEach((c) => c && typeof c === "string" && set.add(c.trim()));
+  }
+  if (Array.isArray(product.colorVariants)) {
+    product.colorVariants.forEach((cv) => cv && cv.color && set.add(cv.color.trim()));
+  }
+  return Array.from(set);
+}
+
+export function getProductAllSizes(product?: StoreProduct | null): string[] {
+  if (!product) return [];
+  const set = new Set<string>();
+  if (Array.isArray(product.sizes)) {
+    product.sizes.forEach((s) => s && typeof s === "string" && set.add(s.trim()));
+  }
+  if (Array.isArray(product.colorVariants)) {
+    product.colorVariants.forEach((cv) => {
+      if (cv && Array.isArray(cv.sizes)) {
+        cv.sizes.forEach((s) => s && typeof s === "string" && set.add(s.trim()));
+      }
+    });
+  }
+  return Array.from(set);
+}
+
+export function getProductSizesForColor(product?: StoreProduct | null, color?: string | null): string[] {
+  if (!product) return [];
+  if (!color || !product.colorVariants || product.colorVariants.length === 0) {
+    return product.sizes || [];
+  }
+  const normalizedColor = color.trim().toLowerCase();
+  const matching = product.colorVariants.find(
+    (cv) => cv && cv.color && cv.color.trim().toLowerCase() === normalizedColor
+  );
+  if (matching && Array.isArray(matching.sizes) && matching.sizes.length > 0) {
+    return matching.sizes;
+  }
+  return product.sizes || [];
+}
+
+export function parseColorVariantsInput(input: string): ColorVariant[] {
+  if (!input || !input.trim()) return [];
+  const lines = input.split("\n");
+  const variants: ColorVariant[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    // Check for "Siyah: 36, 38, 40" or "Beyaz - 40, 42"
+    if (line.includes(":") || line.includes(" - ")) {
+      const separator = line.includes(":") ? ":" : " - ";
+      const parts = line.split(separator);
+      const color = parts[0].trim();
+      const sizesStr = parts.slice(1).join(separator);
+      const sizes = sizesStr
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (color) {
+        variants.push({ color, sizes });
+      }
+    } else {
+      // Color name only
+      variants.push({ color: line, sizes: [] });
+    }
+  }
+
+  return variants;
+}
+
+export function formatColorVariantsToString(variants?: ColorVariant[]): string {
+  if (!variants || !Array.isArray(variants) || variants.length === 0) return "";
+  return variants
+    .filter((v) => v && v.color)
+    .map((v) => `${v.color}: ${(v.sizes || []).join(", ")}`)
+    .join("\n");
 }
 

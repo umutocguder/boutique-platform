@@ -34,7 +34,9 @@ import {
   Image as ImageIcon,
   Link as LinkIcon,
   X,
-  Check
+  Check,
+  Layers,
+  Palette
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -48,11 +50,24 @@ import {
   DEFAULT_BOUTIQUE_SETTINGS,
   EXISTING_CATALOG_IMAGES,
   compressImageFile,
-  isValidProductImageUrl
+  isValidProductImageUrl,
+  COMMON_BOUTIQUE_SIZES,
+  COMMON_BOUTIQUE_COLORS,
+  getProductImages
 } from "@/lib/store-service";
+import type { ColorVariant } from "@/types";
 import { logger, LogEntry } from "@/telemetry/logger";
 import { FIREBASE_ECOSYSTEM_CONFIG } from "@/telemetry/firebaseConfig";
 import { sanitizeInput, isValidShopierUrl } from "@/lib/security";
+
+const SIZE_PRESETS = [
+  { label: "36 - 42 Seri", sizes: ["36", "38", "40", "42"] },
+  { label: "36 - 44 Seri", sizes: ["36", "38", "40", "42", "44"] },
+  { label: "S - M - L", sizes: ["S", "M", "L"] },
+  { label: "S - M - L - XL", sizes: ["S", "M", "L", "XL"] },
+  { label: "Standart", sizes: ["Standart"] },
+  { label: "Büyük Beden (44-50)", sizes: ["44", "46", "48", "50"] }
+];
 
 export default function AdminPage() {
   // Gatekeeper state
@@ -74,6 +89,9 @@ export default function AdminPage() {
   const [isCreatingProduct, setIsCreatingProduct] = useState<boolean>(false);
   const [sizesInput, setSizesInput] = useState<string>("");
   const [colorsInput, setColorsInput] = useState<string>("");
+  const [productImages, setProductImages] = useState<string[]>([]);
+  const [colorVariants, setColorVariants] = useState<ColorVariant[]>([]);
+  const [customImageUrl, setCustomImageUrl] = useState<string>("");
   const [imageInputMode, setImageInputMode] = useState<"upload" | "catalog" | "url">("upload");
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
   const [imageUploadError, setImageUploadError] = useState<string>("");
@@ -85,18 +103,143 @@ export default function AdminPage() {
       setImageUploadError("Lütfen geçerli bir görsel dosyası seçin (JPG, PNG, WebP).");
       return;
     }
+    if (productImages.length >= 5) {
+      setImageUploadError("Maksimum 5 görsel eklenebilir. Yeni görsel eklemek için mevcutlardan birini siliniz.");
+      return;
+    }
     setIsUploadingImage(true);
     setImageUploadError("");
     try {
       const compressed = await compressImageFile(file);
-      if (editingProduct) {
-        setEditingProduct({ ...editingProduct, imageUrl: compressed });
-      }
+      setProductImages((prev) => {
+        if (prev.length >= 5) return prev;
+        const updated = [...prev, compressed];
+        if (editingProduct) {
+          setEditingProduct({ ...editingProduct, imageUrl: updated[0], images: updated });
+        }
+        return updated;
+      });
+      showSuccessToast("Fotoğraf başarıyla yüklendi!");
     } catch {
       setImageUploadError("Görsel işlenirken bir hata oluştu.");
     } finally {
       setIsUploadingImage(false);
+      e.target.value = "";
     }
+  };
+
+  const handleSelectCatalogImage = (url: string) => {
+    if (productImages.includes(url)) {
+      showSuccessToast("Bu görsel zaten ürün galerisinde ekli.");
+      return;
+    }
+    if (productImages.length >= 5) {
+      setImageUploadError("Maksimum 5 görsel eklenebilir. Mevcut görsellerden birini kaldırın.");
+      return;
+    }
+    setImageUploadError("");
+    setProductImages((prev) => {
+      const updated = [...prev, url];
+      if (editingProduct) {
+        setEditingProduct({ ...editingProduct, imageUrl: updated[0], images: updated });
+      }
+      return updated;
+    });
+    showSuccessToast("Katalog görseli galeriye eklendi!");
+  };
+
+  const handleAddCustomImageUrl = () => {
+    const trimmed = customImageUrl.trim();
+    if (!trimmed) return;
+    if (!isValidProductImageUrl(trimmed)) {
+      setImageUploadError("Lütfen geçerli bir görsel URL'si girin (/products/..., data:image/..., veya https://...).");
+      return;
+    }
+    if (productImages.includes(trimmed)) {
+      setImageUploadError("Bu görsel URL'si zaten galeriye eklenmiş.");
+      return;
+    }
+    if (productImages.length >= 5) {
+      setImageUploadError("Maksimum 5 görsel eklenebilir. Mevcut görsellerden birini kaldırın.");
+      return;
+    }
+    setImageUploadError("");
+    setProductImages((prev) => {
+      const updated = [...prev, trimmed];
+      if (editingProduct) {
+        setEditingProduct({ ...editingProduct, imageUrl: updated[0], images: updated });
+      }
+      return updated;
+    });
+    setCustomImageUrl("");
+    showSuccessToast("Görsel URL'si galeriye eklendi!");
+  };
+
+  const handleSetCoverImage = (index: number) => {
+    setProductImages((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(index, 1);
+      const updated = [item, ...copy];
+      if (editingProduct) {
+        setEditingProduct({ ...editingProduct, imageUrl: item, images: updated });
+      }
+      return updated;
+    });
+    showSuccessToast("Kapak görseli güncellendi!");
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setProductImages((prev) => {
+      const updated = prev.filter((_, i) => i !== index);
+      if (editingProduct) {
+        setEditingProduct({
+          ...editingProduct,
+          imageUrl: updated[0] || "",
+          images: updated
+        });
+      }
+      return updated;
+    });
+  };
+
+  // Color variants management helpers
+  const handleAddColorVariant = () => {
+    setColorVariants((prev) => [
+      ...prev,
+      { color: `Renk ${prev.length + 1}`, sizes: ["36", "38", "40"] }
+    ]);
+  };
+
+  const handleUpdateVariantColor = (index: number, newColor: string) => {
+    setColorVariants((prev) => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], color: newColor };
+      return copy;
+    });
+  };
+
+  const handleToggleVariantSize = (index: number, size: string) => {
+    setColorVariants((prev) => {
+      const copy = [...prev];
+      const currentSizes = copy[index].sizes;
+      const newSizes = currentSizes.includes(size)
+        ? currentSizes.filter((s) => s !== size)
+        : [...currentSizes, size];
+      copy[index] = { ...copy[index], sizes: newSizes };
+      return copy;
+    });
+  };
+
+  const handleSetVariantSizePreset = (index: number, presetSizes: string[]) => {
+    setColorVariants((prev) => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], sizes: presetSizes };
+      return copy;
+    });
+  };
+
+  const handleRemoveVariant = (index: number) => {
+    setColorVariants((prev) => prev.filter((_, i) => i !== index));
   };
 
   // Telemetry stream
@@ -202,9 +345,14 @@ export default function AdminPage() {
       .map((c) => c.trim())
       .filter(Boolean);
 
-    const validImage = prod.imageUrl && prod.imageUrl.trim() !== ""
+    // Multi-images logic
+    const validImages = productImages.filter((img) => isValidProductImageUrl(img));
+    const fallbackImage = prod.imageUrl && isValidProductImageUrl(prod.imageUrl)
       ? prod.imageUrl.trim()
       : "/products/003-kabartma-cicek-desenli-elbise.jpg";
+
+    const finalImages = validImages.length > 0 ? validImages : [fallbackImage];
+    const primaryImage = finalImages[0];
 
     const cleanTitle = sanitizeInput(prod.title || "Yeni Ürün");
     const generatedSlug = (prod.slug && prod.slug !== "yeni-urun" && prod.slug.trim() !== "")
@@ -220,15 +368,32 @@ export default function AdminPage() {
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "") || `urun-${Date.now()}`;
 
+    // Cleaned colorVariants
+    const validColorVariants = colorVariants
+      .filter((v) => v.color.trim() !== "" && v.sizes.length > 0)
+      .map((v) => ({
+        color: sanitizeInput(v.color.trim()),
+        sizes: v.sizes.map((s) => sanitizeInput(s.trim())).filter(Boolean)
+      }));
+
+    // Aggregate colors and sizes from variants & direct input
+    const variantColors = validColorVariants.map((v) => v.color);
+    const variantSizes = Array.from(new Set(validColorVariants.flatMap((v) => v.sizes)));
+
+    const allColors = Array.from(new Set([...cleanedColors, ...variantColors]));
+    const allSizes = Array.from(new Set([...cleanedSizes, ...variantSizes]));
+
     const productToSave: StoreProduct = {
       ...prod,
       title: cleanTitle,
       slug: generatedSlug,
-      imageUrl: validImage,
+      imageUrl: primaryImage,
+      images: finalImages,
       price: Math.max(0, Number(prod.price) || 0),
       discountPrice: prod.discountPrice ? Math.max(0, Number(prod.discountPrice)) : undefined,
-      sizes: cleanedSizes.length > 0 ? cleanedSizes : ["Standart"],
-      colors: cleanedColors.length > 0 ? cleanedColors : []
+      sizes: allSizes.length > 0 ? allSizes : ["Standart"],
+      colors: allColors.length > 0 ? allColors : [],
+      colorVariants: validColorVariants.length > 0 ? validColorVariants : undefined
     };
 
     let updated: StoreProduct[];
@@ -882,10 +1047,18 @@ export default function AdminPage() {
 
                 <button
                   onClick={() => {
+                    const initialImages = [
+                      "/products/003-kabartma-cicek-desenli-elbise.jpg",
+                      "/products/004-kat-kat-volanli-sifon-elbise.jpg"
+                    ];
+                    const initialVariants: ColorVariant[] = [
+                      { color: "Siyah", sizes: ["36", "38", "40"] },
+                      { color: "Ekru", sizes: ["38", "40", "42"] }
+                    ];
                     const newProd: StoreProduct = {
                       id: `mb-${Date.now()}`,
                       boutiqueId: "b_misbetyy",
-                      title: "Yeni Ürün",
+                      title: "Yeni Butik Parça",
                       slug: "yeni-urun",
                       description: "Yeni sezon butik ürün açıklaması.",
                       price: 2500,
@@ -893,7 +1066,9 @@ export default function AdminPage() {
                       category: "Elbise",
                       sizes: ["36", "38", "40", "42"],
                       colors: ["Siyah", "Ekru"],
-                      imageUrl: "/products/003-kabartma-cicek-desenli-elbise.jpg",
+                      colorVariants: initialVariants,
+                      imageUrl: initialImages[0],
+                      images: initialImages,
                       inStock: true,
                       isFeatured: true,
                       shopierUrl: "https://www.shopier.com/misbetyy"
@@ -902,8 +1077,11 @@ export default function AdminPage() {
                     setIsCreatingProduct(true);
                     setImageInputMode("upload");
                     setImageUploadError("");
+                    setCustomImageUrl("");
                     setSizesInput("36, 38, 40, 42");
                     setColorsInput("Siyah, Ekru");
+                    setProductImages(initialImages);
+                    setColorVariants(initialVariants);
                   }}
                   className="bg-stone-900 hover:bg-stone-800 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                 >
@@ -975,12 +1153,21 @@ export default function AdminPage() {
                         <td className="p-3 text-right space-x-1 whitespace-nowrap">
                           <button
                             onClick={() => {
+                              const imgs = getProductImages(prod);
+                              const vars = prod.colorVariants && prod.colorVariants.length > 0
+                                ? prod.colorVariants
+                                : (prod.colors && prod.colors.length > 0
+                                    ? prod.colors.map((c) => ({ color: c, sizes: prod.sizes || ["Standart"] }))
+                                    : []);
                               setEditingProduct(prod);
                               setIsCreatingProduct(false);
                               setImageInputMode("upload");
                               setImageUploadError("");
+                              setCustomImageUrl("");
                               setSizesInput(prod.sizes ? prod.sizes.join(", ") : "");
                               setColorsInput(prod.colors ? prod.colors.join(", ") : "");
+                              setProductImages(imgs);
+                              setColorVariants(vars);
                             }}
                             className="p-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg transition-colors cursor-pointer"
                             title="Düzenle"
@@ -1076,21 +1263,26 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    {/* Ürün Görseli Seçici & Yükleyici */}
+                    {/* ================= 1. ÇOKLU GÖRSEL GALERİ YÖNETİCİSİ (2-5 Görsel) ================= */}
                     <div className="md:col-span-2 bg-stone-50/80 border border-stone-200 rounded-xl p-4">
                       <div className="flex items-center justify-between mb-3">
-                        <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-                          <ImageIcon className="w-4 h-4 text-[#d82b7d]" />
-                          <span>Ürün Görseli Ekle / Seç</span>
-                        </label>
+                        <div>
+                          <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                            <ImageIcon className="w-4 h-4 text-[#d82b7d]" />
+                            <span>Ürün Fotoğrafları & Galeri ({productImages.length}/5)</span>
+                          </label>
+                          <p className="text-[11px] text-stone-500 mt-0.5">
+                            İlk görsel vitrinde kapak olarak gösterilir. Sürükleyip bırakabilir veya "Kapak Yap" butonunu kullanabilirsiniz.
+                          </p>
+                        </div>
                         <span className="text-[11px]">
-                          {isValidProductImageUrl(editingProduct.imageUrl) ? (
-                            <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
+                          {productImages.length > 0 ? (
+                            <span className="text-emerald-700 font-semibold inline-flex items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              Görsel Seçildi
+                              {productImages.length} Görsel Seçildi
                             </span>
                           ) : (
-                            <span className="text-amber-700 font-semibold inline-flex items-center gap-1">
+                            <span className="text-amber-700 font-semibold inline-flex items-center gap-1 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
                               <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
                               Görsel Yok
                             </span>
@@ -1098,187 +1290,210 @@ export default function AdminPage() {
                         </span>
                       </div>
 
-                      {/* Seçim Modu Tabları */}
-                      <div className="flex items-center gap-1.5 p-1 bg-white border border-stone-200 rounded-lg mb-3">
-                        <button
-                          type="button"
-                          onClick={() => setImageInputMode("upload")}
-                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                            imageInputMode === "upload"
-                              ? "bg-stone-900 text-white shadow-xs"
-                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
-                          }`}
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Fotoğraf Yükle</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setImageInputMode("catalog")}
-                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                            imageInputMode === "catalog"
-                              ? "bg-stone-900 text-white shadow-xs"
-                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
-                          }`}
-                        >
-                          <ShoppingBag className="w-3.5 h-3.5" />
-                          <span>Katalogdan Seç ({EXISTING_CATALOG_IMAGES.length})</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setImageInputMode("url")}
-                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                            imageInputMode === "url"
-                              ? "bg-stone-900 text-white shadow-xs"
-                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
-                          }`}
-                        >
-                          <LinkIcon className="w-3.5 h-3.5" />
-                          <span>URL Gir</span>
-                        </button>
-                      </div>
-
-                      {/* TAB 1: UPLOAD (Dosya / Kamera / Galeri) */}
-                      {imageInputMode === "upload" && (
-                        <div className="space-y-2">
-                          <label className="border-2 border-dashed border-stone-300 hover:border-[#d82b7d] rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all bg-white group">
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={handleImageFileUpload}
-                              disabled={isUploadingImage}
-                            />
-                            <div className="w-10 h-10 rounded-full bg-pink-50 text-[#d82b7d] group-hover:bg-[#d82b7d] group-hover:text-white flex items-center justify-center mb-2 transition-colors">
-                              <Upload className="w-5 h-5" />
+                      {/* Mevcut Galerideki Görseller Strip */}
+                      {productImages.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 mb-4 p-2.5 bg-white rounded-xl border border-stone-200">
+                          {productImages.map((imgUrl, idx) => (
+                            <div
+                              key={idx}
+                              className={`relative group rounded-lg overflow-hidden border ${
+                                idx === 0
+                                  ? "border-[#d82b7d] ring-2 ring-[#d82b7d]/30"
+                                  : "border-stone-200"
+                              } bg-stone-100 flex flex-col`}
+                            >
+                              <div className="aspect-[3/4] relative w-full overflow-hidden">
+                                <img
+                                  src={imgUrl}
+                                  alt={`Ürün Görseli ${idx + 1}`}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                />
+                                {idx === 0 ? (
+                                  <span className="absolute top-1.5 left-1.5 bg-[#d82b7d] text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">
+                                    KAPAK
+                                  </span>
+                                ) : (
+                                  <span className="absolute top-1.5 left-1.5 bg-black/60 backdrop-blur-xs text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
+                                    {idx + 1}. Görsel
+                                  </span>
+                                )}
+                              </div>
+                              <div className="p-1.5 bg-white border-t border-stone-100 flex items-center justify-between gap-1">
+                                {idx !== 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSetCoverImage(idx)}
+                                    className="text-[10px] text-stone-700 hover:text-stone-950 hover:bg-stone-100 px-1.5 py-0.5 rounded font-semibold transition-colors cursor-pointer"
+                                    title="Bu görseli vitrin kapağı yap"
+                                  >
+                                    Kapak Yap
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-stone-400 font-medium px-1">
+                                    Ana Kapak
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveImage(idx)}
+                                  className="text-[10px] text-rose-600 hover:text-rose-800 hover:bg-rose-50 p-1 rounded transition-colors cursor-pointer"
+                                  title="Görseli sil"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
-                            <span className="text-xs font-semibold text-stone-900 group-hover:text-[#d82b7d] transition-colors">
-                              {isUploadingImage
-                                ? "Görsel işleniyor ve sıkıştırılıyor..."
-                                : "Cihazınızdan, Kameradan veya Galeriden Fotoğraf Seçin"}
-                            </span>
-                            <span className="text-[11px] text-stone-400 mt-0.5">
-                              JPG, PNG, WebP desteklenir. Otomatik olarak optimize edilir (~60KB).
-                            </span>
-                          </label>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Görsel Ekleme Modları (Eğer < 5 ise) */}
+                      {productImages.length < 5 ? (
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-1.5 p-1 bg-white border border-stone-200 rounded-lg">
+                            <button
+                              type="button"
+                              onClick={() => setImageInputMode("upload")}
+                              className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                                imageInputMode === "upload"
+                                  ? "bg-stone-900 text-white shadow-xs"
+                                  : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                              }`}
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>Fotoğraf Yükle</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setImageInputMode("catalog")}
+                              className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                                imageInputMode === "catalog"
+                                  ? "bg-stone-900 text-white shadow-xs"
+                                  : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                              }`}
+                            >
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                              <span>Katalogdan Seç ({EXISTING_CATALOG_IMAGES.length})</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setImageInputMode("url")}
+                              className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                                imageInputMode === "url"
+                                  ? "bg-stone-900 text-white shadow-xs"
+                                  : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                              }`}
+                            >
+                              <LinkIcon className="w-3.5 h-3.5" />
+                              <span>URL Gir</span>
+                            </button>
+                          </div>
+
+                          {/* TAB 1: UPLOAD (Dosya / Kamera / Galeri) */}
+                          {imageInputMode === "upload" && (
+                            <div className="space-y-2">
+                              <label className="border-2 border-dashed border-stone-300 hover:border-[#d82b7d] rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all bg-white group">
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={handleImageFileUpload}
+                                  disabled={isUploadingImage}
+                                />
+                                <div className="w-10 h-10 rounded-full bg-pink-50 text-[#d82b7d] group-hover:bg-[#d82b7d] group-hover:text-white flex items-center justify-center mb-2 transition-colors">
+                                  <Upload className="w-5 h-5" />
+                                </div>
+                                <span className="text-xs font-semibold text-stone-900 group-hover:text-[#d82b7d] transition-colors">
+                                  {isUploadingImage
+                                    ? "Görsel işleniyor ve galeriye ekleniyor..."
+                                    : "Yeni Fotoğraf Seç (Cihaz, Kamera veya Galeri)"}
+                                </span>
+                                <span className="text-[11px] text-stone-400 mt-0.5">
+                                  Görseller otomatik optimize edilip galeriye eklenir (kalan hak: {5 - productImages.length}).
+                                </span>
+                              </label>
+                            </div>
+                          )}
+
+                          {/* TAB 2: CATALOG PICKER */}
+                          {imageInputMode === "catalog" && (
+                            <div className="space-y-2">
+                              <p className="text-[11px] text-stone-500">
+                                Miss Betyy orijinal çekim fotoğraflarından galeriye eklemek istediğinize tıklayın:
+                              </p>
+                              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto p-1 bg-white rounded-xl border border-stone-200">
+                                {EXISTING_CATALOG_IMAGES.map((item, idx) => {
+                                  const isAdded = productImages.includes(item.url);
+                                  return (
+                                    <button
+                                      key={idx}
+                                      type="button"
+                                      onClick={() => handleSelectCatalogImage(item.url)}
+                                      className={`relative group rounded-lg overflow-hidden border text-left transition-all cursor-pointer ${
+                                        isAdded
+                                          ? "border-emerald-500 ring-2 ring-emerald-500/40 opacity-70"
+                                          : "border-stone-200 hover:border-[#d82b7d] hover:opacity-100"
+                                      }`}
+                                    >
+                                      <div className="aspect-[3/4] relative bg-stone-100">
+                                        <img
+                                          src={item.url}
+                                          alt={item.label}
+                                          className="w-full h-full object-cover"
+                                        />
+                                        {isAdded && (
+                                          <div className="absolute top-1 right-1 w-4 h-4 bg-emerald-600 text-white rounded-full flex items-center justify-center shadow">
+                                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div className="p-1 bg-white">
+                                        <div className="text-[9px] font-semibold text-stone-800 truncate" title={item.label}>
+                                          {item.label}
+                                        </div>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* TAB 3: DIRECT URL */}
+                          {imageInputMode === "url" && (
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                value={customImageUrl}
+                                onChange={(e) => setCustomImageUrl(e.target.value)}
+                                placeholder="https://cdn.shopier.com/... veya /products/ornek.jpg"
+                                className="flex-1 text-xs p-2.5 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-mono"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleAddCustomImageUrl}
+                                className="bg-stone-900 hover:bg-stone-800 text-white px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer shrink-0"
+                              >
+                                Galeriye Ekle
+                              </button>
+                            </div>
+                          )}
+
                           {imageUploadError && (
-                            <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg">
+                            <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg mt-2">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               <span>{imageUploadError}</span>
                             </div>
                           )}
                         </div>
-                      )}
-
-                      {/* TAB 2: CATALOG PICKER */}
-                      {imageInputMode === "catalog" && (
-                        <div className="space-y-2">
-                          <p className="text-[11px] text-stone-500">
-                            Miss Betyy orijinal Shopier çekim fotoğraflarından birine tıklayarak seçin:
-                          </p>
-                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-52 overflow-y-auto p-1 bg-white rounded-xl border border-stone-200">
-                            {EXISTING_CATALOG_IMAGES.map((item, idx) => {
-                              const isSelected = editingProduct.imageUrl === item.url;
-                              return (
-                                <button
-                                  key={idx}
-                                  type="button"
-                                  onClick={() =>
-                                    setEditingProduct({ ...editingProduct, imageUrl: item.url })
-                                  }
-                                  className={`relative group rounded-lg overflow-hidden border text-left transition-all cursor-pointer ${
-                                    isSelected
-                                      ? "border-[#d82b7d] ring-2 ring-[#d82b7d]/40 shadow-xs"
-                                      : "border-stone-200 hover:border-stone-400 opacity-80 hover:opacity-100"
-                                  }`}
-                                >
-                                  <div className="aspect-3/4 relative bg-stone-100">
-                                    <img
-                                      src={item.url}
-                                      alt={item.label}
-                                      className="w-full h-full object-cover"
-                                    />
-                                    {isSelected && (
-                                      <div className="absolute top-1 right-1 w-4 h-4 bg-[#d82b7d] text-white rounded-full flex items-center justify-center shadow">
-                                        <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                      </div>
-                                    )}
-                                  </div>
-                                  <div className="p-1 bg-white">
-                                    <div className="text-[9px] font-semibold text-stone-800 truncate" title={item.label}>
-                                      {item.label}
-                                    </div>
-                                    <div className="text-[8px] text-stone-400 truncate">
-                                      {item.category}
-                                    </div>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* TAB 3: DIRECT URL */}
-                      {imageInputMode === "url" && (
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            Harici Web URL'si veya Dosya Yolu
-                          </label>
-                          <input
-                            type="text"
-                            value={editingProduct.imageUrl || ""}
-                            onChange={(e) =>
-                              setEditingProduct({ ...editingProduct, imageUrl: e.target.value })
-                            }
-                            placeholder="https://... veya /products/ornek.jpg"
-                            className="w-full text-xs p-2.5 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-mono"
-                          />
-                          <p className="text-[10px] text-stone-400 mt-1">
-                            Shopier CDN, Instagram veya web görsel linki doğrudan yapıştırılabilir.
-                          </p>
-                        </div>
-                      )}
-
-                      {/* CANLI ÖNİZLEME ALANI */}
-                      {editingProduct.imageUrl && (
-                        <div className="mt-3 pt-3 border-t border-stone-200/80 flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div className="relative w-12 h-16 rounded-lg overflow-hidden border border-stone-200 bg-white shrink-0 shadow-xs">
-                              <img
-                                src={editingProduct.imageUrl}
-                                alt="Önizleme"
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                            <div className="overflow-hidden">
-                              <div className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
-                                <span>Seçilen Görsel</span>
-                                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-medium">
-                                  Aktif
-                                </span>
-                              </div>
-                              <p className="text-[10px] text-stone-400 truncate max-w-[280px] font-mono mt-0.5">
-                                {editingProduct.imageUrl.startsWith("data:")
-                                  ? `Özel Yükleme (Base64 - ${Math.round(editingProduct.imageUrl.length / 1024)} KB)`
-                                  : editingProduct.imageUrl}
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingProduct({ ...editingProduct, imageUrl: "" })
-                            }
-                            className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>Kaldır</span>
-                          </button>
+                      ) : (
+                        <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 font-medium">
+                          Maksimum 5 ürün görseli kapasitesine ulaşıldı. Yeni görsel eklemek için yukarıdaki görsellerden birini silebilirsiniz.
                         </div>
                       )}
                     </div>
 
+                    {/* Shopier Linki */}
                     <div className="md:col-span-2">
                       <label className="block text-xs font-semibold text-stone-700 mb-1">
                         Shopier Doğrudan Satın Alma Linki <span className="text-stone-400 font-normal">(Opsiyonel - Boş bırakılırsa vitrinde sadece WhatsApp butonu çıkar)</span>
@@ -1294,64 +1509,228 @@ export default function AdminPage() {
                       />
                     </div>
 
-                    <div className="md:col-span-2">
+                    {/* ================= 2. HIZLI ÖN TANIM BUTONLARI (PRESETS) ================= */}
+                    <div className="md:col-span-2 bg-pink-50/60 border border-pink-100 rounded-xl p-3.5">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Sparkles className="w-4 h-4 text-[#d82b7d]" />
+                        <span className="text-xs font-bold text-stone-900">
+                          Hızlı Ön Tanımlar (Beden & Renk Paketleri)
+                        </span>
+                      </div>
+
+                      {/* Beden Paketleri */}
+                      <div className="space-y-1.5 mb-2.5">
+                        <span className="text-[11px] font-semibold text-stone-600 block">
+                          Beden Paketleri (Tıklayarak forma ekleyin):
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {SIZE_PRESETS.map((preset, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                const current = sizesInput
+                                  .split(",")
+                                  .map((s) => s.trim())
+                                  .filter(Boolean);
+                                const combined = Array.from(new Set([...current, ...preset.sizes]));
+                                setSizesInput(combined.join(", "));
+                                showSuccessToast(`"${preset.label}" bedenleri eklendi!`);
+                              }}
+                              className="text-[11px] bg-white hover:bg-stone-900 hover:text-white text-stone-700 border border-pink-200 hover:border-stone-900 px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer shadow-2xs"
+                            >
+                              + {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Renk Önerileri */}
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-semibold text-stone-600 block">
+                          Sık Kullanılan Renkler (Tıklayarak ekleyin):
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {COMMON_BOUTIQUE_COLORS.map((col, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                const current = colorsInput
+                                  .split(",")
+                                  .map((c) => c.trim())
+                                  .filter(Boolean);
+                                if (!current.includes(col)) {
+                                  setColorsInput([...current, col].join(", "));
+                                }
+                              }}
+                              className="text-[11px] bg-white hover:bg-[#d82b7d] hover:text-white text-stone-700 border border-pink-200 px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer shadow-2xs"
+                            >
+                              + {col}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* ================= 3. RENK BAZLI BEDEN VARYANTLARI ================= */}
+                    <div className="md:col-span-2 bg-stone-50/90 border border-stone-200 rounded-xl p-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <div>
+                          <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                            <Layers className="w-4 h-4 text-[#d82b7d]" />
+                            <span>Renk Bazlı Beden Varyantları (Örn: Siyah 36, 38 / Beyaz 40, 42)</span>
+                          </label>
+                          <p className="text-[11px] text-stone-500 mt-0.5">
+                            Müşteriler vitrinde renk seçtiğinde sadece o renge ait mevcut bedenleri görecektir.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAddColorVariant}
+                          className="bg-stone-900 hover:bg-stone-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Yeni Renk Ekle</span>
+                        </button>
+                      </div>
+
+                      {/* Varyant Listesi */}
+                      {colorVariants.length === 0 ? (
+                        <div className="p-3 bg-white rounded-lg border border-dashed border-stone-300 text-center text-xs text-stone-500">
+                          Henüz renk bazlı özel varyant eklenmedi. Standart giriş için aşağıdaki genel beden ve renk alanlarını kullanabilirsiniz veya yukarıdaki "+ Yeni Renk Ekle" butonuyla renge özel bedenler tanımlayabilirsiniz.
+                        </div>
+                      ) : (
+                        <div className="space-y-3 mt-3">
+                          {colorVariants.map((variant, vIdx) => (
+                            <div
+                              key={vIdx}
+                              className="bg-white p-3 rounded-xl border border-stone-200 shadow-2xs space-y-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 flex-1">
+                                  <Palette className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+                                  <input
+                                    type="text"
+                                    value={variant.color}
+                                    onChange={(e) => handleUpdateVariantColor(vIdx, e.target.value)}
+                                    placeholder="Renk adı (örn: Siyah, Ekru, Pembe)"
+                                    className="text-xs font-bold text-stone-900 bg-stone-50 border border-stone-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-[#d82b7d] w-44"
+                                  />
+                                  {/* Hızlı Renk Seçici Chips */}
+                                  <div className="hidden sm:flex flex-wrap gap-1">
+                                    {COMMON_BOUTIQUE_COLORS.slice(0, 6).map((c) => (
+                                      <button
+                                        key={c}
+                                        type="button"
+                                        onClick={() => handleUpdateVariantColor(vIdx, c)}
+                                        className={`text-[10px] px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                                          variant.color === c
+                                            ? "bg-[#d82b7d] text-white"
+                                            : "bg-stone-100 hover:bg-stone-200 text-stone-600"
+                                        }`}
+                                      >
+                                        {c}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveVariant(vIdx)}
+                                  className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 p-1.5 rounded-lg text-xs flex items-center gap-1 cursor-pointer transition-colors"
+                                  title="Bu renk varyantını kaldır"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span className="text-[10px]">Sil</span>
+                                </button>
+                              </div>
+
+                              {/* Bu Renk İçin Bedenler */}
+                              <div>
+                                <div className="flex items-center justify-between mb-1.5">
+                                  <span className="text-[11px] font-semibold text-stone-700">
+                                    {variant.color} İçin Mevcut Bedenler:
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetVariantSizePreset(vIdx, ["36", "38", "40", "42"])}
+                                      className="text-[10px] text-stone-600 hover:text-[#d82b7d] hover:bg-stone-100 px-1.5 py-0.5 rounded cursor-pointer"
+                                    >
+                                      36-42 Seri
+                                    </button>
+                                    <span className="text-stone-300">|</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetVariantSizePreset(vIdx, ["S", "M", "L"])}
+                                      className="text-[10px] text-stone-600 hover:text-[#d82b7d] hover:bg-stone-100 px-1.5 py-0.5 rounded cursor-pointer"
+                                    >
+                                      S-M-L
+                                    </button>
+                                    <span className="text-stone-300">|</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetVariantSizePreset(vIdx, ["Standart"])}
+                                      className="text-[10px] text-stone-600 hover:text-[#d82b7d] hover:bg-stone-100 px-1.5 py-0.5 rounded cursor-pointer"
+                                    >
+                                      Standart
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap gap-1.5">
+                                  {COMMON_BOUTIQUE_SIZES.map((size) => {
+                                    const isSelected = variant.sizes.includes(size);
+                                    return (
+                                      <button
+                                        key={size}
+                                        type="button"
+                                        onClick={() => handleToggleVariantSize(vIdx, size)}
+                                        className={`px-2.5 py-1 text-xs rounded-md font-medium border transition-colors cursor-pointer ${
+                                          isSelected
+                                            ? "border-[#d82b7d] bg-[#d82b7d] text-white shadow-2xs"
+                                            : "border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700"
+                                        }`}
+                                      >
+                                        {size}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Standart Beden & Renk Girişi (Genel Özet / Geriye Uyumluluk) */}
+                    <div>
                       <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Mevcut Bedenler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın, örn: 36, 38, 40, 42)</span>
+                        Genel Bedenler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın)</span>
                       </label>
                       <input
                         type="text"
                         value={sizesInput}
                         onChange={(e) => setSizesInput(e.target.value)}
-                        placeholder="Örn: 36, 38, 40, 42, 44"
+                        placeholder="Örn: 36, 38, 40, 42"
                         className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-[#d82b7d]"
                       />
-                      {sizesInput.trim() && (
-                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                          <span className="text-[10px] text-stone-400">Algılanan:</span>
-                          {sizesInput
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                            .map((size, idx) => (
-                              <span
-                                key={idx}
-                                className="text-[10px] bg-pink-50 text-[#c2256b] border border-pink-200 px-1.5 py-0.5 rounded font-medium"
-                              >
-                                {size}
-                              </span>
-                            ))}
-                        </div>
-                      )}
                     </div>
 
-                    <div className="md:col-span-2">
+                    <div>
                       <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Mevcut Renkler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın, örn: Siyah, Ekru, Pembe)</span>
+                        Genel Renkler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın)</span>
                       </label>
                       <input
                         type="text"
                         value={colorsInput}
                         onChange={(e) => setColorsInput(e.target.value)}
-                        placeholder="Örn: Siyah, Bej, Ekru"
+                        placeholder="Örn: Siyah, Ekru, Pembe"
                         className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-[#d82b7d]"
                       />
-                      {colorsInput.trim() && (
-                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                          <span className="text-[10px] text-stone-400">Algılanan:</span>
-                          {colorsInput
-                            .split(",")
-                            .map((c) => c.trim())
-                            .filter(Boolean)
-                            .map((color, idx) => (
-                              <span
-                                key={idx}
-                                className="text-[10px] bg-stone-100 text-stone-700 border border-stone-200 px-1.5 py-0.5 rounded font-medium"
-                              >
-                                {color}
-                              </span>
-                            ))}
-                        </div>
-                      )}
                     </div>
 
                     <div className="md:col-span-2">

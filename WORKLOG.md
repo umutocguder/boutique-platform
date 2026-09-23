@@ -437,7 +437,38 @@ This log records all architectural decisions, implementations, and verified stat
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: 23/23 unit tests pass. 11hopem badge live in production.
 
-
-
-
-
+### [2026-09-23 17:15] Color-Specific Size Variants, Multi-Image Gallery & Storefront Filters
+- **Goal & Purpose**: Implement 3 major feature requests from MissBetty Trello board:
+  1. Color-specific size variant management (e.g., Siyah: 36, 38 / Beyaz: 40, 42).
+  2. Multi-image gallery support (2-5 images per product, cover selection, thumbnail carousel).
+  3. Storefront catalog size and color filter pill bars + quick preset buttons in admin.
+- **Implementation Highlights**:
+  1. **Data Models & Types (`web/src/types/index.ts`)**:
+     - Introduced `ColorVariant` interface: `{ color: string; sizes: string[] }`.
+     - Extended `Product` and `StoreProduct` models with `colorVariants?: ColorVariant[]` and `images?: string[]`.
+  2. **Multi-Image & Variant Helpers (`web/src/lib/store-service.ts`)**:
+     - Implemented `getProductImages()`, `getProductAllColors()`, `getProductAllSizes()`, `getProductSizesForColor()`.
+     - Added boutique constants `COMMON_BOUTIQUE_SIZES` and `COMMON_BOUTIQUE_COLORS`.
+     - Implemented `parseColorVariantsInput()` and `formatColorVariantsToString()`.
+     - Updated default boutique products (`mb-01` to `mb-06`) with realistic photoshoot multi-images and color-specific size variants.
+  3. **Admin Desk (`web/src/app/yonetici-masasi-mb2026/page.tsx`)**:
+     - Added multi-image gallery manager with cover badge, "Kapak Yap" reordering, "Sil" button, 5-image limit enforcement, file upload, photoshoot catalog picker, and external URL input.
+     - Added "Hızlı Ön Tanımlar" preset chips (`36-42 Seri`, `36-44 Seri`, `S-M-L`, `Standart`, `Büyük Beden`).
+     - Added "Renk Bazlı Beden Varyantları" interactive manager: merchants can create color rows, pick colors from boutique palette chips, toggle size pills, and apply size presets per color.
+  4. **Public Storefront (`web/src/components/storefront-view.tsx`)**:
+     - Added horizontal Size and Color filter bars above the catalog product grid with single-click filtering and "Filtreleri Temizle" button.
+     - Upgraded Quick View modal with interactive image carousel, left/right navigation arrows, image counter badge, and thumbnail selector strip.
+     - Color pills in Quick View dynamically filter available sizes to only those available for the selected color, auto-switching selection if the previously selected size is unavailable in the new color.
+  5. **Automated Unit Testing (`web/tests/storefront-variants-and-filters.test.ts`)**:
+     - Written 7 automated unit tests covering color-to-size variant resolution, catalog size/color filtering, multi-image fallback resolution, and text parser/serializer.
+     - 30/30 tests passing with 100% pass rate (`npm test`).
+  6. **Next.js Production Build**:
+     - Verified with `npm run build` (0 lint or TypeScript errors, 9/9 static pages generated).
+- **Affected Files**:
+  - [web/src/types/index.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/types/index.ts)
+  - [web/src/lib/store-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/store-service.ts)
+  - [web/src/app/yonetici-masasi-mb2026/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/yonetici-masasi-mb2026/page.tsx)
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/tests/storefront-variants-and-filters.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront-variants-and-filters.test.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 30/30 unit tests pass. Ready for production git push and Vercel deployment.

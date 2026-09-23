@@ -39,6 +39,11 @@ export interface BrandingProfile {
   brandVoice: string;
 }
 
+export interface ColorVariant {
+  color: string;
+  sizes: string[];
+}
+
 export interface Product {
   id: string;
   boutiqueId: string;
@@ -50,9 +55,12 @@ export interface Product {
   category: string;
   sizes: string[];
   colors: string[];
+  colorVariants?: ColorVariant[];
   inStock: boolean;
   isFeatured: boolean;
   imageUrl?: string;
+  images?: string[];
+  shopierUrl?: string;
 }
 
 export interface SocialPost {

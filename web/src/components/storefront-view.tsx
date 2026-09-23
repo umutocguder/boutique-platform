@@ -20,9 +20,12 @@ import {
   Search, 
   X, 
   ArrowRight, 
-  Eye,
-  Lock,
-  Sparkles
+  Eye, 
+  Lock, 
+  Sparkles,
+  ChevronLeft,
+  ChevronRight,
+  Filter
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -32,7 +35,11 @@ import {
   StoreProduct, 
   BoutiqueSettings,
   DEFAULT_BOUTIQUE_SETTINGS,
-  DEFAULT_STORE_PRODUCTS 
+  DEFAULT_STORE_PRODUCTS,
+  getProductImages,
+  getProductAllColors,
+  getProductAllSizes,
+  getProductSizesForColor
 } from "@/lib/store-service";
 import { logger } from "@/telemetry/logger";
 import { isValidShopierUrl } from "@/lib/security";
@@ -41,10 +48,13 @@ export default function StorefrontView() {
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
   const [products, setProducts] = useState<StoreProduct[]>(DEFAULT_STORE_PRODUCTS);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedSizeFilter, setSelectedSizeFilter] = useState<string>("all");
+  const [selectedColorFilter, setSelectedColorFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [selectedColor, setSelectedColor] = useState<string>("");
+  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
 
   useEffect(() => {
     const loadStoreData = () => {
@@ -73,6 +83,32 @@ export default function StorefrontView() {
     ];
   }, []);
 
+  // Collect all unique available sizes across current catalog
+  const availableFilterSizes = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      getProductAllSizes(p).forEach((s) => set.add(s));
+    });
+    const order = ["36", "38", "40", "42", "44", "46", "48", "S", "M", "L", "XL", "Standart"];
+    return Array.from(set).sort((a, b) => {
+      const idxA = order.indexOf(a);
+      const idxB = order.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.localeCompare(b, "tr");
+    });
+  }, [products]);
+
+  // Collect all unique available colors across current catalog
+  const availableFilterColors = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      getProductAllColors(p).forEach((c) => set.add(c));
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "tr"));
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     let result = products;
 
@@ -82,18 +118,33 @@ export default function StorefrontView() {
       result = result.filter((p) => p.category.toLowerCase() === selectedCategory.toLowerCase());
     }
 
+    if (selectedSizeFilter !== "all") {
+      result = result.filter((p) => {
+        const sizes = getProductAllSizes(p);
+        return sizes.some((s) => s.toLowerCase() === selectedSizeFilter.toLowerCase());
+      });
+    }
+
+    if (selectedColorFilter !== "all") {
+      result = result.filter((p) => {
+        const colors = getProductAllColors(p);
+        return colors.some((c) => c.toLowerCase() === selectedColorFilter.toLowerCase());
+      });
+    }
+
     if (searchQuery.trim() !== "") {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter((p) => 
         p.title.toLowerCase().includes(q) || 
         p.category.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
-        (p.colors && p.colors.some((c) => c.toLowerCase().includes(q)))
+        getProductAllColors(p).some((c) => c.toLowerCase().includes(q)) ||
+        getProductAllSizes(p).some((s) => s.toLowerCase().includes(q))
       );
     }
 
     return result;
-  }, [products, selectedCategory, searchQuery]);
+  }, [products, selectedCategory, selectedSizeFilter, selectedColorFilter, searchQuery]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -110,8 +161,12 @@ export default function StorefrontView() {
 
   const handleOpenQuickView = (product: StoreProduct) => {
     setSelectedProduct(product);
-    setSelectedSize(product.sizes && product.sizes.length > 0 ? product.sizes[0] : "");
-    setSelectedColor(product.colors && product.colors.length > 0 ? product.colors[0] : "");
+    setActiveImageIndex(0);
+    const colors = getProductAllColors(product);
+    const initialColor = colors.length > 0 ? colors[0] : "";
+    setSelectedColor(initialColor);
+    const sizesForColor = getProductSizesForColor(product, initialColor);
+    setSelectedSize(sizesForColor.length > 0 ? sizesForColor[0] : (product.sizes?.[0] || ""));
     logger.trackProductView(product.id, product.title, product.discountPrice || product.price);
   };
 
@@ -437,6 +492,86 @@ export default function StorefrontView() {
           </div>
         </div>
 
+        {/* Size and Color Filter Bar */}
+        <div className="mb-6 p-3 sm:p-4 bg-stone-50 rounded-xl border border-stone-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 overflow-hidden">
+            {/* Size Filter */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider shrink-0 flex items-center gap-1">
+                <Filter className="w-3 h-3 text-[#d82b7d]" />
+                <span>Beden:</span>
+              </span>
+              <button
+                onClick={() => setSelectedSizeFilter("all")}
+                className={`text-xs px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
+                  selectedSizeFilter === "all"
+                    ? "bg-stone-900 text-white shadow-2xs"
+                    : "bg-white text-stone-700 border border-stone-200 hover:border-stone-400"
+                }`}
+              >
+                Tümü
+              </button>
+              {availableFilterSizes.map((sz) => (
+                <button
+                  key={sz}
+                  onClick={() => setSelectedSizeFilter(selectedSizeFilter === sz ? "all" : sz)}
+                  className={`text-xs px-2 py-1 rounded-md font-medium transition-all cursor-pointer ${
+                    selectedSizeFilter === sz
+                      ? "bg-[#d82b7d] text-white shadow-2xs"
+                      : "bg-white text-stone-700 border border-stone-200 hover:border-stone-400"
+                  }`}
+                >
+                  {sz}
+                </button>
+              ))}
+            </div>
+
+            {/* Color Filter */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 border-t sm:border-t-0 sm:border-l border-stone-200 pt-2 sm:pt-0 sm:pl-3">
+              <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider shrink-0">
+                Renk:
+              </span>
+              <button
+                onClick={() => setSelectedColorFilter("all")}
+                className={`text-xs px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
+                  selectedColorFilter === "all"
+                    ? "bg-stone-900 text-white shadow-2xs"
+                    : "bg-white text-stone-700 border border-stone-200 hover:border-stone-400"
+                }`}
+              >
+                Tümü
+              </button>
+              {availableFilterColors.map((col) => (
+                <button
+                  key={col}
+                  onClick={() => setSelectedColorFilter(selectedColorFilter === col ? "all" : col)}
+                  className={`text-xs px-2 py-1 rounded-md font-medium transition-all cursor-pointer ${
+                    selectedColorFilter === col
+                      ? "bg-[#d82b7d] text-white shadow-2xs"
+                      : "bg-white text-stone-700 border border-stone-200 hover:border-stone-400"
+                  }`}
+                >
+                  {col}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Active filters reset */}
+          {(selectedSizeFilter !== "all" || selectedColorFilter !== "all") && (
+            <button
+              onClick={() => {
+                setSelectedSizeFilter("all");
+                setSelectedColorFilter("all");
+              }}
+              className="text-xs text-rose-600 hover:text-rose-800 font-semibold flex items-center gap-1 self-start md:self-auto cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Filtreleri Temizle</span>
+            </button>
+          )}
+        </div>
+
         {/* Product Cards Grid */}
         {filteredProducts.length === 0 ? (
           <div className="text-center py-20 bg-stone-50 rounded-2xl border border-stone-200 p-8">
@@ -694,16 +829,82 @@ export default function StorefrontView() {
               <X className="w-4 h-4" />
             </button>
 
-            <div className="md:w-1/2 aspect-[3/4] md:aspect-auto bg-stone-100 relative">
-              <img
-                src={selectedProduct.imageUrl || "/products/uclu-takim.jpg"}
-                alt={selectedProduct.title}
-                className="w-full h-full object-cover"
-              />
-              <span className="absolute top-3 left-3 bg-[#15803d] text-white text-[10px] font-bold px-2 py-0.5 rounded">
-                KARGO BEDAVA
-              </span>
-            </div>
+            {/* Left: Multi-Image Carousel & Gallery */}
+            {(() => {
+              const modalImages = getProductImages(selectedProduct);
+              const activeImg = modalImages[activeImageIndex] || selectedProduct.imageUrl || "/products/uclu-takim.jpg";
+              return (
+                <div className="md:w-1/2 flex flex-col bg-stone-100">
+                  <div className="aspect-[3/4] md:aspect-auto md:h-full relative overflow-hidden flex-1 min-h-[320px]">
+                    <img
+                      src={activeImg}
+                      alt={selectedProduct.title}
+                      className="w-full h-full object-cover transition-opacity duration-300"
+                    />
+                    <span className="absolute top-3 left-3 bg-[#15803d] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
+                      KARGO BEDAVA
+                    </span>
+
+                    {/* Navigation Arrows (if > 1 image) */}
+                    {modalImages.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : modalImages.length - 1));
+                          }}
+                          className="absolute left-2.5 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white text-stone-800 p-1.5 rounded-full shadow-md transition-colors cursor-pointer"
+                          aria-label="Önceki Görsel"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveImageIndex((prev) => (prev < modalImages.length - 1 ? prev + 1 : 0));
+                          }}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white text-stone-800 p-1.5 rounded-full shadow-md transition-colors cursor-pointer"
+                          aria-label="Sonraki Görsel"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+
+                        {/* Image Counter Badge */}
+                        <span className="absolute bottom-3 right-3 bg-black/70 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
+                          {activeImageIndex + 1} / {modalImages.length}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Thumbnail Row */}
+                  {modalImages.length > 1 && (
+                    <div className="flex items-center gap-1.5 p-2 bg-stone-200/70 overflow-x-auto no-scrollbar">
+                      {modalImages.map((thumbUrl, tIdx) => (
+                        <button
+                          key={tIdx}
+                          type="button"
+                          onClick={() => setActiveImageIndex(tIdx)}
+                          className={`w-12 h-14 rounded-md overflow-hidden border-2 shrink-0 transition-all cursor-pointer ${
+                            activeImageIndex === tIdx
+                              ? "border-[#d82b7d] ring-1 ring-[#d82b7d]"
+                              : "border-transparent opacity-70 hover:opacity-100"
+                          }`}
+                        >
+                          <img
+                            src={thumbUrl}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="md:w-1/2 p-5 flex flex-col justify-between overflow-y-auto">
               <div>
@@ -736,53 +937,75 @@ export default function StorefrontView() {
                   {selectedProduct.description}
                 </p>
 
-                {/* Sizes */}
-                {selectedProduct.sizes && selectedProduct.sizes.length > 0 && (
-                  <div className="mt-3">
-                    <label className="text-xs font-bold text-stone-800 block mb-1">
-                      Beden: <span className="font-normal text-stone-500">{selectedSize}</span>
-                    </label>
-                    <div className="flex flex-wrap gap-1">
-                      {selectedProduct.sizes.map((size) => (
-                        <button
-                          key={size}
-                          onClick={() => setSelectedSize(size)}
-                          className={`px-2.5 py-1 text-xs rounded border font-medium ${
-                            selectedSize === size
-                              ? "border-[#d82b7d] bg-[#d82b7d] text-white"
-                              : "border-stone-200 bg-stone-50 text-stone-700"
-                          }`}
-                        >
-                          {size}
-                        </button>
-                      ))}
+                {/* Colors Selection First (Driven by Variants) */}
+                {(() => {
+                  const colors = getProductAllColors(selectedProduct);
+                  if (colors.length === 0) return null;
+                  return (
+                    <div className="mt-3.5">
+                      <label className="text-xs font-bold text-stone-800 block mb-1">
+                        Renk: <span className="font-semibold text-[#d82b7d]">{selectedColor}</span>
+                      </label>
+                      <div className="flex flex-wrap gap-1">
+                        {colors.map((color) => (
+                          <button
+                            key={color}
+                            onClick={() => {
+                              setSelectedColor(color);
+                              const sizesForColor = getProductSizesForColor(selectedProduct, color);
+                              if (sizesForColor.length > 0 && !sizesForColor.includes(selectedSize)) {
+                                setSelectedSize(sizesForColor[0]);
+                              }
+                            }}
+                            className={`px-2.5 py-1 text-xs rounded-md border font-medium transition-colors cursor-pointer ${
+                              selectedColor === color
+                                ? "border-[#d82b7d] bg-[#d82b7d] text-white shadow-2xs"
+                                : "border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700"
+                            }`}
+                          >
+                            {color}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
-                {/* Colors */}
-                {selectedProduct.colors && selectedProduct.colors.length > 0 && (
-                  <div className="mt-3">
-                    <label className="text-xs font-bold text-stone-800 block mb-1">
-                      Renk: <span className="font-normal text-stone-500">{selectedColor}</span>
-                    </label>
-                    <div className="flex flex-wrap gap-1">
-                      {selectedProduct.colors.map((color) => (
-                        <button
-                          key={color}
-                          onClick={() => setSelectedColor(color)}
-                          className={`px-2 py-0.5 text-xs rounded border ${
-                            selectedColor === color
-                              ? "border-[#d82b7d] bg-[#d82b7d] text-white"
-                              : "border-stone-200 bg-stone-50 text-stone-700"
-                          }`}
-                        >
-                          {color}
-                        </button>
-                      ))}
+                {/* Sizes for Selected Color */}
+                {(() => {
+                  const sizes = getProductSizesForColor(selectedProduct, selectedColor);
+                  const displaySizes = sizes.length > 0 ? sizes : (selectedProduct.sizes || []);
+                  if (displaySizes.length === 0) return null;
+                  return (
+                    <div className="mt-3.5">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-bold text-stone-800">
+                          Beden: <span className="font-semibold text-[#d82b7d]">{selectedSize}</span>
+                        </label>
+                        {selectedColor && sizes.length > 0 && (
+                          <span className="text-[10px] text-stone-500 font-medium">
+                            {selectedColor} için mevcut
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {displaySizes.map((size) => (
+                          <button
+                            key={size}
+                            onClick={() => setSelectedSize(size)}
+                            className={`px-2.5 py-1 text-xs rounded-md border font-medium transition-colors cursor-pointer ${
+                              selectedSize === size
+                                ? "border-[#d82b7d] bg-[#d82b7d] text-white shadow-2xs"
+                                : "border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700"
+                            }`}
+                          >
+                            {size}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
 
               <div className="space-y-2 pt-4 mt-4 border-t border-stone-100">
