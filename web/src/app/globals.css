@@ -33,3 +33,51 @@ body {
   font-family: 'Montserrat', -apple-system, sans-serif;
 }
 
+/* Seamless infinite horizontal marquee animations */
+@keyframes marquee-scroll-left {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes marquee-scroll-right {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-marquee-left {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: marquee-scroll-left 32s linear infinite;
+}
+
+.animate-marquee-slow {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: marquee-scroll-left 40s linear infinite;
+}
+
+.animate-marquee-right {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: marquee-scroll-right 36s linear infinite;
+}
+
+/* Pause animation on hover for readability and link clicks */
+.marquee-container:hover .animate-marquee-left,
+.marquee-container:hover .animate-marquee-slow,
+.marquee-container:hover .animate-marquee-right {
+  animation-play-state: paused;
+}
+
+

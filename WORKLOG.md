@@ -357,5 +357,26 @@ This log records all architectural decisions, implementations, and verified stat
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: 20/20 automated tests pass with 0 errors. App live in production.
 
+### [2026-09-23 10:52] Smooth Infinite Animated Marquee on Top Announcement & Ticker Bars
+- **Goal & Purpose**: Restore continuous, hardware-accelerated horizontal animation to the topmost two areas (Deep Pink Announcement Bar & Vibrant Pink Ticker Band) matching the vibrant dynamic boutique motion requested by the user.
+- **Implementation Highlights**:
+  1. **Hardware-Accelerated CSS Keyframes (`web/src/app/globals.css`)**:
+     - Defined `@keyframes marquee-scroll-left` and `@keyframes marquee-scroll-right` utilizing GPU `translate3d(0, 0, 0)` to `translate3d(-50%, 0, 0)`.
+     - Added `.animate-marquee-left` (32s linear infinite) and `.animate-marquee-slow` (40s linear infinite).
+     - Added `.marquee-container:hover` pause-on-hover rule allowing users to comfortably pause the moving ribbon on desktop when hovering to read or click links.
+  2. **Storefront Dual Marquee Layout (`web/src/components/storefront-view.tsx`)**:
+     - Upgraded Top Bar 1 (Kampanya Duyuru Bandı `#701238`) with dual-half continuous loop repeating campaign announcements, badge, and Shopier/WhatsApp links with `.animate-marquee-slow`.
+     - Upgraded Top Bar 2 (Kayan Yazı Şeridi `#d82b7d`) with dual-half continuous loop repeating discount & new season announcements with `.animate-marquee-left`.
+  3. **Verification & Deployment**:
+     - 20/20 unit tests verified passing (`npm test`).
+     - Next.js 15 production build compiled cleanly with 0 errors.
+     - Vercel production deployment and aliasing to `misbetyy-butik.vercel.app` & `misbetyy.vercel.app`.
+- **Affected Files**:
+  - [web/src/app/globals.css](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/globals.css)
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: Top two areas animate smoothly with seamless loop and pause-on-hover. 20/20 tests pass. Live in production.
+
+
 
 

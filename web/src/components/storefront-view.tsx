@@ -147,33 +147,83 @@ export default function StorefrontView() {
 
   return (
     <div className="min-h-screen bg-white text-stone-900 font-sans selection:bg-[#d82b7d] selection:text-white pb-20">
-      {/* 1. MISS BETYY CAMPAIGN TOP BAR (Deep Brand Pink #701238) */}
+      {/* 1. MISS BETYY CAMPAIGN TOP BAR (Deep Brand Pink #701238 - Smooth Infinite Marquee) */}
       {settings.announcement?.enabled && (
-        <div className="bg-[#701238] text-white text-xs sm:text-sm py-2.5 px-4 font-semibold text-center tracking-wide border-b border-[#5a0e2d]">
-          <div className="max-w-7xl mx-auto flex items-center justify-center gap-2">
-            <span>{settings.announcement.text}</span>
-            {settings.announcement.linkText && (
-              <a
-                href={settings.announcement.linkUrl || "https://www.shopier.com/misbetyy"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs"
-              >
-                {settings.announcement.linkText} ↗
-              </a>
-            )}
+        <div className="bg-[#701238] text-white py-2 overflow-hidden border-b border-[#5a0e2d] text-xs sm:text-sm font-semibold tracking-wide marquee-container relative z-50">
+          <div className="flex whitespace-nowrap animate-marquee-slow gap-8 items-center">
+            {[0, 1].map((blockIdx) => (
+              <div key={blockIdx} className="flex items-center gap-8 shrink-0">
+                <div className="flex items-center gap-2">
+                  {settings.announcement.badge && (
+                    <span className="bg-[#d82b7d] text-white text-[10px] font-black uppercase px-2 py-0.5 rounded shadow-xs tracking-wider animate-pulse">
+                      {settings.announcement.badge}
+                    </span>
+                  )}
+                  <span>{settings.announcement.text}</span>
+                  {settings.announcement.linkText && (
+                    <a
+                      href={settings.announcement.linkUrl || "https://www.shopier.com/misbetyy"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs transition-colors"
+                    >
+                      {settings.announcement.linkText} ↗
+                    </a>
+                  )}
+                </div>
+                <span className="text-pink-300/60 font-bold">•</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-pink-100 font-medium">
+                    KONYA KARATAY MAĞAZAMIZDA VE TÜM TÜRKİYE'YE HIZLI TESLİMAT
+                  </span>
+                  <a
+                    href="https://wa.me/905320532085"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline text-emerald-300 hover:text-white font-bold ml-1 text-xs transition-colors"
+                  >
+                    WhatsApp Sipariş ↗
+                  </a>
+                </div>
+                <span className="text-pink-300/60 font-bold">•</span>
+                <div className="flex items-center gap-2">
+                  {settings.announcement.badge && (
+                    <span className="bg-[#d82b7d] text-white text-[10px] font-black uppercase px-2 py-0.5 rounded shadow-xs tracking-wider animate-pulse">
+                      {settings.announcement.badge}
+                    </span>
+                  )}
+                  <span>{settings.announcement.text}</span>
+                </div>
+                <span className="text-pink-300/60 font-bold">•</span>
+              </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* 2. MISS BETYY SCROLLING MARQUEE BAR (Vibrant Brand Pink #d82b7d) */}
+      {/* 2. MISS BETYY SCROLLING MARQUEE BAR (Vibrant Brand Pink #d82b7d - Fast Infinite Marquee) */}
       {settings.ticker?.enabled && (
-        <div className="bg-[#d82b7d] text-white py-2 overflow-hidden border-b border-[#c2256b] text-xs sm:text-sm font-bold tracking-wider shadow-xs">
-          <div className="flex whitespace-nowrap animate-marquee gap-8">
-            <span className="inline-block px-4">{settings.ticker.text}</span>
-            <span className="inline-block px-4">{settings.ticker.text}</span>
-            <span className="inline-block px-4">{settings.ticker.text}</span>
-            <span className="inline-block px-4">{settings.ticker.text}</span>
+        <div className="bg-[#d82b7d] text-white py-2 overflow-hidden border-b border-[#c2256b] text-xs sm:text-sm font-bold tracking-wider shadow-xs marquee-container relative z-40">
+          <div className="flex whitespace-nowrap animate-marquee-left gap-8 items-center">
+            {[0, 1].map((blockIdx) => (
+              <div key={blockIdx} className="flex items-center gap-8 shrink-0">
+                <span className="inline-flex items-center gap-2 px-2">
+                  <Sparkles className="w-3.5 h-3.5 text-pink-200 shrink-0" />
+                  <span>{settings.ticker.text}</span>
+                </span>
+                <span className="text-pink-200/70 font-black">•</span>
+                <span className="inline-flex items-center gap-2 px-2">
+                  <Sparkles className="w-3.5 h-3.5 text-pink-200 shrink-0" />
+                  <span>{settings.ticker.text}</span>
+                </span>
+                <span className="text-pink-200/70 font-black">•</span>
+                <span className="inline-flex items-center gap-2 px-2">
+                  <Sparkles className="w-3.5 h-3.5 text-pink-200 shrink-0" />
+                  <span>{settings.ticker.text}</span>
+                </span>
+                <span className="text-pink-200/70 font-black">•</span>
+              </div>
+            ))}
           </div>
         </div>
       )}
