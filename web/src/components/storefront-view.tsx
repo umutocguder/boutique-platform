@@ -809,14 +809,69 @@ export default function StorefrontView() {
         </div>
       )}
 
-      {/* 10. FOOTER WITH DISCREET ADMIN LINK */}
-      <footer className="mt-16 border-t border-stone-200 pt-8 pb-10 text-center text-xs text-stone-500 max-w-7xl mx-auto px-4">
-        <p className="font-semibold text-stone-700">
-          © 2026 {settings.name} — Konya Karatay Butik Giyim.
-        </p>
-        <p className="mt-1 text-[11px] text-stone-400">
-          Online siparişler Shopier altyapısı üzerinden güvenle tamamlanmaktadır.
-        </p>
+      {/* 10. FOOTER WITH 11HOPEM BRAND SIGNATURE */}
+      <footer className="mt-20 border-t border-stone-200 bg-stone-50/70 pt-12 pb-12 text-stone-600">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-8 border-b border-stone-200/80">
+            {/* Left: Brand Identity */}
+            <div className="text-center md:text-left">
+              <div className="text-xl font-bold text-stone-900 tracking-tight flex items-center justify-center md:justify-start gap-1.5">
+                <span className="text-[#d82b7d]">miss betyy</span>
+                <span className="text-[10px] bg-pink-100 text-[#d82b7d] font-bold px-1.5 py-0.5 rounded">BUTİK</span>
+              </div>
+              <p className="text-xs text-stone-500 mt-1 max-w-md">
+                Konya Karatay Sarıyakup'ta özel tasarım elbiseler, şık ikili ve üçlü takımlar, ipek kupra gömlekler.
+              </p>
+            </div>
+
+            {/* Center / Right: Quick Access */}
+            <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-stone-600">
+              <a
+                href={settings.announcement?.linkUrl || "https://www.shopier.com/misbetyy"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#d82b7d] transition-colors"
+              >
+                Shopier Mağazası
+              </a>
+              <span className="text-stone-300">•</span>
+              <a
+                href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-emerald-600 transition-colors"
+              >
+                WhatsApp Canlı Destek
+              </a>
+              <span className="text-stone-300">•</span>
+              <a
+                href={`https://instagram.com/${settings.instagramHandle}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-pink-600 transition-colors"
+              >
+                Instagram: @{settings.instagramHandle}
+              </a>
+            </div>
+          </div>
+
+          {/* Bottom Bar: Copyright & 11hopem Software Signature */}
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
+            <p className="text-center sm:text-left">
+              © {new Date().getFullYear()} <span className="font-semibold text-stone-700">{settings.name}</span>. Tüm hakları saklıdır.
+            </p>
+
+            {/* 11hopem Signature Badge */}
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="text-stone-400">Yazılım & Tasarım:</span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-stone-200 text-stone-800 font-bold shadow-xs hover:border-[#d82b7d] hover:text-[#d82b7d] transition-all cursor-default">
+                <span className="w-2 h-2 rounded-full bg-[#d82b7d] animate-pulse" />
+                <span className="tracking-wide">11hopem</span>
+                <span className="text-[10px] text-stone-400 font-normal">tarafından geliştirildi</span>
+              </span>
+            </div>
+          </div>
+        </div>
       </footer>
     </div>
   );

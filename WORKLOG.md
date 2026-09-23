@@ -419,6 +419,24 @@ This log records all architectural decisions, implementations, and verified stat
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: 23/23 tests pass. Fully shielded at the Edge. Live in production.
 
+### [2026-09-23 16:00] 11hopem Development Signature & Modernized Boutique Footer
+- **Goal & Purpose**: Add a signature badge attributing the software and design to "11hopem" ("11hopem tarafından geliştirildi") on both the public storefront and administrative portal footers.
+- **Implementation Highlights**:
+  1. **Public Storefront Footer (`web/src/components/storefront-view.tsx`)**:
+     - Modernized footer section with brand identity, boutique location details, and direct links to Shopier, WhatsApp, and Instagram.
+     - Added an interactive brand badge: `Yazılım & Tasarım: [ • 11hopem tarafından geliştirildi ]` with animated pulsing dot and luxury pink hover accent.
+  2. **Admin Portal Footer (`web/src/app/yonetici-masasi-mb2026/page.tsx`)**:
+     - Added infrastructure attribution: `Altyapı & Güvenlik: 11hopem Software`.
+  3. **Verification & Deployment**:
+     - All 23 unit tests verified passing (`npm test`).
+     - Production build compiled cleanly with Next.js 15.
+     - Deployed to Vercel production and linked to domain aliases `misbetyy-butik.vercel.app` & `misbetyy.vercel.app`.
+- **Affected Files**:
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/src/app/yonetici-masasi-mb2026/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/yonetici-masasi-mb2026/page.tsx)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 23/23 unit tests pass. 11hopem badge live in production.
+
 
 
 

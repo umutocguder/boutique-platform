@@ -1484,6 +1484,17 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+
+        {/* Footer info */}
+        <div className="mt-12 pt-6 border-t border-stone-200/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-400">
+          <p>© {new Date().getFullYear()} Miss Betyy Butik Güvenli Yönetim Masası</p>
+          <div className="flex items-center gap-1.5">
+            <span>Altyapı & Güvenlik:</span>
+            <span className="font-bold text-stone-700 bg-white border border-stone-200 px-2.5 py-0.5 rounded-full shadow-xs">
+              11hopem Software
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );
