@@ -1,0 +1,1490 @@
+/**
+ * Created by 11hopem (11 Hopem Software Ltd. Şti.)
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11 Hopem Software Proprietary License.
+ */
+
+"use client";
+
+import { useState, useEffect } from "react";
+import { 
+  ShoppingBag, 
+  Sparkles, 
+  Plus, 
+  Clock, 
+  ExternalLink,
+  CheckCircle2,
+  MapPin,
+  Phone,
+  Lock,
+  LogOut,
+  Sliders,
+  Settings,
+  Package,
+  Activity,
+  Trash2,
+  Edit,
+  Save,
+  RotateCcw,
+  AlertTriangle,
+  FileText,
+  ShieldCheck,
+  Eye,
+  Upload,
+  Image as ImageIcon,
+  Link as LinkIcon,
+  X,
+  Check
+} from "lucide-react";
+import Link from "next/link";
+import { 
+  getBoutiqueSettings, 
+  saveBoutiqueSettings, 
+  getStoreProducts, 
+  saveStoreProducts, 
+  resetStoreToDefaults, 
+  BoutiqueSettings, 
+  StoreProduct, 
+  DEFAULT_BOUTIQUE_SETTINGS,
+  EXISTING_CATALOG_IMAGES,
+  compressImageFile,
+  isValidProductImageUrl
+} from "@/lib/store-service";
+import { logger, LogEntry } from "@/telemetry/logger";
+import { FIREBASE_ECOSYSTEM_CONFIG } from "@/telemetry/firebaseConfig";
+import { sanitizeInput, isValidShopierUrl } from "@/lib/security";
+
+export default function AdminPage() {
+  // Gatekeeper state
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [pinInput, setPinInput] = useState<string>("");
+  const [pinError, setPinError] = useState<string>("");
+  const [isSubmittingPin, setIsSubmittingPin] = useState<boolean>(false);
+
+  // Active Tab
+  const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "telemetry">("storefront");
+
+  // Boutique settings & products state
+  const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string>("");
+
+  // Product modal / editing
+  const [editingProduct, setEditingProduct] = useState<StoreProduct | null>(null);
+  const [isCreatingProduct, setIsCreatingProduct] = useState<boolean>(false);
+  const [sizesInput, setSizesInput] = useState<string>("");
+  const [colorsInput, setColorsInput] = useState<string>("");
+  const [imageInputMode, setImageInputMode] = useState<"upload" | "catalog" | "url">("upload");
+  const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
+  const [imageUploadError, setImageUploadError] = useState<string>("");
+
+  const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setImageUploadError("Lütfen geçerli bir görsel dosyası seçin (JPG, PNG, WebP).");
+      return;
+    }
+    setIsUploadingImage(true);
+    setImageUploadError("");
+    try {
+      const compressed = await compressImageFile(file);
+      if (editingProduct) {
+        setEditingProduct({ ...editingProduct, imageUrl: compressed });
+      }
+    } catch {
+      setImageUploadError("Görsel işlenirken bir hata oluştu.");
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
+  // Telemetry stream
+  const [telemetryLogs, setTelemetryLogs] = useState<LogEntry[]>([]);
+
+  // 1. Session check on mount via Server Auth API
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      fetch("/api/admin/auth")
+        .then((res) => {
+          if (res.ok) return res.json();
+          return { authenticated: false };
+        })
+        .then((data) => {
+          if (data.authenticated) {
+            setIsAuthenticated(true);
+          }
+        })
+        .catch(() => {});
+
+      setSettings(getBoutiqueSettings());
+      setProducts(getStoreProducts());
+      setTelemetryLogs(logger.getRecentLogs(50));
+    }
+  }, []);
+
+  // 2. PIN Verification handler via Server Auth API (Rate limited & HttpOnly cookie)
+  const handlePinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinError("");
+    setIsSubmittingPin(true);
+
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pinInput.trim() }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setIsAuthenticated(true);
+        setPinInput("");
+        setPinError("");
+        logger.trackAdminAction("ADMIN_LOGIN_SUCCESS");
+      } else {
+        setPinError(data.error || "Hatalı PIN kodu!");
+      }
+    } catch {
+      setPinError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+    } finally {
+      setIsSubmittingPin(false);
+    }
+  };
+
+  // 3. Logout handler via Server Auth API
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/admin/auth", { method: "DELETE" });
+    } catch (_) {}
+    setIsAuthenticated(false);
+    logger.trackAdminAction("ADMIN_LOGOUT");
+  };
+
+  // 4. Save Settings Handler
+  const handleSaveSettings = () => {
+    const sanitized: BoutiqueSettings = {
+      ...settings,
+      name: sanitizeInput(settings.name),
+      tagline: sanitizeInput(settings.tagline),
+      description: sanitizeInput(settings.description),
+      phone: sanitizeInput(settings.phone),
+      whatsappNumber: sanitizeInput(settings.whatsappNumber),
+      instagramHandle: sanitizeInput(settings.instagramHandle),
+      address: sanitizeInput(settings.address || ""),
+      openingHours: sanitizeInput(settings.openingHours || ""),
+      announcement: {
+        ...settings.announcement,
+        text: sanitizeInput(settings.announcement.text),
+        badge: sanitizeInput(settings.announcement.badge || ""),
+        linkText: sanitizeInput(settings.announcement.linkText || "")
+      },
+      ticker: {
+        ...settings.ticker,
+        text: sanitizeInput(settings.ticker.text)
+      }
+    };
+
+    saveBoutiqueSettings(sanitized);
+    setSettings(sanitized);
+    logger.trackAdminAction("ADMIN_SAVE_SETTINGS", { name: sanitized.name });
+    showSuccessToast("Vitrin ayarları başarıyla kaydedildi!");
+  };
+
+  // 5. Product Save Handler
+  const handleSaveProduct = (prod: StoreProduct) => {
+    const cleanedSizes = sizesInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const cleanedColors = colorsInput
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    const validImage = prod.imageUrl && prod.imageUrl.trim() !== ""
+      ? prod.imageUrl.trim()
+      : "/products/003-kabartma-cicek-desenli-elbise.jpg";
+
+    const cleanTitle = sanitizeInput(prod.title || "Yeni Ürün");
+    const generatedSlug = (prod.slug && prod.slug !== "yeni-urun" && prod.slug.trim() !== "")
+      ? prod.slug.trim()
+      : cleanTitle
+          .toLowerCase()
+          .replace(/ğ/g, "g")
+          .replace(/ü/g, "u")
+          .replace(/ş/g, "s")
+          .replace(/ı/g, "i")
+          .replace(/ö/g, "o")
+          .replace(/ç/g, "c")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || `urun-${Date.now()}`;
+
+    const productToSave: StoreProduct = {
+      ...prod,
+      title: cleanTitle,
+      slug: generatedSlug,
+      imageUrl: validImage,
+      price: Math.max(0, Number(prod.price) || 0),
+      discountPrice: prod.discountPrice ? Math.max(0, Number(prod.discountPrice)) : undefined,
+      sizes: cleanedSizes.length > 0 ? cleanedSizes : ["Standart"],
+      colors: cleanedColors.length > 0 ? cleanedColors : []
+    };
+
+    let updated: StoreProduct[];
+    if (isCreatingProduct) {
+      updated = [productToSave, ...products];
+    } else {
+      updated = products.map((p) => (p.id === productToSave.id ? productToSave : p));
+    }
+    setProducts(updated);
+    saveStoreProducts(updated);
+    setEditingProduct(null);
+    setIsCreatingProduct(false);
+    logger.trackAdminAction("ADMIN_SAVE_PRODUCT", { productId: productToSave.id, title: productToSave.title });
+    showSuccessToast(`"${productToSave.title}" ürünü başarıyla kaydedildi!`);
+  };
+
+  // 6. Product Delete Handler
+  const handleDeleteProduct = (id: string, title: string) => {
+    if (window.confirm(`"${title}" ürününü silmek istediğinize emin misiniz?`)) {
+      const updated = products.filter((p) => p.id !== id);
+      setProducts(updated);
+      saveStoreProducts(updated);
+      logger.trackAdminAction("ADMIN_DELETE_PRODUCT", { productId: id, title });
+      showSuccessToast(`"${title}" ürünü silindi.`);
+    }
+  };
+
+  // 7. Reset Store to Defaults Handler
+  const handleResetToDefaults = () => {
+    if (window.confirm("Tüm ayarları ve 11 orijinal Shopier ürün kataloğunu fabrika ayarlarına sıfırlamak istediğinize emin misiniz?")) {
+      resetStoreToDefaults();
+      setSettings(getBoutiqueSettings());
+      setProducts(getStoreProducts());
+      logger.trackAdminAction("ADMIN_RESET_STORE_DEFAULTS");
+      showSuccessToast("Tüm vitrin ve ürünler orijinal varsayılan ayarlara sıfırlandı.");
+    }
+  };
+
+  // 8. Refresh Telemetry Stream
+  const handleRefreshTelemetry = () => {
+    setTelemetryLogs(logger.getRecentLogs(50));
+    showSuccessToast("Telemetri kayıtları güncellendi.");
+  };
+
+  // 9. Export Telemetry
+  const handleExportTelemetry = () => {
+    const json = logger.exportLogsAsJson();
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `misbetyy_telemetry_${Date.now()}.json`;
+    a.click();
+    showSuccessToast("Google Telemetri logları JSON olarak indirildi.");
+  };
+
+  const showSuccessToast = (msg: string) => {
+    setSaveSuccessMsg(msg);
+    setTimeout(() => setSaveSuccessMsg(""), 4000);
+  };
+
+  // ================= PIN LOCK SCREEN =================
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-stone-950 flex flex-col items-center justify-center p-4 text-white">
+        <div className="max-w-md w-full bg-stone-900 border border-stone-800 rounded-2xl p-8 shadow-2xl">
+          <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400 mb-5">
+            <Lock className="w-7 h-7" />
+          </div>
+
+          <h2 className="text-2xl font-serif font-bold text-center text-white tracking-tight">
+            Miss Betyy Butik
+          </h2>
+          <p className="text-xs text-stone-400 text-center mt-1">
+            Güvenli Yönetim Masası • Yetkili Girişi
+          </p>
+
+          <form onSubmit={handlePinSubmit} className="mt-6 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-300 mb-2">
+                Yönetici PIN Kodu
+              </label>
+              <input
+                type="password"
+                maxLength={16}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="••••"
+                disabled={isSubmittingPin}
+                className="w-full text-center tracking-widest text-2xl py-3 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+                autoFocus
+              />
+            </div>
+
+            {pinError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs text-center flex items-center justify-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{pinError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSubmittingPin || !pinInput.trim()}
+              className="w-full bg-amber-500 hover:bg-amber-400 disabled:bg-stone-700 disabled:text-stone-400 text-stone-950 font-bold py-3 rounded-xl text-sm transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
+            >
+              {isSubmittingPin ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-stone-950 border-t-transparent rounded-full animate-spin" />
+                  <span>Doğrulanıyor...</span>
+                </>
+              ) : (
+                <span>Paneli Aç</span>
+              )}
+            </button>
+
+            <div className="text-center pt-2">
+              <Link href="/" className="text-xs text-stone-500 hover:text-stone-300 transition-colors">
+                ← Vitrin Sitesine Dön
+              </Link>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // ================= AUTHENTICATED DASHBOARD =================
+  return (
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-20">
+      {/* Top Navbar */}
+      <header className="bg-stone-900 text-white border-b border-stone-800 sticky top-0 z-30 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <span className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 font-bold text-sm">
+              MB
+            </span>
+            <div>
+              <h1 className="text-base font-bold tracking-tight text-white flex items-center gap-2">
+                <span>{settings.name}</span>
+                <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/30">
+                  Yönetim Masası
+                </span>
+              </h1>
+              <p className="text-[11px] text-stone-400">Google Cloud / Firebase Entegre</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/"
+              target="_blank"
+              className="bg-stone-800 hover:bg-stone-700 text-stone-200 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            >
+              <Eye className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Vitrine Bak</span>
+            </Link>
+
+            <button
+              onClick={handleLogout}
+              className="bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Çıkış</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Container */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+        {/* Toast Notification */}
+        {saveSuccessMsg && (
+          <div className="mb-6 p-4 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 animate-in fade-in shadow-xs">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>{saveSuccessMsg}</span>
+          </div>
+        )}
+
+        {/* Navigation Tabs */}
+        <div className="flex flex-wrap gap-2 border-b border-stone-200 pb-3">
+          <button
+            onClick={() => setActiveTab("storefront")}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === "storefront"
+                ? "bg-stone-900 text-white shadow-xs"
+                : "bg-white text-stone-700 hover:bg-stone-200"
+            }`}
+          >
+            <Sliders className="w-4 h-4" />
+            <span>Duyuru & Kayan Yazı</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("contact")}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === "contact"
+                ? "bg-stone-900 text-white shadow-xs"
+                : "bg-white text-stone-700 hover:bg-stone-200"
+            }`}
+          >
+            <Settings className="w-4 h-4" />
+            <span>Mağaza & İletişim</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("products")}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === "products"
+                ? "bg-stone-900 text-white shadow-xs"
+                : "bg-white text-stone-700 hover:bg-stone-200"
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>Ürün Kataloğu ({products.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("telemetry")}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === "telemetry"
+                ? "bg-stone-900 text-white shadow-xs"
+                : "bg-white text-stone-700 hover:bg-stone-200"
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            <span>Google Telemetri & Loglar</span>
+          </button>
+        </div>
+
+        {/* ================= TAB 1: STOREFRONT & ANNOUNCEMENT ================= */}
+        {activeTab === "storefront" && (
+          <div className="mt-6 space-y-6">
+            {/* Top Announcement Bar Settings */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                    <span>Üst Kampanya Duyuru Barı</span>
+                    <span className="text-xs bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-mono">
+                      Zirkon Butik Stili
+                    </span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Sayfanın en tepesindeki koyu bordo kampanya duyuru çubuğunu yönetin.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.announcement.enabled}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        announcement: { ...settings.announcement, enabled: e.target.checked }
+                      })
+                    }
+                    className="w-4 h-4 rounded text-stone-900 accent-stone-900"
+                  />
+                  <span>{settings.announcement.enabled ? "Aktif" : "Pasif"}</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Rozet / Vurgu Metni
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.announcement.badge || ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        announcement: { ...settings.announcement, badge: e.target.value }
+                      })
+                    }
+                    placeholder="FIRSAT"
+                    className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Duyuru Metni
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.announcement.text}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        announcement: { ...settings.announcement, text: e.target.value }
+                      })
+                    }
+                    placeholder="TÜM TÜRKİYE'YE AYNI GÜN KARGO..."
+                    className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Link Metni
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.announcement.linkText || ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        announcement: { ...settings.announcement, linkText: e.target.value }
+                      })
+                    }
+                    placeholder="Shopier'de İncele"
+                    className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Link URL'si (Shopier / Kampanya Bağlantısı)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.announcement.linkUrl || ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        announcement: { ...settings.announcement, linkUrl: e.target.value }
+                      })
+                    }
+                    placeholder="https://www.shopier.com/misbetyy"
+                    className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Marquee Ticker Settings */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900">
+                    Kayan Yazı Şeridi (Marquee Ticker)
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Başlığın hemen altındaki kayan moda ve indirim duyuru satırı.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.ticker.enabled}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        ticker: { ...settings.ticker, enabled: e.target.checked }
+                      })
+                    }
+                    className="w-4 h-4 rounded text-stone-900 accent-stone-900"
+                  />
+                  <span>{settings.ticker.enabled ? "Aktif" : "Pasif"}</span>
+                </label>
+              </div>
+
+              <div className="mt-4">
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Kayan Metin İçeriği
+                </label>
+                <textarea
+                  rows={2}
+                  value={settings.ticker.text}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      ticker: { ...settings.ticker, text: e.target.value }
+                    })
+                  }
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+            </div>
+
+            {/* Miss Betty Logo & Yazı Tipi Seçenekleri */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="pb-4 border-b border-stone-100">
+                <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                  <span>Miss Betty Logo & Yazı Tipi Seçenekleri</span>
+                  <span className="text-xs bg-pink-100 text-[#c2256b] font-bold px-2 py-0.5 rounded font-mono">
+                    Pembe Marka Kimliği
+                  </span>
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Fiziki mağaza tabelanızdaki orijinal neon pembe logoya ve farklı yazı tipi seçeneklerine göre vitrin başlığınızı belirleyin.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+                {/* Option 1: Comfortaa (Original Signboard) */}
+                <div
+                  onClick={() => setSettings({ ...settings, logoFont: "comfortaa" })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    (settings.logoFont || "comfortaa") === "comfortaa"
+                      ? "border-[#d82b7d] bg-pink-50/50 shadow-xs"
+                      : "border-stone-200 hover:border-stone-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">Modern Yuvarlak Neon</span>
+                    {(settings.logoFont || "comfortaa") === "comfortaa" && (
+                      <span className="text-[10px] bg-[#d82b7d] text-white font-bold px-1.5 py-0.5 rounded">Seçili (Tabela)</span>
+                    )}
+                  </div>
+                  <div className="font-comfortaa text-xl font-bold lowercase text-stone-900 tracking-tight">
+                    miss betyy<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                  </div>
+                  <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
+                    B U T İ K
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-2">
+                    Orijinal mağaza tabelanızdaki yuvarlak neon harflerle birebir uyumlu yazı tipi.
+                  </p>
+                </div>
+
+                {/* Option 2: Outfit */}
+                <div
+                  onClick={() => setSettings({ ...settings, logoFont: "outfit" })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    settings.logoFont === "outfit"
+                      ? "border-[#d82b7d] bg-pink-50/50 shadow-xs"
+                      : "border-stone-200 hover:border-stone-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">Lüks Geometrik Modern</span>
+                    {settings.logoFont === "outfit" && (
+                      <span className="text-[10px] bg-[#d82b7d] text-white font-bold px-1.5 py-0.5 rounded">Seçili</span>
+                    )}
+                  </div>
+                  <div className="font-outfit text-xl font-extrabold uppercase text-stone-900 tracking-wide">
+                    MISS BETYY<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                  </div>
+                  <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
+                    B U T İ K
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-2">
+                    Lüks haute couture butikler için ferah ve modern geometrik büyük harfler.
+                  </p>
+                </div>
+
+                {/* Option 3: Playfair */}
+                <div
+                  onClick={() => setSettings({ ...settings, logoFont: "playfair" })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    settings.logoFont === "playfair"
+                      ? "border-[#d82b7d] bg-pink-50/50 shadow-xs"
+                      : "border-stone-200 hover:border-stone-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">Zarif Klasik Serif</span>
+                    {settings.logoFont === "playfair" && (
+                      <span className="text-[10px] bg-[#d82b7d] text-white font-bold px-1.5 py-0.5 rounded">Seçili</span>
+                    )}
+                  </div>
+                  <div className="font-playfair text-xl font-bold text-stone-900">
+                    Miss Betyy<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                  </div>
+                  <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
+                    B U T İ K
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-2">
+                    Vogue ve yüksek moda dergisi stili asil tırnaklı yazı karakteri.
+                  </p>
+                </div>
+
+                {/* Option 4: Montserrat */}
+                <div
+                  onClick={() => setSettings({ ...settings, logoFont: "montserrat" })}
+                  className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    settings.logoFont === "montserrat"
+                      ? "border-[#d82b7d] bg-pink-50/50 shadow-xs"
+                      : "border-stone-200 hover:border-stone-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">Cesur Moda Grotesk</span>
+                    {settings.logoFont === "montserrat" && (
+                      <span className="text-[10px] bg-[#d82b7d] text-white font-bold px-1.5 py-0.5 rounded">Seçili</span>
+                    )}
+                  </div>
+                  <div className="font-montserrat text-xl font-black uppercase text-stone-900 tracking-tight">
+                    MISS BETYY<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                  </div>
+                  <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
+                    B U T İ K
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-2">
+                    Güçlü, tok ve iddialı modern moda markası görünümü.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Save Button */}
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                onClick={handleSaveSettings}
+                className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-6 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>Vitrin Ayarlarını Kaydet</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 2: STORE PROFILE & CONTACT ================= */}
+        {activeTab === "contact" && (
+          <div className="mt-6 bg-white rounded-2xl border border-stone-200 p-6 shadow-xs space-y-4">
+            <h3 className="text-base font-bold text-stone-900 border-b border-stone-100 pb-3">
+              Mağaza Profil & İletişim Bilgileri
+            </h3>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">Butik Adı</label>
+                <input
+                  type="text"
+                  value={settings.name}
+                  onChange={(e) => setSettings({ ...settings, name: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">Slogan / Tagline</label>
+                <input
+                  type="text"
+                  value={settings.tagline}
+                  onChange={(e) => setSettings({ ...settings, tagline: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">Telefon Numarası</label>
+                <input
+                  type="text"
+                  value={settings.phone}
+                  onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">WhatsApp Sipariş Hattı</label>
+                <input
+                  type="text"
+                  value={settings.whatsappNumber}
+                  onChange={(e) => setSettings({ ...settings, whatsappNumber: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">Instagram Kullanıcı Adı</label>
+                <input
+                  type="text"
+                  value={settings.instagramHandle}
+                  onChange={(e) => setSettings({ ...settings, instagramHandle: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">Çalışma Saatleri</label>
+                <input
+                  type="text"
+                  value={settings.openingHours || ""}
+                  onChange={(e) => setSettings({ ...settings, openingHours: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-stone-700 mb-1">Fiziki Mağaza Adresi</label>
+                <input
+                  type="text"
+                  value={settings.address || ""}
+                  onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-stone-700 mb-1">Google Haritalar Arama / Konum URL'si</label>
+                <input
+                  type="text"
+                  value={settings.googleMapsUrl || ""}
+                  onChange={(e) => setSettings({ ...settings, googleMapsUrl: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-stone-700 mb-1">Mağaza Tanıtım Açıklaması</label>
+                <textarea
+                  rows={3}
+                  value={settings.description}
+                  onChange={(e) => setSettings({ ...settings, description: e.target.value })}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-stone-100">
+              <button
+                onClick={handleSaveSettings}
+                className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-6 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>İletişim Bilgilerini Kaydet</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 3: PRODUCTS CATALOG ================= */}
+        {activeTab === "products" && (
+          <div className="mt-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200 shadow-xs">
+              <div>
+                <h3 className="text-base font-bold text-stone-900">
+                  Ürün Kataloğu & Shopier Bağlantıları
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Toplam {products.length} ürün listeleniyor.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleResetToDefaults}
+                  className="bg-stone-100 hover:bg-stone-200 text-stone-700 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Tüm ürünleri Shopier orijinal 11 ürüne sıfırlar"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Orijinale Sıfırla</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const newProd: StoreProduct = {
+                      id: `mb-${Date.now()}`,
+                      boutiqueId: "b_misbetyy",
+                      title: "Yeni Ürün",
+                      slug: "yeni-urun",
+                      description: "Yeni sezon butik ürün açıklaması.",
+                      price: 2500,
+                      discountPrice: 2000,
+                      category: "Elbise",
+                      sizes: ["36", "38", "40", "42"],
+                      colors: ["Siyah", "Ekru"],
+                      imageUrl: "/products/003-kabartma-cicek-desenli-elbise.jpg",
+                      inStock: true,
+                      isFeatured: true,
+                      shopierUrl: "https://www.shopier.com/misbetyy"
+                    };
+                    setEditingProduct(newProd);
+                    setIsCreatingProduct(true);
+                    setImageInputMode("upload");
+                    setImageUploadError("");
+                    setSizesInput("36, 38, 40, 42");
+                    setColorsInput("Siyah, Ekru");
+                  }}
+                  className="bg-stone-900 hover:bg-stone-800 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Yeni Ürün Ekle</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Products Table */}
+            <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-stone-700">
+                  <thead className="bg-stone-50 text-stone-900 font-bold border-b border-stone-200 uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="p-3">Görsel</th>
+                      <th className="p-3">Ürün Başlığı</th>
+                      <th className="p-3">Kategori</th>
+                      <th className="p-3">Fiyat</th>
+                      <th className="p-3">İndirimli Fiyat</th>
+                      <th className="p-3">Shopier Linki</th>
+                      <th className="p-3 text-right">İşlemler</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {products.map((prod) => (
+                      <tr key={prod.id} className="hover:bg-stone-50/70 transition-colors">
+                        <td className="p-3">
+                          <img
+                            src={prod.imageUrl || "/products/uclu-takim.jpg"}
+                            alt={prod.title}
+                            className="w-10 h-13 object-cover rounded shadow-xs"
+                          />
+                        </td>
+                        <td className="p-3 font-semibold text-stone-900">
+                          {prod.title}
+                          {prod.isFeatured && (
+                            <span className="ml-1.5 text-[9px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded">
+                              Öne Çıkan
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3">{prod.category}</td>
+                        <td className="p-3 font-medium text-stone-500 line-through">
+                          {prod.price.toLocaleString("tr-TR")} ₺
+                        </td>
+                        <td className="p-3 font-bold text-rose-700">
+                          {prod.discountPrice
+                            ? `${prod.discountPrice.toLocaleString("tr-TR")} ₺`
+                            : "-"}
+                        </td>
+                        <td className="p-3">
+                          {prod.shopierUrl && prod.shopierUrl.trim() !== "" ? (
+                            <a
+                              href={prod.shopierUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-amber-700 hover:underline flex items-center gap-1 truncate max-w-[180px]"
+                            >
+                              <span>{prod.shopierUrl}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                              Sadece WhatsApp
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                          <button
+                            onClick={() => {
+                              setEditingProduct(prod);
+                              setIsCreatingProduct(false);
+                              setImageInputMode("upload");
+                              setImageUploadError("");
+                              setSizesInput(prod.sizes ? prod.sizes.join(", ") : "");
+                              setColorsInput(prod.colors ? prod.colors.join(", ") : "");
+                            }}
+                            className="p-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg transition-colors cursor-pointer"
+                            title="Düzenle"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteProduct(prod.id, prod.title)}
+                            className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
+                            title="Sil"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Product Edit Modal */}
+            {editingProduct && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+                <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-stone-200 max-h-[90vh] overflow-y-auto">
+                  <h3 className="text-base font-bold text-stone-900 border-b border-stone-100 pb-3 mb-4">
+                    {isCreatingProduct ? "Yeni Ürün Ekle" : "Ürünü Düzenle"}
+                  </h3>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Ürün Başlığı
+                      </label>
+                      <input
+                        type="text"
+                        value={editingProduct.title}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, title: e.target.value })
+                        }
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Kategori
+                      </label>
+                      <select
+                        value={editingProduct.category}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, category: e.target.value })
+                        }
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                      >
+                        <option value="Elbise">Elbise</option>
+                        <option value="Takım">Takım</option>
+                        <option value="Gömlek & Tunik">Gömlek & Tunik</option>
+                        <option value="Dış Giyim">Dış Giyim</option>
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-stone-700 mb-1">
+                          Liste Fiyatı (₺)
+                        </label>
+                        <input
+                          type="number"
+                          value={editingProduct.price}
+                          onChange={(e) =>
+                            setEditingProduct({ ...editingProduct, price: Number(e.target.value) })
+                          }
+                          className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-stone-700 mb-1">
+                          İndirimli Fiyat (₺)
+                        </label>
+                        <input
+                          type="number"
+                          value={editingProduct.discountPrice || ""}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              discountPrice: e.target.value ? Number(e.target.value) : undefined
+                            })
+                          }
+                          placeholder="Opsiyonel"
+                          className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Ürün Görseli Seçici & Yükleyici */}
+                    <div className="md:col-span-2 bg-stone-50/80 border border-stone-200 rounded-xl p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                          <ImageIcon className="w-4 h-4 text-[#d82b7d]" />
+                          <span>Ürün Görseli Ekle / Seç</span>
+                        </label>
+                        <span className="text-[11px]">
+                          {isValidProductImageUrl(editingProduct.imageUrl) ? (
+                            <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              Görsel Seçildi
+                            </span>
+                          ) : (
+                            <span className="text-amber-700 font-semibold inline-flex items-center gap-1">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                              Görsel Yok
+                            </span>
+                          )}
+                        </span>
+                      </div>
+
+                      {/* Seçim Modu Tabları */}
+                      <div className="flex items-center gap-1.5 p-1 bg-white border border-stone-200 rounded-lg mb-3">
+                        <button
+                          type="button"
+                          onClick={() => setImageInputMode("upload")}
+                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                            imageInputMode === "upload"
+                              ? "bg-stone-900 text-white shadow-xs"
+                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                          }`}
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Fotoğraf Yükle</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImageInputMode("catalog")}
+                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                            imageInputMode === "catalog"
+                              ? "bg-stone-900 text-white shadow-xs"
+                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                          }`}
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                          <span>Katalogdan Seç ({EXISTING_CATALOG_IMAGES.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImageInputMode("url")}
+                          className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                            imageInputMode === "url"
+                              ? "bg-stone-900 text-white shadow-xs"
+                              : "text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                          }`}
+                        >
+                          <LinkIcon className="w-3.5 h-3.5" />
+                          <span>URL Gir</span>
+                        </button>
+                      </div>
+
+                      {/* TAB 1: UPLOAD (Dosya / Kamera / Galeri) */}
+                      {imageInputMode === "upload" && (
+                        <div className="space-y-2">
+                          <label className="border-2 border-dashed border-stone-300 hover:border-[#d82b7d] rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all bg-white group">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={handleImageFileUpload}
+                              disabled={isUploadingImage}
+                            />
+                            <div className="w-10 h-10 rounded-full bg-pink-50 text-[#d82b7d] group-hover:bg-[#d82b7d] group-hover:text-white flex items-center justify-center mb-2 transition-colors">
+                              <Upload className="w-5 h-5" />
+                            </div>
+                            <span className="text-xs font-semibold text-stone-900 group-hover:text-[#d82b7d] transition-colors">
+                              {isUploadingImage
+                                ? "Görsel işleniyor ve sıkıştırılıyor..."
+                                : "Cihazınızdan, Kameradan veya Galeriden Fotoğraf Seçin"}
+                            </span>
+                            <span className="text-[11px] text-stone-400 mt-0.5">
+                              JPG, PNG, WebP desteklenir. Otomatik olarak optimize edilir (~60KB).
+                            </span>
+                          </label>
+                          {imageUploadError && (
+                            <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{imageUploadError}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* TAB 2: CATALOG PICKER */}
+                      {imageInputMode === "catalog" && (
+                        <div className="space-y-2">
+                          <p className="text-[11px] text-stone-500">
+                            Miss Betyy orijinal Shopier çekim fotoğraflarından birine tıklayarak seçin:
+                          </p>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-52 overflow-y-auto p-1 bg-white rounded-xl border border-stone-200">
+                            {EXISTING_CATALOG_IMAGES.map((item, idx) => {
+                              const isSelected = editingProduct.imageUrl === item.url;
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingProduct({ ...editingProduct, imageUrl: item.url })
+                                  }
+                                  className={`relative group rounded-lg overflow-hidden border text-left transition-all cursor-pointer ${
+                                    isSelected
+                                      ? "border-[#d82b7d] ring-2 ring-[#d82b7d]/40 shadow-xs"
+                                      : "border-stone-200 hover:border-stone-400 opacity-80 hover:opacity-100"
+                                  }`}
+                                >
+                                  <div className="aspect-3/4 relative bg-stone-100">
+                                    <img
+                                      src={item.url}
+                                      alt={item.label}
+                                      className="w-full h-full object-cover"
+                                    />
+                                    {isSelected && (
+                                      <div className="absolute top-1 right-1 w-4 h-4 bg-[#d82b7d] text-white rounded-full flex items-center justify-center shadow">
+                                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="p-1 bg-white">
+                                    <div className="text-[9px] font-semibold text-stone-800 truncate" title={item.label}>
+                                      {item.label}
+                                    </div>
+                                    <div className="text-[8px] text-stone-400 truncate">
+                                      {item.category}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* TAB 3: DIRECT URL */}
+                      {imageInputMode === "url" && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Harici Web URL'si veya Dosya Yolu
+                          </label>
+                          <input
+                            type="text"
+                            value={editingProduct.imageUrl || ""}
+                            onChange={(e) =>
+                              setEditingProduct({ ...editingProduct, imageUrl: e.target.value })
+                            }
+                            placeholder="https://... veya /products/ornek.jpg"
+                            className="w-full text-xs p-2.5 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-mono"
+                          />
+                          <p className="text-[10px] text-stone-400 mt-1">
+                            Shopier CDN, Instagram veya web görsel linki doğrudan yapıştırılabilir.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* CANLI ÖNİZLEME ALANI */}
+                      {editingProduct.imageUrl && (
+                        <div className="mt-3 pt-3 border-t border-stone-200/80 flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className="relative w-12 h-16 rounded-lg overflow-hidden border border-stone-200 bg-white shrink-0 shadow-xs">
+                              <img
+                                src={editingProduct.imageUrl}
+                                alt="Önizleme"
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                            <div className="overflow-hidden">
+                              <div className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
+                                <span>Seçilen Görsel</span>
+                                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-medium">
+                                  Aktif
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-stone-400 truncate max-w-[280px] font-mono mt-0.5">
+                                {editingProduct.imageUrl.startsWith("data:")
+                                  ? `Özel Yükleme (Base64 - ${Math.round(editingProduct.imageUrl.length / 1024)} KB)`
+                                  : editingProduct.imageUrl}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingProduct({ ...editingProduct, imageUrl: "" })
+                            }
+                            className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Kaldır</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Shopier Doğrudan Satın Alma Linki <span className="text-stone-400 font-normal">(Opsiyonel - Boş bırakılırsa vitrinde sadece WhatsApp butonu çıkar)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={editingProduct.shopierUrl || ""}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, shopierUrl: e.target.value })
+                        }
+                        placeholder="Örn: https://www.shopier.com/misbetyy/49577981 (Boş bırakılabilir)"
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-mono"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Mevcut Bedenler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın, örn: 36, 38, 40, 42)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={sizesInput}
+                        onChange={(e) => setSizesInput(e.target.value)}
+                        placeholder="Örn: 36, 38, 40, 42, 44"
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-[#d82b7d]"
+                      />
+                      {sizesInput.trim() && (
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                          <span className="text-[10px] text-stone-400">Algılanan:</span>
+                          {sizesInput
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                            .map((size, idx) => (
+                              <span
+                                key={idx}
+                                className="text-[10px] bg-pink-50 text-[#c2256b] border border-pink-200 px-1.5 py-0.5 rounded font-medium"
+                              >
+                                {size}
+                              </span>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Mevcut Renkler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın, örn: Siyah, Ekru, Pembe)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={colorsInput}
+                        onChange={(e) => setColorsInput(e.target.value)}
+                        placeholder="Örn: Siyah, Bej, Ekru"
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-[#d82b7d]"
+                      />
+                      {colorsInput.trim() && (
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                          <span className="text-[10px] text-stone-400">Algılanan:</span>
+                          {colorsInput
+                            .split(",")
+                            .map((c) => c.trim())
+                            .filter(Boolean)
+                            .map((color, idx) => (
+                              <span
+                                key={idx}
+                                className="text-[10px] bg-stone-100 text-stone-700 border border-stone-200 px-1.5 py-0.5 rounded font-medium"
+                              >
+                                {color}
+                              </span>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Ürün Açıklaması
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={editingProduct.description}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, description: e.target.value })
+                        }
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2.5 pt-5 mt-4 border-t border-stone-100">
+                    <button
+                      onClick={() => setEditingProduct(null)}
+                      className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
+                    >
+                      İptal
+                    </button>
+                    <button
+                      onClick={() => handleSaveProduct(editingProduct)}
+                      className="bg-stone-900 hover:bg-stone-800 text-white px-5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+                    >
+                      Kaydet
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================= TAB 4: GOOGLE CLOUD TELEMETRY ================= */}
+        {activeTab === "telemetry" && (
+          <div className="mt-6 space-y-4">
+            <div className="bg-stone-900 text-white p-6 rounded-2xl border border-stone-800 shadow-md">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 pb-4">
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <Activity className="w-5 h-5 text-amber-400" />
+                    <span>Google Cloud & Firebase Canlı Telemetri Akışı</span>
+                  </h3>
+                  <p className="text-xs text-stone-400 mt-1">
+                    Hedef Proje: <span className="font-mono text-amber-300">{FIREBASE_ECOSYSTEM_CONFIG.projectId}</span> ({FIREBASE_ECOSYSTEM_CONFIG.account})
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleRefreshTelemetry}
+                    className="bg-stone-800 hover:bg-stone-700 text-stone-200 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <span>Yenile</span>
+                  </button>
+                  <button
+                    onClick={handleExportTelemetry}
+                    className="bg-amber-500 hover:bg-amber-400 text-stone-950 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>JSON İndir</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Status Pills */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4 text-xs">
+                <div className="bg-stone-800/80 p-3 rounded-xl border border-stone-700/60">
+                  <span className="text-stone-400 block text-[11px]">Google Cloud Logging</span>
+                  <span className="font-mono text-emerald-400 font-bold">AKTİF & ENTEGRE</span>
+                </div>
+                <div className="bg-stone-800/80 p-3 rounded-xl border border-stone-700/60">
+                  <span className="text-stone-400 block text-[11px]">Error Reporting</span>
+                  <span className="font-mono text-emerald-400 font-bold">OTOMATİK YAKALAMA</span>
+                </div>
+                <div className="bg-stone-800/80 p-3 rounded-xl border border-stone-700/60">
+                  <span className="text-stone-400 block text-[11px]">Tampon Kayıt Sayısı</span>
+                  <span className="font-mono text-white font-bold">{telemetryLogs.length} Olay</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Log Stream List */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <h4 className="text-xs font-bold text-stone-900 uppercase tracking-wider mb-3">
+                Son Kaydedilen Telemetri Olayları
+              </h4>
+
+              {telemetryLogs.length === 0 ? (
+                <div className="text-center py-10 text-xs text-stone-500">
+                  Henüz kaydedilmiş telemetri olayı bulunmuyor.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-96 overflow-y-auto font-mono text-[11px]">
+                  {telemetryLogs.slice().reverse().map((entry, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            entry.level === "ERROR" || entry.level === "CRASH"
+                              ? "bg-rose-100 text-rose-800"
+                              : entry.level === "WARN"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
+                          {entry.level}
+                        </span>
+                        <span className="text-stone-900 font-medium">{entry.message}</span>
+                      </div>
+
+                      <div className="text-stone-400 text-[10px] flex items-center gap-2">
+                        <span>{new Date(entry.timestamp).toLocaleTimeString("tr-TR")}</span>
+                        <span className="text-stone-300">|</span>
+                        <span className="truncate max-w-[200px]">
+                          {JSON.stringify(entry.context)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

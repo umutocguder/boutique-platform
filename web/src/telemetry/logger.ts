@@ -144,6 +144,13 @@ export class TelemetryLogger {
     return this.trackEvent('ADMIN_ACTION', { action, ...meta });
   }
 
+  public trackSecurityIncident(details: Record<string, unknown>) {
+    return this.log('WARN', `SECURITY_INCIDENT: ${details.type || 'UNKNOWN'}`, {
+      event: 'SECURITY_INCIDENT',
+      ...details,
+    });
+  }
+
   private dispatchToCloud(entry: LogEntry): void {
     if (typeof fetch === 'undefined') return;
 

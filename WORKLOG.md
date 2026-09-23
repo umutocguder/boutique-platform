@@ -377,6 +377,49 @@ This log records all architectural decisions, implementations, and verified stat
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: Top two areas animate smoothly with seamless loop and pause-on-hover. 20/20 tests pass. Live in production.
 
+### [2026-09-23 15:53] Full Production Security Hardening & Secret Admin Portal Architecture
+- **Goal & Purpose**: Implement end-to-end production security hardening prior to launching `missbetyy.com`, eliminating all client-side secrets, enforcing server-side HMAC session cookies, Next.js Edge Middleware route shielding, IP-based sliding-window rate limiting, and strict HTTP security headers.
+- **Implementation Highlights**:
+  1. **Cryptographic Session Authentication (`web/src/lib/crypto-auth.ts`)**:
+     - Web Crypto API based HMAC-SHA256 token generation and verification running universally in Edge Middleware, Serverless, and Node tests.
+     - `timingSafeEqualString` preventing timing side-channel attacks on secret comparisons.
+     - Issues `mb_admin_session` cookie with `HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=86400`. Client JS/XSS cannot access or forge it.
+  2. **IP Rate Limiting & Brute-Force Lockout (`web/src/lib/server-rate-limit.ts` & `web/src/app/api/admin/auth/route.ts`)**:
+     - Max 5 failed attempts per 15-minute sliding window per IP.
+     - 5th failure locks the IP for 15 minutes with HTTP 429 and `Retry-After` header.
+     - Dispatches security incidents to Google Cloud Error Reporting & Telemetry Logging.
+  3. **Next.js Edge Middleware (`web/src/middleware.ts`)**:
+     - Obscurity defense: public `/admin` requests automatically redirected to home (`/`) with `X-Robots-Tag: noindex, nofollow, noarchive`.
+     - Validates cryptographic HMAC signature on `mb_admin_session` for the secret admin route (`/yonetici-masasi-mb2026`).
+  4. **Unindexed Secret Admin Route (`web/src/app/yonetici-masasi-mb2026/page.tsx`)**:
+     - Dedicated portal for Miss Betyy administration.
+     - PIN verified purely on server via `/api/admin/auth`. Zero secrets in client JS bundles.
+  5. **HTTP Security Headers (`web/next.config.ts`)**:
+     - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` (HSTS).
+     - `X-Frame-Options: DENY` on admin routes.
+     - `X-Content-Type-Options: nosniff`.
+     - `X-XSS-Protection: 1; mode=block`.
+     - `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`.
+  6. **Automated Unit Testing (`web/tests/security.test.ts`)**:
+     - Added tests for `timingSafeEqualString`, HMAC token generation, tampered signature rejection, wrong secret rejection, expired token rejection, and IP sliding-window rate limiter lockout.
+     - 23/23 unit tests passing (`npm test`).
+  7. **Live Production Deployment**:
+     - Next.js 15 build with Edge Middleware passed with 0 errors.
+     - Deployed to Vercel production and verified with curl.
+- **Affected Files**:
+  - [web/src/lib/crypto-auth.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/crypto-auth.ts)
+  - [web/src/lib/server-rate-limit.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/server-rate-limit.ts)
+  - [web/src/app/api/admin/auth/route.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/api/admin/auth/route.ts)
+  - [web/src/middleware.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/middleware.ts)
+  - [web/src/app/yonetici-masasi-mb2026/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/yonetici-masasi-mb2026/page.tsx)
+  - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
+  - [web/src/app/robots.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/robots.ts)
+  - [web/next.config.ts](file:///Users/umut/mycodespaces/boutique-platform/web/next.config.ts)
+  - [web/tests/security.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/security.test.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Current State**: 23/23 tests pass. Fully shielded at the Edge. Live in production.
+
+
 
 
 
