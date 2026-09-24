@@ -1080,9 +1080,20 @@ export default function StorefrontView() {
 
           {/* Bottom Bar: Copyright & 11hopem Software Signature */}
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
-            <p className="text-center sm:text-left">
-              © {new Date().getFullYear()} <span className="font-semibold text-stone-700">{settings.name}</span>. Tüm hakları saklıdır.
-            </p>
+            <div className="flex items-center gap-3">
+              <p className="text-center sm:text-left">
+                © {new Date().getFullYear()} <span className="font-semibold text-stone-700">{settings.name}</span>. Tüm hakları saklıdır.
+              </p>
+              <span className="text-stone-300">•</span>
+              <Link
+                href="/yonetici-masasi-mb2026"
+                className="inline-flex items-center gap-1 text-[11px] text-stone-400 hover:text-[#d82b7d] transition-colors"
+                title="Yetkili Butik Yönetici Girişi"
+              >
+                <Lock className="w-3 h-3 opacity-60" />
+                <span>Yönetici</span>
+              </Link>
+            </div>
 
             {/* 11hopem Signature Badge */}
             <div className="flex items-center gap-1.5 text-xs">

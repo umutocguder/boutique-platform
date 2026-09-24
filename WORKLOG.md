@@ -4,6 +4,30 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-09-24 10:43] Yönetim Masası Güvenlik Kalkanı, Zarif Footer Girişi ve Şifreli Yetkilendirme Koruması
+- **Görev ve Amaç**:
+  - Trello kartı: `6ab4d3554725c9e456ef9a8b` - *"yönetim paneli alanı güvenli olmalı ve müşteriye nasıl girebileceğini bu kartın yorumunda güzelce anlatmanı istiyorum. Gerekli tüm güvenlik önlemlerini al istiyorum. Bir BE entegrasyonu istemiyorum sadece hala."*
+  - Butik yönetim panelinin harici bir backend/veritabanı sunucusu gerekmeksizin (BE olmadan) en yüksek web güvenlik standartlarında korunması, vitrin sitesine zarif ve güvenli bir giriş kapısı eklenmesi ve butik sahibine rehberlik hazırlanması.
+- **Mimari ve Teknik Değişiklikler**:
+  1. **Vitrin Alt Bilgi (Footer) Güvenli Yönetici Bağlantısı (`storefront-view.tsx`)**:
+     - Vitrin sitesi en altındaki telif bandına `Lock` ikonlu, zarif ve dikkat çekmeyen bir "Yönetici" portal bağlantısı eklendi (`/yonetici-masasi-mb2026`).
+     - Butik sahibi uzun karmaşık linki ezberlemek zorunda kalmadan tek tıkla yönetim masasına geçiş yapabilir.
+  2. **Yönetim Masası PIN Kalkanı ve Kullanıcı Deneyimi (`yonetici-masasi-mb2026/page.tsx`)**:
+     - PIN girişine şifre göster/gizle (`Eye` / `EyeOff`) butonu eklendi.
+     - Giriş ekranına 256-bit kriptografik oturum, IP kaba kuvvet kilidi (5 deneme hakkı) ve sıfır veri sızıntısı güvence rozeti entegre edildi.
+  3. **Mevcut Güvenlik Kalkanı Doğrulaması**:
+     - `crypto-auth.ts`: Sabit zamanlı dize karşılaştırması (`timingSafeEqualString`) ile zamanlama saldırıları engellendi.
+     - `server-rate-limit.ts`: IP bazlı 5 hatalı deneme sonrası kilitlenme mekanizması devrede.
+     - `middleware.ts`: Gizli admin rotası koruması ve botlara karşı `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`.
+     - `next.config.ts`: `DENY` frame koruması (anti-clickjacking), HSTS, X-Content-Type-Options nosniff başlıkları aktif.
+- **Doğrulama ve Canlıya Alım**:
+  - Testler: `npm test` -> 30/30 test %100 BAŞARILI.
+  - Next.js Build: `npm run build` -> 9/9 sayfa hatasız ve optimize derlendi.
+  - Canlı Ortam: Vercel Production (`https://misbetyy-butik.vercel.app` & `https://misbetyy.vercel.app`).
+  - Trello: Kart `Yayında` listesine taşındı, kapsamlı AI müşteri rehberi yorum olarak paylaşıldı.
+
+---
+
 ### [2026-09-04 13:11] Project Initialization & Multi-Module Architecture Setup
 - **Goal & Purpose**: Scaffold the `boutique-platform` SaaS project comprising a dynamic storefront engine, branding studio, social media planner, and Supabase backend.
 - **Architectural Decisions**:

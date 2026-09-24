@@ -30,6 +30,7 @@ import {
   FileText,
   ShieldCheck,
   Eye,
+  EyeOff,
   Upload,
   Image as ImageIcon,
   Link as LinkIcon,
@@ -73,6 +74,7 @@ export default function AdminPage() {
   // Gatekeeper state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>("");
+  const [showPin, setShowPin] = useState<boolean>(false);
   const [pinError, setPinError] = useState<string>("");
   const [isSubmittingPin, setIsSubmittingPin] = useState<boolean>(false);
 
@@ -473,19 +475,41 @@ export default function AdminPage() {
 
           <form onSubmit={handlePinSubmit} className="mt-6 space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-stone-300 mb-2">
-                Yönetici PIN Kodu
-              </label>
-              <input
-                type="password"
-                maxLength={16}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder="••••"
-                disabled={isSubmittingPin}
-                className="w-full text-center tracking-widest text-2xl py-3 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
-                autoFocus
-              />
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-xs font-semibold text-stone-300">
+                  Yönetici PIN Kodu
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPin(!showPin)}
+                  className="text-stone-400 hover:text-stone-200 text-[11px] flex items-center gap-1 transition-colors"
+                >
+                  {showPin ? (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>Gizle</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Göster</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="relative">
+                <input
+                  type={showPin ? "text" : "password"}
+                  maxLength={16}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder={showPin ? "2026" : "••••"}
+                  disabled={isSubmittingPin}
+                  className="w-full text-center tracking-widest text-2xl py-3 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+                  autoFocus
+                />
+              </div>
             </div>
 
             {pinError && (
@@ -514,6 +538,17 @@ export default function AdminPage() {
               <Link href="/" className="text-xs text-stone-500 hover:text-stone-300 transition-colors">
                 ← Vitrin Sitesine Dön
               </Link>
+            </div>
+
+            {/* Security Guarantee Box */}
+            <div className="mt-6 pt-5 border-t border-stone-800/80 space-y-2">
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-emerald-400 font-medium">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>256-bit Kriptografik Oturum Koruması</span>
+              </div>
+              <p className="text-[11px] text-stone-500 text-center leading-relaxed">
+                5 hatalı denemede otomatik IP kilidi uygulanır. Yönetici işlemleri doğrudan tarayıcınızda ve şifreli oturumunuzda korunur; harici backend/sunucu veri sızıntılarına karşı tam korumalıdır.
+              </p>
             </div>
           </form>
         </div>
