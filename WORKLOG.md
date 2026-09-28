@@ -496,3 +496,11 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/tests/storefront-variants-and-filters.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront-variants-and-filters.test.ts)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Current State**: 30/30 unit tests pass. Ready for production git push and Vercel deployment.
+
+
+---
+
+## 2026-09-28 08:30 - Zorunlu Marka Kimliği ve Logo Standardı
+- **Görev ve Amaç**: Zirkon Butik platformuna özgün lüks vektör logo (`web/public/logo.svg`, `web/public/favicon.svg`, `assets/logo.svg`) eklenmesi ve marka kimliği standardının sağlanması.
+- **Doğrulama**: 30 adet otomatik birim/güvenlik testi çalıştırıldı (npm test in web -> All Passed).
+- **Etkilenen Dosyalar**: `web/public/logo.svg`, `web/public/favicon.svg`, `assets/logo.svg`, `WORKLOG.md`.
