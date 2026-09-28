@@ -577,7 +577,7 @@ export default function StorefrontView() {
         </section>
       )}
 
-      {/* 6. MAIN PRODUCT CATALOG GRID (Exact Zirkon Style Cards) */}
+      {/* 6. MAIN PRODUCT CATALOG GRID (Miss Betyy Style Cards) */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
         {/* 6.1 CATALOG HEADER & TRENDYOL-STYLE ACTION BAR */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-stone-200">
@@ -752,7 +752,7 @@ export default function StorefrontView() {
                       onClick={() => handleOpenQuickView(product)}
                     />
 
-                    {/* Zirkon "KARGO BEDAVA" green badge */}
+                    {/* Miss Betyy "KARGO BEDAVA" green badge */}
                     <div className="absolute top-2 left-2 z-10">
                       <span className="bg-[#15803d] text-white text-[10px] sm:text-[11px] font-extrabold uppercase px-2.5 py-1 rounded shadow-xs tracking-wider">
                         KARGO BEDAVA

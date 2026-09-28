@@ -109,7 +109,7 @@ import {
 } from '../src/lib/store-service.ts';
 import { logger } from '../src/telemetry/logger.ts';
 
-test('Zirkon Butik: Discount percentage calculation helper', () => {
+test('Miss Betyy Butik: Discount percentage calculation helper', () => {
   assert.strictEqual(calculateDiscountPercent(4500, 4000), 11);
   assert.strictEqual(calculateDiscountPercent(3600, 3200), 11);
   assert.strictEqual(calculateDiscountPercent(2000, 2000), null);
@@ -117,7 +117,7 @@ test('Zirkon Butik: Discount percentage calculation helper', () => {
   assert.strictEqual(calculateDiscountPercent(2000, undefined), null);
 });
 
-test('Zirkon Butik: Store catalog and boutique settings integrity', () => {
+test('Miss Betyy Butik: Store catalog and boutique settings integrity', () => {
   assert.strictEqual(DEFAULT_STORE_PRODUCTS.length, 11, 'Must contain 11 authentic Shopier products');
   for (const product of DEFAULT_STORE_PRODUCTS) {
     assert.ok(product.title, 'Product must have title');
@@ -133,7 +133,7 @@ test('Zirkon Butik: Store catalog and boutique settings integrity', () => {
   assert.strictEqual(DEFAULT_BOUTIQUE_SETTINGS.ticker.enabled, true);
 });
 
-test('Zirkon Butik: Search and Category filtering logic', () => {
+test('Miss Betyy Butik: Search and Category filtering logic', () => {
   const query = 'çiçek';
   const matched = DEFAULT_STORE_PRODUCTS.filter(p =>
     p.title.toLowerCase().includes(query) ||

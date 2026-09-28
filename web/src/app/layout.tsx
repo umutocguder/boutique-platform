@@ -3,9 +3,9 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://misbetyy-butik.vercel.app"),
-  title: "Zirkon Butik | Kadın Giyim, Lüks Elbise ve Trend Koleksiyonlar",
-  description: "Zirkon Butik resmi online mağazası. En yeni kadın giyim trendleri, lüks elbiseler, triko ve özel tasarım butik koleksiyonları hızlı kargo avantajıyla keşfedin.",
-  keywords: ["zirkon butik", "kadın giyim", "butik elbise", "kadın moda", "trend giyim", "online butik", "zirkon moda"],
+  title: "Miss Betyy Butik | Konya Karatay Kadın Giyim & Özel Tasarım Koleksiyonlar",
+  description: "Miss Betyy Butik resmi online mağazası. Özel tasarım elbiseler, şık ikili ve üçlü takımlar, ipek kupra gömlekler ve yeni sezon kadın giyim koleksiyonu.",
+  keywords: ["miss betyy", "miss betyy butik", "konya butik", "karatay butik", "kadın giyim", "butik elbise", "özel tasarım elbise", "shopier butik"],
   authors: [{ name: "11hopem Software Ltd. Şti.", url: "https://11hopem-software.vercel.app" }],
   alternates: {
     canonical: "/",
@@ -16,21 +16,21 @@ export const metadata: Metadata = {
       { url: "/favicon.ico", sizes: "any" },
     ],
     shortcut: "/favicon.ico",
-    apple: "/favicon.svg",
+    apple: "/apple-touch-icon.png",
   },
   openGraph: {
     type: "website",
-    siteName: "Zirkon Butik",
-    title: "Zirkon Butik | Kadın Giyim & Lüks Butik Koleksiyonu",
-    description: "Özel tasarım elbiseler, modern kadın giyim ve trend kombinler Zirkon Butik'te.",
+    siteName: "Miss Betyy Butik",
+    title: "Miss Betyy Butik | Kadın Giyim & Özel Tasarım Koleksiyonu",
+    description: "Konya Karatay Sarıyakup'ta özel tasarım elbiseler, şık takımlar ve yeni sezon butik koleksiyonu.",
     url: "https://misbetyy-butik.vercel.app",
-    images: [{ url: "/og-image.png", width: 512, height: 512, alt: "Zirkon Butik Logo" }],
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Miss Betyy Butik Logo" }],
     locale: "tr_TR",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Zirkon Butik | Kadın Giyim & Lüks Butik Koleksiyonu",
-    description: "Özel tasarım kadın giyim ve butik parçalar.",
+    title: "Miss Betyy Butik | Kadın Giyim & Butik Koleksiyonu",
+    description: "Konya Karatay Sarıyakup'ta özel tasarım elbiseler ve şık butik parçalar.",
     images: ["/og-image.png"],
   },
   robots: {
@@ -53,12 +53,25 @@ export default function RootLayout({
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "ClothingStore",
-    "name": "Zirkon Butik",
-    "description": "Özel tasarım kadın giyim, butik elbise ve trend koleksiyonlar.",
+    "name": "Miss Betyy Butik",
+    "description": "Konya Karatay Sarıyakup'ta özel tasarım elbiseler, şık takımlar ve yeni sezon butik koleksiyonu.",
     "url": "https://misbetyy-butik.vercel.app",
+    "telephone": "+905320532085",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "Sarıyakup, Karaman Cd.",
+      "addressLocality": "Karatay",
+      "addressRegion": "Konya",
+      "postalCode": "42020",
+      "addressCountry": "TR"
+    },
     "logo": "https://misbetyy-butik.vercel.app/favicon.svg",
     "image": "https://misbetyy-butik.vercel.app/og-image.png",
-    "priceRange": "$$",
+    "priceRange": "₺₺",
+    "sameAs": [
+      "https://www.instagram.com/misbetyy",
+      "https://www.shopier.com/misbetyy"
+    ]
   };
 
   return (
@@ -67,7 +80,7 @@ export default function RootLayout({
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="icon" type="image/x-icon" href="/favicon.ico" />
         <link rel="shortcut icon" href="/favicon.ico" />
-        <link rel="apple-touch-icon" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

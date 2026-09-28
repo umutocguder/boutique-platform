@@ -739,7 +739,7 @@ export default function AdminPage() {
                   <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
                     <span>Üst Kampanya Duyuru Barı</span>
                     <span className="text-xs bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-mono">
-                      Zirkon Butik Stili
+                      Miss Betyy Stili
                     </span>
                   </h3>
                   <p className="text-xs text-stone-500 mt-0.5">

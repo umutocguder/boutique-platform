@@ -594,5 +594,35 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
   - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
-- **Mevcut Durum**: 34/34 test başarılı. Vercel prod yayınına alınıyor.
+- **Mevcut Durum**: 34/34 test başarılı. Vercel prod yayınına alındı.
 
+---
+
+## 2026-09-28 16:45 - Orijinal Miss Betyy Butik Logo & Tarayıcı İkonu (Favicon) Restorasyonu & Zirkon Temizliği
+- **Görev ve Amaç**: Kullanıcının açık uyarısı doğrultusunda projeden tüm hatalı "Zirkon Butik" ibareleri tamamen temizlendi; kullanıcının çok beğendiği orijinal Miss Betyy Butik logosu korunarak tarayıcı sekmesinde (`favicon.ico`, `favicon.svg`, `apple-touch-icon.png`) orijinal pembe Miss Betyy neon logosunun görünmesi sağlandı.
+- **Uygulama Detayları**:
+  1. **Orijinal Miss Betyy Favicon ve Vektör Logosu**:
+     - `web/public/favicon.svg`: Orijinal mağaza tabelasındaki yuvarlak neon yazı tipiyle `miss betyy® BUTİK` ve imza pembe degrade (`#d82b7d` / `#701238`) arka planlı vektör ikon.
+     - `web/public/favicon.ico`: 16x16, 32x32, 48x48, 64x64, 128x128, 256x256 çoklu çözünürlük destekli Miss Betyy ikonu.
+     - `web/public/apple-touch-icon.png`: 512x512 yüksek çözünürlüklü Apple/Safari ikonu.
+     - `web/public/og-image.png`: Miss Betyy Butik sosyal medya paylaşım görseli (1200x630).
+     - `web/public/logo.svg` ve `assets/logo.svg`: Vektör formatında orijinal Miss Betyy logosu.
+  2. **SEO & Metadata Temizliği (`web/src/app/layout.tsx`)**:
+     - Site başlığı: `Miss Betyy Butik | Konya Karatay Kadın Giyim & Özel Tasarım Koleksiyonlar`.
+     - OpenGraph, Twitter Card ve Schema.org ClothingStore verileri eksiksiz Miss Betyy Butik (Konya Karatay Sarıyakup) olarak güncellendi.
+  3. **Yönetim Masası & Testler**:
+     - Yönetim masası ve test dosyalarındaki Zirkon ibareleri Miss Betyy olarak düzeltildi.
+     - 34/34 birim testi eksiksiz geçti (`npm test`).
+- **Etkilenen Dosyalar**:
+  - [web/src/app/layout.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/layout.tsx)
+  - [web/public/favicon.svg](file:///Users/umut/mycodespaces/boutique-platform/web/public/favicon.svg)
+  - [web/public/favicon.ico](file:///Users/umut/mycodespaces/boutique-platform/web/public/favicon.ico)
+  - [web/public/apple-touch-icon.png](file:///Users/umut/mycodespaces/boutique-platform/web/public/apple-touch-icon.png)
+  - [web/public/og-image.png](file:///Users/umut/mycodespaces/boutique-platform/web/public/og-image.png)
+  - [web/public/logo.svg](file:///Users/umut/mycodespaces/boutique-platform/web/public/logo.svg)
+  - [assets/logo.svg](file:///Users/umut/mycodespaces/boutique-platform/assets/logo.svg)
+  - [web/src/app/yonetici-masasi-mb2026/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/yonetici-masasi-mb2026/page.tsx)
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Mevcut Durum**: 34/34 test başarılı. Orijinal Miss Betyy logosu ve tarayıcı ikonu aktif.
