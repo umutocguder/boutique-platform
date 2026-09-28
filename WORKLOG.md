@@ -562,3 +562,11 @@ This log records all architectural decisions, implementations, and verified stat
 - **Görev ve Amaç**: Zirkon Butik platformuna özgün lüks vektör logo (`web/public/logo.svg`, `web/public/favicon.svg`, `assets/logo.svg`) eklenmesi ve marka kimliği standardının sağlanması.
 - **Doğrulama**: 30 adet otomatik birim/güvenlik testi çalıştırıldı (npm test in web -> All Passed).
 - **Etkilenen Dosyalar**: `web/public/logo.svg`, `web/public/favicon.svg`, `assets/logo.svg`, `WORKLOG.md`.
+
+
+---
+
+## 2026-09-28 11:01 - Tarayıcı Faviconu ve Kapsamlı SEO Yapılandırması
+- **Görev ve Amaç**: Chrome sekmesinde özgün Zirkon Butik logosunun görünmesi için `public/favicon.ico`, `public/og-image.png`, `public/robots.txt` ve `public/sitemap.xml` oluşturuldu; `layout.tsx` içinde metadata icons, Open Graph, Twitter ve Schema.org ClothingStore JSON-LD entegre edildi.
+- **Doğrulama**: 33 adet test çalıştırıldı (All Passed).
+- **Etkilenen Dosyalar**: `web/public/favicon.ico`, `web/public/og-image.png`, `web/public/robots.txt`, `web/public/sitemap.xml`, `web/src/app/layout.tsx`, `WORKLOG.md`.
