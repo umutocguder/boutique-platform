@@ -25,7 +25,10 @@ import {
   Sparkles,
   ChevronLeft,
   ChevronRight,
-  Filter
+  Filter,
+  SlidersHorizontal,
+  ArrowUpDown,
+  Check
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -45,12 +48,53 @@ import {
 import { logger } from "@/telemetry/logger";
 import { isValidShopierUrl } from "@/lib/security";
 
+const SORT_OPTIONS = [
+  { id: "recommended", label: "Önerilen Sıralama" },
+  { id: "price-asc", label: "En Düşük Fiyat" },
+  { id: "price-desc", label: "En Yüksek Fiyat" },
+  { id: "discount-desc", label: "En Çok İndirim" },
+  { id: "newest", label: "En Yeniler" }
+];
+
+const COLOR_SWATCHES: Record<string, string> = {
+  siyah: "#111827",
+  beyaz: "#ffffff",
+  pembe: "#d82b7d",
+  fuşya: "#be185d",
+  bej: "#d6cfc7",
+  taş: "#d1c7bd",
+  ekru: "#f5f5dc",
+  krem: "#fef3c7",
+  lacivert: "#1e3a8a",
+  mavi: "#3b82f6",
+  yeşil: "#15803d",
+  haki: "#57534e",
+  kahverengi: "#78350f",
+  taba: "#9a3412",
+  gri: "#9ca3af",
+  kırmızı: "#dc2626",
+  sarı: "#facc15",
+  mor: "#7e22ce",
+  turuncu: "#ea580c"
+};
+
+const getColorSwatch = (colorName: string): string => {
+  const lower = colorName.toLowerCase().trim();
+  for (const [key, hex] of Object.entries(COLOR_SWATCHES)) {
+    if (lower.includes(key)) return hex;
+  }
+  return "#e5e7eb";
+};
+
 export default function StorefrontView() {
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
   const [products, setProducts] = useState<StoreProduct[]>(DEFAULT_STORE_PRODUCTS);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedSizeFilter, setSelectedSizeFilter] = useState<string>("all");
   const [selectedColorFilter, setSelectedColorFilter] = useState<string>("all");
+  const [onlyDiscountFilter, setOnlyDiscountFilter] = useState<boolean>(false);
+  const [selectedSort, setSelectedSort] = useState<string>("recommended");
+  const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>("");
@@ -72,6 +116,29 @@ export default function StorefrontView() {
 
     window.addEventListener("misbetyy_store_updated", handleUpdate);
     return () => window.removeEventListener("misbetyy_store_updated", handleUpdate);
+  }, []);
+
+  // Lock body scroll when Trendyol filter drawer is open
+  useEffect(() => {
+    if (isFilterDrawerOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isFilterDrawerOpen]);
+
+  // Close filter drawer on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsFilterDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
   const categories = useMemo(() => {
@@ -110,10 +177,29 @@ export default function StorefrontView() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, "tr"));
   }, [products]);
 
+  // Trendyol active filter count
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (selectedCategory !== "all") count++;
+    if (selectedSizeFilter !== "all") count++;
+    if (selectedColorFilter !== "all") count++;
+    if (onlyDiscountFilter) count++;
+    if (selectedSort !== "recommended") count++;
+    return count;
+  }, [selectedCategory, selectedSizeFilter, selectedColorFilter, onlyDiscountFilter, selectedSort]);
+
+  const handleClearAllFilters = () => {
+    setSelectedCategory("all");
+    setSelectedSizeFilter("all");
+    setSelectedColorFilter("all");
+    setOnlyDiscountFilter(false);
+    setSelectedSort("recommended");
+  };
+
   const filteredProducts = useMemo(() => {
     let result = products;
 
-    if (selectedCategory === "indirim") {
+    if (onlyDiscountFilter || selectedCategory === "indirim") {
       result = result.filter((p) => p.discountPrice && p.discountPrice < p.price);
     } else if (selectedCategory !== "all") {
       result = result.filter((p) => p.category.toLowerCase() === selectedCategory.toLowerCase());
@@ -144,8 +230,23 @@ export default function StorefrontView() {
       );
     }
 
+    // Apply Sorting
+    if (selectedSort === "price-asc") {
+      result = [...result].sort((a, b) => (a.discountPrice || a.price) - (b.discountPrice || b.price));
+    } else if (selectedSort === "price-desc") {
+      result = [...result].sort((a, b) => (b.discountPrice || b.price) - (a.discountPrice || a.price));
+    } else if (selectedSort === "discount-desc") {
+      result = [...result].sort((a, b) => {
+        const discA = calculateDiscountPercent(a.price, a.discountPrice) || 0;
+        const discB = calculateDiscountPercent(b.price, b.discountPrice) || 0;
+        return discB - discA;
+      });
+    } else if (selectedSort === "newest") {
+      result = [...result].reverse();
+    }
+
     return result;
-  }, [products, selectedCategory, selectedSizeFilter, selectedColorFilter, searchQuery]);
+  }, [products, selectedCategory, selectedSizeFilter, selectedColorFilter, onlyDiscountFilter, searchQuery, selectedSort]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -478,7 +579,8 @@ export default function StorefrontView() {
 
       {/* 6. MAIN PRODUCT CATALOG GRID (Exact Zirkon Style Cards) */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
-        <div className="flex items-center justify-between pb-3 mb-6 border-b border-stone-200">
+        {/* 6.1 CATALOG HEADER & TRENDYOL-STYLE ACTION BAR */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-stone-200">
           <div>
             <h2 className="text-lg sm:text-xl font-bold uppercase tracking-wide text-stone-900">
               {selectedCategory === "all" ? "Öne Çıkan Ürünler" : selectedCategory}
@@ -488,90 +590,132 @@ export default function StorefrontView() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#d82b7d]">
-            <span>Shopier Güvenli Ödeme</span>
-          </div>
-        </div>
-
-        {/* Size and Color Filter Bar */}
-        <div className="mb-6 p-3 sm:p-4 bg-stone-50 rounded-xl border border-stone-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 overflow-hidden">
-            {/* Size Filter */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider shrink-0 flex items-center gap-1">
-                <Filter className="w-3 h-3 text-[#d82b7d]" />
-                <span>Beden:</span>
-              </span>
-              <button
-                onClick={() => setSelectedSizeFilter("all")}
-                className={`text-xs px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                  selectedSizeFilter === "all"
-                    ? "bg-stone-900 text-white shadow-2xs"
-                    : "bg-white text-stone-700 border border-stone-200 hover:border-stone-400"
-                }`}
+          <div className="flex items-center gap-2.5">
+            {/* Quick Sort Dropdown */}
+            <div className="relative flex items-center">
+              <select
+                value={selectedSort}
+                onChange={(e) => setSelectedSort(e.target.value)}
+                aria-label="Ürünleri Sırala"
+                className="text-xs font-semibold bg-white border border-stone-300 hover:border-stone-400 text-stone-800 py-2 pl-3 pr-8 rounded-lg shadow-2xs outline-none focus:border-[#d82b7d] cursor-pointer appearance-none transition-colors"
               >
-                Tümü
-              </button>
-              {availableFilterSizes.map((sz) => (
-                <button
-                  key={sz}
-                  onClick={() => setSelectedSizeFilter(selectedSizeFilter === sz ? "all" : sz)}
-                  className={`text-xs px-2 py-1 rounded-md font-medium transition-all cursor-pointer ${
-                    selectedSizeFilter === sz
-                      ? "bg-[#d82b7d] text-white shadow-2xs"
-                      : "bg-white text-stone-700 border border-stone-200 hover:border-stone-400"
-                  }`}
-                >
-                  {sz}
-                </button>
-              ))}
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ArrowUpDown className="w-3.5 h-3.5 text-stone-500 absolute right-2.5 pointer-events-none" />
             </div>
 
-            {/* Color Filter */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 border-t sm:border-t-0 sm:border-l border-stone-200 pt-2 sm:pt-0 sm:pl-3">
-              <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider shrink-0">
-                Renk:
-              </span>
-              <button
-                onClick={() => setSelectedColorFilter("all")}
-                className={`text-xs px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                  selectedColorFilter === "all"
-                    ? "bg-stone-900 text-white shadow-2xs"
-                    : "bg-white text-stone-700 border border-stone-200 hover:border-stone-400"
-                }`}
-              >
-                Tümü
-              </button>
-              {availableFilterColors.map((col) => (
-                <button
-                  key={col}
-                  onClick={() => setSelectedColorFilter(selectedColorFilter === col ? "all" : col)}
-                  className={`text-xs px-2 py-1 rounded-md font-medium transition-all cursor-pointer ${
-                    selectedColorFilter === col
-                      ? "bg-[#d82b7d] text-white shadow-2xs"
-                      : "bg-white text-stone-700 border border-stone-200 hover:border-stone-400"
-                  }`}
-                >
-                  {col}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Active filters reset */}
-          {(selectedSizeFilter !== "all" || selectedColorFilter !== "all") && (
+            {/* Trendyol-Style "Filtrele" Button */}
             <button
-              onClick={() => {
-                setSelectedSizeFilter("all");
-                setSelectedColorFilter("all");
-              }}
-              className="text-xs text-rose-600 hover:text-rose-800 font-semibold flex items-center gap-1 self-start md:self-auto cursor-pointer"
+              type="button"
+              onClick={() => setIsFilterDrawerOpen(true)}
+              className="text-xs font-bold bg-white hover:bg-stone-50 border border-stone-300 hover:border-[#d82b7d] text-stone-800 px-3.5 py-2 rounded-lg shadow-2xs flex items-center gap-2 transition-all cursor-pointer group"
             >
-              <X className="w-3.5 h-3.5" />
-              <span>Filtreleri Temizle</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-stone-600 group-hover:text-[#d82b7d] transition-colors" />
+              <span>Filtrele</span>
+              {activeFilterCount > 0 && (
+                <span className="min-w-5 h-5 px-1 rounded-full bg-[#d82b7d] text-white text-[10px] font-black flex items-center justify-center animate-pulse">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
-          )}
+          </div>
         </div>
+
+        {/* Active Filter Badges (Trendyol-Style Dismissible Chips) */}
+        {activeFilterCount > 0 && (
+          <div className="mb-6 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-[11px] text-stone-400 font-semibold uppercase tracking-wider">
+              Uygulanan Filtreler:
+            </span>
+
+            {selectedCategory !== "all" && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-pink-50 border border-pink-200 text-[#d82b7d] rounded-full font-semibold">
+                <span>Kategori: {selectedCategory}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory("all")}
+                  className="hover:text-pink-900 cursor-pointer"
+                  aria-label="Kategori filtresini kaldır"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            {selectedSizeFilter !== "all" && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-pink-50 border border-pink-200 text-[#d82b7d] rounded-full font-semibold">
+                <span>Beden: {selectedSizeFilter}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSizeFilter("all")}
+                  className="hover:text-pink-900 cursor-pointer"
+                  aria-label="Beden filtresini kaldır"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            {selectedColorFilter !== "all" && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-pink-50 border border-pink-200 text-[#d82b7d] rounded-full font-semibold">
+                <span
+                  className="w-2.5 h-2.5 rounded-full border border-stone-300"
+                  style={{ backgroundColor: getColorSwatch(selectedColorFilter) }}
+                />
+                <span>Renk: {selectedColorFilter}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedColorFilter("all")}
+                  className="hover:text-pink-900 cursor-pointer"
+                  aria-label="Renk filtresini kaldır"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            {onlyDiscountFilter && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-pink-50 border border-pink-200 text-[#d82b7d] rounded-full font-semibold">
+                <Sparkles className="w-3 h-3 text-[#d82b7d]" />
+                <span>Sadece İndirimdekiler</span>
+                <button
+                  type="button"
+                  onClick={() => setOnlyDiscountFilter(false)}
+                  className="hover:text-pink-900 cursor-pointer"
+                  aria-label="İndirim filtresini kaldır"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            {selectedSort !== "recommended" && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-stone-100 border border-stone-300 text-stone-700 rounded-full font-medium">
+                <span>{SORT_OPTIONS.find((s) => s.id === selectedSort)?.label}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSort("recommended")}
+                  className="hover:text-stone-950 cursor-pointer"
+                  aria-label="Sıralamayı varsayılana döndür"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={handleClearAllFilters}
+              className="text-stone-500 hover:text-rose-600 font-semibold underline text-[11px] ml-1 cursor-pointer transition-colors"
+            >
+              Filtreleri Temizle
+            </button>
+          </div>
+        )}
 
         {/* Product Cards Grid */}
         {filteredProducts.length === 0 ? (
@@ -1079,6 +1223,265 @@ export default function StorefrontView() {
                   <span>WhatsApp ile Sipariş Ver</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 9.1 TRENDYOL-STYLE OFF-CANVAS FILTER DRAWER */}
+      {isFilterDrawerOpen && (
+        <div className="fixed inset-0 z-50 overflow-hidden" role="dialog" aria-modal="true">
+          {/* Backdrop */}
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300"
+            onClick={() => setIsFilterDrawerOpen(false)}
+          />
+
+          {/* Drawer Container (Sliding in from the right like Trendyol) */}
+          <div className="fixed inset-y-0 right-0 max-w-md w-full bg-white shadow-2xl flex flex-col z-10 transition-transform duration-300 ease-out transform translate-x-0">
+            {/* Drawer Header */}
+            <div className="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/90">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[#d82b7d]" />
+                <h3 className="text-base font-bold text-stone-900 tracking-tight">Filtreler</h3>
+                {activeFilterCount > 0 && (
+                  <span className="bg-[#d82b7d] text-white text-[11px] font-black px-2 py-0.5 rounded-full">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAllFilters}
+                    className="text-xs font-semibold text-rose-600 hover:text-rose-800 transition-colors cursor-pointer"
+                  >
+                    Temizle
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsFilterDrawerOpen(false)}
+                  className="p-1.5 rounded-full hover:bg-stone-200 text-stone-500 hover:text-stone-800 transition-colors cursor-pointer"
+                  aria-label="Filtreleri Kapat"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Drawer Body (Scrollable Sections) */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6 divide-y divide-stone-100 text-sm">
+              {/* 1. Kategori Seçimi */}
+              <div className="pt-1">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-bold uppercase text-stone-500 tracking-wider">
+                    Kategori
+                  </h4>
+                  {selectedCategory !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory("all")}
+                      className="text-[11px] text-stone-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      Sıfırla
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((cat) => {
+                    const isSelected = selectedCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setSelectedCategory(cat.id)}
+                        className={`text-xs px-3.5 py-2 rounded-lg font-bold transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-[#d82b7d] text-white shadow-xs"
+                            : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Beden Seçimi */}
+              <div className="pt-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-bold uppercase text-stone-500 tracking-wider">
+                    Beden
+                  </h4>
+                  {selectedSizeFilter !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSizeFilter("all")}
+                      className="text-[11px] text-stone-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      Sıfırla
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSizeFilter("all")}
+                    className={`text-xs py-2.5 rounded-lg font-bold border transition-all cursor-pointer text-center ${
+                      selectedSizeFilter === "all"
+                        ? "bg-stone-900 text-white border-stone-900 shadow-xs"
+                        : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
+                    }`}
+                  >
+                    Tümü
+                  </button>
+                  {availableFilterSizes.map((sz) => {
+                    const isSelected = selectedSizeFilter === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setSelectedSizeFilter(isSelected ? "all" : sz)}
+                        className={`text-xs py-2.5 rounded-lg font-bold border transition-all cursor-pointer text-center ${
+                          isSelected
+                            ? "bg-[#d82b7d] text-white border-[#d82b7d] shadow-xs"
+                            : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Renk Seçimi */}
+              <div className="pt-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-bold uppercase text-stone-500 tracking-wider">
+                    Renk
+                  </h4>
+                  {selectedColorFilter !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedColorFilter("all")}
+                      className="text-[11px] text-stone-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      Sıfırla
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedColorFilter("all")}
+                    className={`text-xs p-2.5 rounded-lg font-semibold border flex items-center gap-2.5 transition-all cursor-pointer ${
+                      selectedColorFilter === "all"
+                        ? "bg-stone-900 text-white border-stone-900 shadow-xs"
+                        : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
+                    }`}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full border border-stone-300 bg-linear-to-r from-stone-200 via-stone-400 to-stone-800" />
+                    <span>Tüm Renkler</span>
+                  </button>
+                  {availableFilterColors.map((col) => {
+                    const isSelected = selectedColorFilter === col;
+                    const swatch = getColorSwatch(col);
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setSelectedColorFilter(isSelected ? "all" : col)}
+                        className={`text-xs p-2.5 rounded-lg font-semibold border flex items-center gap-2.5 transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-[#d82b7d] text-white border-[#d82b7d] shadow-xs"
+                            : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
+                        }`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-stone-300 shrink-0"
+                          style={{ backgroundColor: swatch }}
+                        />
+                        <span className="truncate">{col}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 4. Sıralama Seçenekleri */}
+              <div className="pt-4">
+                <h4 className="text-xs font-bold uppercase text-stone-500 tracking-wider mb-3">
+                  Sıralama Seçeneği
+                </h4>
+                <div className="space-y-1.5">
+                  {SORT_OPTIONS.map((opt) => {
+                    const isSelected = selectedSort === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSelectedSort(opt.id)}
+                        className={`w-full text-xs p-3 rounded-xl font-medium flex items-center justify-between transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-pink-50 text-[#d82b7d] font-bold border border-pink-200"
+                            : "text-stone-700 hover:bg-stone-50 border border-transparent"
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {isSelected && <Check className="w-4 h-4 text-[#d82b7d]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 5. Özel Fırsatlar */}
+              <div className="pt-4 pb-2">
+                <h4 className="text-xs font-bold uppercase text-stone-500 tracking-wider mb-3">
+                  Özel Fırsatlar
+                </h4>
+                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 transition-colors cursor-pointer">
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="w-4 h-4 text-[#d82b7d]" />
+                    <div>
+                      <span className="text-xs font-bold text-stone-900 block">
+                        Sadece İndirimli Ürünler
+                      </span>
+                      <span className="text-[11px] text-stone-500 block">
+                        Özel fiyatlı fırsat ürünlerini filtrele
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={onlyDiscountFilter}
+                    onChange={(e) => setOnlyDiscountFilter(e.target.checked)}
+                    className="w-4 h-4 accent-[#d82b7d] rounded border-stone-300 focus:ring-[#d82b7d] cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Drawer Sticky Footer */}
+            <div className="p-4 border-t border-stone-200 bg-white flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleClearAllFilters}
+                className="w-1/3 py-3 border border-stone-300 hover:bg-stone-100 text-stone-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              >
+                Temizle
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsFilterDrawerOpen(false)}
+                className="w-2/3 py-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <span>Ürünleri Gör ({filteredProducts.length})</span>
+              </button>
             </div>
           </div>
         </div>

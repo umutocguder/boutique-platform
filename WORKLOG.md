@@ -570,3 +570,29 @@ This log records all architectural decisions, implementations, and verified stat
 - **Görev ve Amaç**: Chrome sekmesinde özgün Zirkon Butik logosunun görünmesi için `public/favicon.ico`, `public/og-image.png`, `public/robots.txt` ve `public/sitemap.xml` oluşturuldu; `layout.tsx` içinde metadata icons, Open Graph, Twitter ve Schema.org ClothingStore JSON-LD entegre edildi.
 - **Doğrulama**: 33 adet test çalıştırıldı (All Passed).
 - **Etkilenen Dosyalar**: `web/public/favicon.ico`, `web/public/og-image.png`, `web/public/robots.txt`, `web/public/sitemap.xml`, `web/src/app/layout.tsx`, `WORKLOG.md`.
+
+---
+
+## 2026-09-28 15:10 - Trendyol Tarzı Gizli Filtreleme Çekmecesi (Off-Canvas Filter Drawer) & Sıralama
+- **Görev ve Amaç**: Sayfa üzerinde yer kaplayan ve görsel karmaşaya yol açan açık beden/renk filtreleme alanının kaldırılıp, Trendyol tarzı gizli ve modern bir filtreleme çekmecesine ("Filtrele" butonu ile açılan off-canvas drawer) ve sıralama mekanizmasına dönüştürülmesi.
+- **Uygulama Detayları**:
+  1. **Katalog Eylem Çubuğu (`web/src/components/storefront-view.tsx`)**:
+     - Açık duran hantal filtreleme kutusu kaldırıldı.
+     - Katalog başlığının sağına Trendyol tarzı kompakt **"Filtrele"** (aktif filtre sayısı rozetli) ve **"Sırala"** (Önerilen, En Düşük Fiyat, En Yüksek Fiyat, En Çok İndirim, En Yeniler) butonları eklendi.
+     - Uygulanan filtreler varsa altında kolayca tek tıkla kaldırılabilen kapatılabilir (dismissible) rozetler ve "Filtreleri Temizle" bağlantısı gösterildi.
+  2. **Trendyol Tarzı Filtre Çekmecesi (Off-Canvas Drawer)**:
+     - Ekranın sağından pürüzsüz kayarak açılan modern drawer paneli ve arka plan karartması (`backdrop-blur-xs`).
+     - Gövde kaydırma kilidi (`overflow: hidden`) ve `Escape` tuşu desteği.
+     - Bölümler: Kategori seçimi, Beden çipleri gridi, Renk örnekleri (swatches), Sıralama seçenekleri, "Sadece İndirimli Ürünler" özel fırsat anahtarı.
+     - Sabit alt çubuk: "Temizle" ve "Ürünleri Gör ({count})" pembe aksiyon butonu.
+  3. **Otomatik Birim Testleri (`web/tests/storefront.test.ts`)**:
+     - Fiyat artan/azalan, indirim oranı sıralamaları ve aktif filtre sayısı hesaplayıcısı için testler eklendi.
+     - 34/34 birim testi eksiksiz geçti (`npm test`).
+  4. **Next.js Derlemesi**:
+     - `npm run build` ile 0 hata ve 9/9 sayfa statik optimizasyonu doğrulandı.
+- **Etkilenen Dosyalar**:
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Mevcut Durum**: 34/34 test başarılı. Vercel prod yayınına alınıyor.
+

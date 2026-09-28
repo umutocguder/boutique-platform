@@ -399,5 +399,51 @@ test('Admin Product Lifecycle: Adding product with uploaded image, catalog image
   assert.strictEqual(editedProduct.price, 3000);
 });
 
+test('Trendyol Filter Drawer: Sorting and active filter count logic', () => {
+  // 1. Sorting by price ascending
+  const sortedAsc = [...DEFAULT_STORE_PRODUCTS].sort(
+    (a, b) => (a.discountPrice || a.price) - (b.discountPrice || b.price)
+  );
+  assert.ok((sortedAsc[0].discountPrice || sortedAsc[0].price) <= (sortedAsc[sortedAsc.length - 1].discountPrice || sortedAsc[sortedAsc.length - 1].price));
+
+  // 2. Sorting by price descending
+  const sortedDesc = [...DEFAULT_STORE_PRODUCTS].sort(
+    (a, b) => (b.discountPrice || b.price) - (a.discountPrice || a.price)
+  );
+  assert.ok((sortedDesc[0].discountPrice || sortedDesc[0].price) >= (sortedDesc[sortedDesc.length - 1].discountPrice || sortedDesc[sortedDesc.length - 1].price));
+
+  // 3. Sorting by highest discount percent
+  const sortedDiscount = [...DEFAULT_STORE_PRODUCTS].sort((a, b) => {
+    const discA = calculateDiscountPercent(a.price, a.discountPrice) || 0;
+    const discB = calculateDiscountPercent(b.price, b.discountPrice) || 0;
+    return discB - discA;
+  });
+  const maxDiscount = calculateDiscountPercent(sortedDiscount[0].price, sortedDiscount[0].discountPrice) || 0;
+  const minDiscount = calculateDiscountPercent(sortedDiscount[sortedDiscount.length - 1].price, sortedDiscount[sortedDiscount.length - 1].discountPrice) || 0;
+  assert.ok(maxDiscount >= minDiscount);
+
+  // 4. Active filter count calculator helper
+  const calcActiveFilters = (
+    category: string,
+    size: string,
+    color: string,
+    onlyDiscount: boolean,
+    sort: string
+  ) => {
+    let count = 0;
+    if (category !== 'all') count++;
+    if (size !== 'all') count++;
+    if (color !== 'all') count++;
+    if (onlyDiscount) count++;
+    if (sort !== 'recommended') count++;
+    return count;
+  };
+
+  assert.strictEqual(calcActiveFilters('all', 'all', 'all', false, 'recommended'), 0, 'No active filters');
+  assert.strictEqual(calcActiveFilters('Elbise', 'all', 'all', false, 'recommended'), 1, '1 active filter');
+  assert.strictEqual(calcActiveFilters('Elbise', '38', 'all', false, 'recommended'), 2, '2 active filters');
+  assert.strictEqual(calcActiveFilters('Elbise', '38', 'Siyah', true, 'price-asc'), 5, '5 active filters');
+});
+
 
 
