@@ -42,6 +42,7 @@ export interface BrandingProfile {
 export interface ColorVariant {
   color: string;
   sizes: string[];
+  sizeStocks?: Record<string, number>;
 }
 
 export interface Product {
@@ -56,6 +57,7 @@ export interface Product {
   sizes: string[];
   colors: string[];
   colorVariants?: ColorVariant[];
+  sizeStocks?: Record<string, number>;
   inStock: boolean;
   isFeatured: boolean;
   imageUrl?: string;

@@ -39,7 +39,8 @@ import {
   getProductImages,
   getProductAllColors,
   getProductAllSizes,
-  getProductSizesForColor
+  getProductSizesForColor,
+  getProductSizeStock
 } from "@/lib/store-service";
 import { logger } from "@/telemetry/logger";
 import { isValidShopierUrl } from "@/lib/security";
@@ -988,21 +989,63 @@ export default function StorefrontView() {
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap gap-1">
-                        {displaySizes.map((size) => (
-                          <button
-                            key={size}
-                            onClick={() => setSelectedSize(size)}
-                            className={`px-2.5 py-1 text-xs rounded-md border font-medium transition-colors cursor-pointer ${
-                              selectedSize === size
-                                ? "border-[#d82b7d] bg-[#d82b7d] text-white shadow-2xs"
-                                : "border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700"
-                            }`}
-                          >
-                            {size}
-                          </button>
-                        ))}
+                      <div className="flex flex-wrap gap-1.5">
+                        {displaySizes.map((size) => {
+                          const stock = getProductSizeStock(selectedProduct, size, selectedColor);
+                          const isOutOfStock = stock !== undefined && stock <= 0;
+                          return (
+                            <button
+                              key={size}
+                              onClick={() => setSelectedSize(size)}
+                              className={`px-2.5 py-1 text-xs rounded-md border font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+                                selectedSize === size
+                                  ? "border-[#d82b7d] bg-[#d82b7d] text-white shadow-2xs"
+                                  : isOutOfStock
+                                    ? "border-stone-200 bg-stone-100 text-stone-400 line-through"
+                                    : "border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700"
+                              }`}
+                            >
+                              <span>{size}</span>
+                              {stock !== undefined && (
+                                <span className={`text-[9px] px-1 py-0.2 rounded font-normal ${
+                                  selectedSize === size
+                                    ? "bg-white/20 text-white"
+                                    : stock <= 3 && stock > 0
+                                      ? "bg-rose-100 text-rose-700 font-bold"
+                                      : "bg-stone-200/70 text-stone-600"
+                                }`}>
+                                  {stock > 0 ? `${stock} ad.` : "Tükendi"}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
+
+                      {/* Selected Size Stock Note */}
+                      {selectedSize && (() => {
+                        const stock = getProductSizeStock(selectedProduct, selectedSize, selectedColor);
+                        if (stock === undefined) return null;
+                        if (stock <= 0) {
+                          return (
+                            <div className="mt-2 text-[11px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                              ⚠️ Seçilen bedenin stoğu tükenmiştir. WhatsApp üzerinden stok durumu için sorabilirsiniz.
+                            </div>
+                          );
+                        }
+                        if (stock <= 3) {
+                          return (
+                            <div className="mt-2 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+                              ⚡ Bu bedenden son {stock} adet kaldı!
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="mt-2 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                            ✓ Stokta mevcut ({stock} adet)
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })()}

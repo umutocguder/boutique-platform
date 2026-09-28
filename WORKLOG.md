@@ -4,6 +4,37 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-09-28 08:32] Trello Görevleri Çözümü: Numaralı Bedenler (1-5), Beden Bazlı Stok Yönetimi, Giriş Kilit İkonu ve Form Temizliği
+- **Görev ve Amaç**:
+  - Trello `MissBetyy` panosundaki 4 açık kartın eksiksiz çözümü:
+    1. `6ab65a2411898c510261aec5` - *"Beden kısmına 1-2-3-4-5 de ekleyebilirmiyiz"*
+    2. `6ab673a6b2bd20f43eb5b04d` - *"Bedeni seçtikten sonra yanına stok miktarı ekleyebilmelmeliyim"*
+    3. `6ab673bc587efed7b83faf1c` - *"Giriş yaparken kilit işareti olması gereken yerde yok"*
+    4. `6ab673d4cffd7ce3290f8bdc` - *"Beden eklerken genelleme kısmındaki 1-2-3-4 silinmiyor her üründe çıkıyor"*
+- **Mimari ve Teknik Değişiklikler**:
+  1. **Numaralı Bedenler (1-2-3-4-5)**:
+     - `COMMON_BOUTIQUE_SIZES` listesine `"1"`, `"2"`, `"3"`, `"4"`, `"5"`, `"1-2"`, `"3-4"` eklendi.
+     - Yönetim masası `SIZE_PRESETS` listesine `"1 - 2 - 3 - 4 - 5 Seri"` ve `"1 - 2 Numara"` hızlı paketleri eklendi.
+     - Renk varyantları hızlı beden seçicisine `1-2-3-4-5` butonu entegre edildi.
+  2. **Beden Bazlı Stok Miktarı Yönetimi (`sizeStocks`)**:
+     - `ColorVariant` ve `Product` / `StoreProduct` arayüzlerine `sizeStocks?: Record<string, number>` alanı tanımlandı.
+     - Yönetim masasında seçilen her genel beden ve her renk varyantı bedeni için yanına/altına sayısal stok giriş alanı eklendi.
+     - `getProductSizeStock` yardımcı fonksiyonu yazıldı.
+     - Vitrin detay modalında (`storefront-view.tsx`) seçilen bedenin stok durumu (stokta var, son X adet kaldı, tükendi) anlık gösterilecek şekilde geliştirildi.
+  3. **Giriş Kilit İkonu**:
+     - Yönetici giriş ekranındaki PIN kutusunun sol içine `Lock` ikonu (`text-amber-500/80`) yerleştirildi.
+     - Giriş butonuna `Lock` ikonu ve `"Giriş Yap"` metni eklendi.
+  4. **Genel Bedenler Form Temizliği ve Sıfırlama**:
+     - "Yeni Ürün Ekle" tıklandığında `sizesInput` ve `colorsInput` artık boş başlatılıyor (hardcoded 36-42 ön doldurması kaldırıldı).
+     - Genel Bedenler başlığının yanına tek tıkla boşaltmayı sağlayan **"Temizle"** butonu eklendi.
+     - Modal kapatıldığında veya iptal edildiğinde form durumunu tamamen sıfırlayan `handleCloseModal` mekanizması devreye alındı.
+- **Doğrulama ve Testler**:
+  - `npm test`: 31/31 birim testi `%100` başarıyla geçti.
+  - `npm run build`: Next.js 15.3.9 production derlemesi 0 hata ile tamamlandı.
+- **Canlıya Dağıtım**:
+  - Değişiklikler doğrudan `main` dalına pushlandı ve Vercel (`https://misbetyy-butik.vercel.app`) canlıya alındı.
+  - Trello kartları `Yayında` listesine taşındı.
+
 ### [2026-09-24 10:43] Yönetim Masası Güvenlik Kalkanı, Zarif Footer Girişi ve Şifreli Yetkilendirme Koruması
 - **Görev ve Amaç**:
   - Trello kartı: `6ab4d3554725c9e456ef9a8b` - *"yönetim paneli alanı güvenli olmalı ve müşteriye nasıl girebileceğini bu kartın yorumunda güzelce anlatmanı istiyorum. Gerekli tüm güvenlik önlemlerini al istiyorum. Bir BE entegrasyonu istemiyorum sadece hala."*

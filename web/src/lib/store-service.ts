@@ -491,6 +491,13 @@ export async function compressImageFile(
 }
 
 export const COMMON_BOUTIQUE_SIZES = [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "1-2",
+  "3-4",
   "36",
   "38",
   "40",
@@ -615,5 +622,21 @@ export function formatColorVariantsToString(variants?: ColorVariant[]): string {
     .filter((v) => v && v.color)
     .map((v) => `${v.color}: ${(v.sizes || []).join(", ")}`)
     .join("\n");
+}
+
+export function getProductSizeStock(product?: StoreProduct | null, size?: string, color?: string): number | undefined {
+  if (!product || !size) return undefined;
+  const s = size.trim();
+  if (color && product.colorVariants && product.colorVariants.length > 0) {
+    const cLower = color.trim().toLowerCase();
+    const cv = product.colorVariants.find((v) => v.color.trim().toLowerCase() === cLower);
+    if (cv?.sizeStocks && cv.sizeStocks[s] !== undefined) {
+      return cv.sizeStocks[s];
+    }
+  }
+  if (product.sizeStocks && product.sizeStocks[s] !== undefined) {
+    return product.sizeStocks[s];
+  }
+  return undefined;
 }
 

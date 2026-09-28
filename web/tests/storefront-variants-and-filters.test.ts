@@ -16,6 +16,7 @@ import {
   formatColorVariantsToString,
   COMMON_BOUTIQUE_SIZES,
   COMMON_BOUTIQUE_COLORS,
+  getProductSizeStock,
   type StoreProduct
 } from '../src/lib/store-service.ts';
 import type { ColorVariant } from '../src/types/index.ts';
@@ -233,6 +234,11 @@ test('Storefront Catalog Filtering: Size and Color filtering logic', () => {
 });
 
 test('Constants: COMMON_BOUTIQUE_SIZES and COMMON_BOUTIQUE_COLORS have essential boutique options', () => {
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('1'), 'Must include 1');
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('2'), 'Must include 2');
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('3'), 'Must include 3');
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('4'), 'Must include 4');
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('5'), 'Must include 5');
   assert.ok(COMMON_BOUTIQUE_SIZES.includes('36'));
   assert.ok(COMMON_BOUTIQUE_SIZES.includes('38'));
   assert.ok(COMMON_BOUTIQUE_SIZES.includes('40'));
@@ -244,4 +250,47 @@ test('Constants: COMMON_BOUTIQUE_SIZES and COMMON_BOUTIQUE_COLORS have essential
   assert.ok(COMMON_BOUTIQUE_COLORS.includes('Ekru'));
   assert.ok(COMMON_BOUTIQUE_COLORS.includes('Bej'));
   assert.ok(COMMON_BOUTIQUE_COLORS.includes('Pembe'));
+});
+
+test('Size Stocks: getProductSizeStock returns stock per size and variant accurately', () => {
+  const productWithStocks: StoreProduct = {
+    id: 'stock-test-1',
+    boutiqueId: 'b_misbetyy',
+    title: 'Stoklu Ürün',
+    slug: 'stoklu-urun',
+    description: 'Açıklama',
+    price: 1500,
+    category: 'Elbise',
+    sizes: ['1', '2', '3', '36', '38'],
+    colors: ['Siyah', 'Beyaz'],
+    sizeStocks: {
+      '1': 5,
+      '2': 0,
+      '36': 2
+    },
+    colorVariants: [
+      {
+        color: 'Siyah',
+        sizes: ['1', '2'],
+        sizeStocks: { '1': 3, '2': 0 }
+      },
+      {
+        color: 'Beyaz',
+        sizes: ['3'],
+        sizeStocks: { '3': 8 }
+      }
+    ],
+    inStock: true
+  };
+
+  // Test variant specific stock
+  assert.strictEqual(getProductSizeStock(productWithStocks, '1', 'Siyah'), 3);
+  assert.strictEqual(getProductSizeStock(productWithStocks, '2', 'Siyah'), 0);
+  assert.strictEqual(getProductSizeStock(productWithStocks, '3', 'Beyaz'), 8);
+
+  // Test root product stock fallback when no variant match
+  assert.strictEqual(getProductSizeStock(productWithStocks, '36', 'Pembe'), 2);
+  assert.strictEqual(getProductSizeStock(productWithStocks, '36'), 2);
+  assert.strictEqual(getProductSizeStock(productWithStocks, '38'), undefined);
+  assert.strictEqual(getProductSizeStock(null, '36'), undefined);
 });

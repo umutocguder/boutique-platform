@@ -62,6 +62,8 @@ import { FIREBASE_ECOSYSTEM_CONFIG } from "@/telemetry/firebaseConfig";
 import { sanitizeInput, isValidShopierUrl } from "@/lib/security";
 
 const SIZE_PRESETS = [
+  { label: "1 - 2 - 3 - 4 - 5 Seri", sizes: ["1", "2", "3", "4", "5"] },
+  { label: "1 - 2 Numara", sizes: ["1", "2"] },
   { label: "36 - 42 Seri", sizes: ["36", "38", "40", "42"] },
   { label: "36 - 44 Seri", sizes: ["36", "38", "40", "42", "44"] },
   { label: "S - M - L", sizes: ["S", "M", "L"] },
@@ -93,10 +95,23 @@ export default function AdminPage() {
   const [colorsInput, setColorsInput] = useState<string>("");
   const [productImages, setProductImages] = useState<string[]>([]);
   const [colorVariants, setColorVariants] = useState<ColorVariant[]>([]);
+  const [sizeStocks, setSizeStocks] = useState<Record<string, number>>({});
   const [customImageUrl, setCustomImageUrl] = useState<string>("");
   const [imageInputMode, setImageInputMode] = useState<"upload" | "catalog" | "url">("upload");
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
   const [imageUploadError, setImageUploadError] = useState<string>("");
+
+  const handleCloseModal = () => {
+    setEditingProduct(null);
+    setIsCreatingProduct(false);
+    setSizesInput("");
+    setColorsInput("");
+    setColorVariants([]);
+    setSizeStocks({});
+    setProductImages([]);
+    setImageUploadError("");
+    setCustomImageUrl("");
+  };
 
   const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -224,10 +239,45 @@ export default function AdminPage() {
     setColorVariants((prev) => {
       const copy = [...prev];
       const currentSizes = copy[index].sizes;
-      const newSizes = currentSizes.includes(size)
+      const isRemoving = currentSizes.includes(size);
+      const newSizes = isRemoving
         ? currentSizes.filter((s) => s !== size)
         : [...currentSizes, size];
-      copy[index] = { ...copy[index], sizes: newSizes };
+      const updatedStocks = { ...(copy[index].sizeStocks || {}) };
+      if (isRemoving && updatedStocks[size] !== undefined) {
+        delete updatedStocks[size];
+      }
+      copy[index] = { ...copy[index], sizes: newSizes, sizeStocks: updatedStocks };
+      return copy;
+    });
+  };
+
+  const handleSizeStockChange = (size: string, valStr: string) => {
+    const val = valStr === "" ? undefined : Math.max(0, parseInt(valStr, 10) || 0);
+    setSizeStocks((prev) => {
+      const copy = { ...prev };
+      if (val === undefined) {
+        delete copy[size];
+      } else {
+        copy[size] = val;
+      }
+      return copy;
+    });
+  };
+
+  const handleVariantSizeStockChange = (vIdx: number, size: string, valStr: string) => {
+    const val = valStr === "" ? undefined : Math.max(0, parseInt(valStr, 10) || 0);
+    setColorVariants((prev) => {
+      const copy = [...prev];
+      if (copy[vIdx]) {
+        const stocks = { ...(copy[vIdx].sizeStocks || {}) };
+        if (val === undefined) {
+          delete stocks[size];
+        } else {
+          stocks[size] = val;
+        }
+        copy[vIdx] = { ...copy[vIdx], sizeStocks: stocks };
+      }
       return copy;
     });
   };
@@ -375,7 +425,8 @@ export default function AdminPage() {
       .filter((v) => v.color.trim() !== "" && v.sizes.length > 0)
       .map((v) => ({
         color: sanitizeInput(v.color.trim()),
-        sizes: v.sizes.map((s) => sanitizeInput(s.trim())).filter(Boolean)
+        sizes: v.sizes.map((s) => sanitizeInput(s.trim())).filter(Boolean),
+        sizeStocks: v.sizeStocks && Object.keys(v.sizeStocks).length > 0 ? v.sizeStocks : undefined
       }));
 
     // Aggregate colors and sizes from variants & direct input
@@ -384,6 +435,14 @@ export default function AdminPage() {
 
     const allColors = Array.from(new Set([...cleanedColors, ...variantColors]));
     const allSizes = Array.from(new Set([...cleanedSizes, ...variantSizes]));
+
+    // Clean sizeStocks
+    const cleanStocks: Record<string, number> = {};
+    for (const [s, qty] of Object.entries(sizeStocks)) {
+      if (allSizes.includes(s) && typeof qty === "number" && !isNaN(qty) && qty >= 0) {
+        cleanStocks[s] = qty;
+      }
+    }
 
     const productToSave: StoreProduct = {
       ...prod,
@@ -395,7 +454,8 @@ export default function AdminPage() {
       discountPrice: prod.discountPrice ? Math.max(0, Number(prod.discountPrice)) : undefined,
       sizes: allSizes.length > 0 ? allSizes : ["Standart"],
       colors: allColors.length > 0 ? allColors : [],
-      colorVariants: validColorVariants.length > 0 ? validColorVariants : undefined
+      colorVariants: validColorVariants.length > 0 ? validColorVariants : undefined,
+      sizeStocks: Object.keys(cleanStocks).length > 0 ? cleanStocks : undefined
     };
 
     let updated: StoreProduct[];
@@ -406,8 +466,7 @@ export default function AdminPage() {
     }
     setProducts(updated);
     saveStoreProducts(updated);
-    setEditingProduct(null);
-    setIsCreatingProduct(false);
+    handleCloseModal();
     logger.trackAdminAction("ADMIN_SAVE_PRODUCT", { productId: productToSave.id, title: productToSave.title });
     showSuccessToast(`"${productToSave.title}" ürünü başarıyla kaydedildi!`);
   };
@@ -498,7 +557,10 @@ export default function AdminPage() {
                 </button>
               </div>
 
-              <div className="relative">
+              <div className="relative flex items-center">
+                <div className="absolute left-4 text-amber-500/80 pointer-events-none flex items-center justify-center">
+                  <Lock className="w-5 h-5" />
+                </div>
                 <input
                   type={showPin ? "text" : "password"}
                   maxLength={16}
@@ -506,7 +568,7 @@ export default function AdminPage() {
                   onChange={(e) => setPinInput(e.target.value)}
                   placeholder={showPin ? "2026" : "••••"}
                   disabled={isSubmittingPin}
-                  className="w-full text-center tracking-widest text-2xl py-3 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+                  className="w-full text-center tracking-widest text-2xl py-3 pl-12 pr-4 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
                   autoFocus
                 />
               </div>
@@ -530,7 +592,10 @@ export default function AdminPage() {
                   <span>Doğrulanıyor...</span>
                 </>
               ) : (
-                <span>Paneli Aç</span>
+                <>
+                  <Lock className="w-4 h-4 text-stone-950" />
+                  <span>Giriş Yap</span>
+                </>
               )}
             </button>
 
@@ -1082,41 +1147,32 @@ export default function AdminPage() {
 
                 <button
                   onClick={() => {
-                    const initialImages = [
-                      "/products/003-kabartma-cicek-desenli-elbise.jpg",
-                      "/products/004-kat-kat-volanli-sifon-elbise.jpg"
-                    ];
-                    const initialVariants: ColorVariant[] = [
-                      { color: "Siyah", sizes: ["36", "38", "40"] },
-                      { color: "Ekru", sizes: ["38", "40", "42"] }
-                    ];
                     const newProd: StoreProduct = {
                       id: `mb-${Date.now()}`,
                       boutiqueId: "b_misbetyy",
-                      title: "Yeni Butik Parça",
+                      title: "",
                       slug: "yeni-urun",
-                      description: "Yeni sezon butik ürün açıklaması.",
-                      price: 2500,
-                      discountPrice: 2000,
+                      description: "",
+                      price: 0,
                       category: "Elbise",
-                      sizes: ["36", "38", "40", "42"],
-                      colors: ["Siyah", "Ekru"],
-                      colorVariants: initialVariants,
-                      imageUrl: initialImages[0],
-                      images: initialImages,
+                      sizes: [],
+                      colors: [],
+                      imageUrl: "",
+                      images: [],
                       inStock: true,
-                      isFeatured: true,
-                      shopierUrl: "https://www.shopier.com/misbetyy"
+                      isFeatured: false,
+                      shopierUrl: ""
                     };
                     setEditingProduct(newProd);
                     setIsCreatingProduct(true);
                     setImageInputMode("upload");
                     setImageUploadError("");
                     setCustomImageUrl("");
-                    setSizesInput("36, 38, 40, 42");
-                    setColorsInput("Siyah, Ekru");
-                    setProductImages(initialImages);
-                    setColorVariants(initialVariants);
+                    setSizesInput("");
+                    setColorsInput("");
+                    setProductImages([]);
+                    setColorVariants([]);
+                    setSizeStocks({});
                   }}
                   className="bg-stone-900 hover:bg-stone-800 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                 >
@@ -1203,6 +1259,7 @@ export default function AdminPage() {
                               setColorsInput(prod.colors ? prod.colors.join(", ") : "");
                               setProductImages(imgs);
                               setColorVariants(vars);
+                              setSizeStocks(prod.sizeStocks || {});
                             }}
                             className="p-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg transition-colors cursor-pointer"
                             title="Düzenle"
@@ -1228,9 +1285,18 @@ export default function AdminPage() {
             {editingProduct && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
                 <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-stone-200 max-h-[90vh] overflow-y-auto">
-                  <h3 className="text-base font-bold text-stone-900 border-b border-stone-100 pb-3 mb-4">
-                    {isCreatingProduct ? "Yeni Ürün Ekle" : "Ürünü Düzenle"}
-                  </h3>
+                  <div className="flex items-center justify-between border-b border-stone-100 pb-3 mb-4">
+                    <h3 className="text-base font-bold text-stone-900">
+                      {isCreatingProduct ? "Yeni Ürün Ekle" : "Ürünü Düzenle"}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="text-stone-400 hover:text-stone-700 p-1 rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="md:col-span-2">
@@ -1691,6 +1757,14 @@ export default function AdminPage() {
                                   <div className="flex items-center gap-1">
                                     <button
                                       type="button"
+                                      onClick={() => handleSetVariantSizePreset(vIdx, ["1", "2", "3", "4", "5"])}
+                                      className="text-[10px] text-stone-600 hover:text-[#d82b7d] hover:bg-stone-100 px-1.5 py-0.5 rounded cursor-pointer font-medium"
+                                    >
+                                      1-2-3-4-5
+                                    </button>
+                                    <span className="text-stone-300">|</span>
+                                    <button
+                                      type="button"
                                       onClick={() => handleSetVariantSizePreset(vIdx, ["36", "38", "40", "42"])}
                                       className="text-[10px] text-stone-600 hover:text-[#d82b7d] hover:bg-stone-100 px-1.5 py-0.5 rounded cursor-pointer"
                                     >
@@ -1734,6 +1808,31 @@ export default function AdminPage() {
                                     );
                                   })}
                                 </div>
+
+                                {/* Bu Varyant İçin Beden Stok Miktarları */}
+                                {variant.sizes.length > 0 && (
+                                  <div className="mt-2.5 pt-2 border-t border-stone-100">
+                                    <span className="text-[10px] font-semibold text-stone-600 block mb-1.5">
+                                      {variant.color || "Renk"} Beden Stok Miktarları (İsteğe bağlı):
+                                    </span>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {variant.sizes.map((s) => (
+                                        <div key={s} className="flex items-center gap-1 bg-stone-50 border border-stone-200 rounded px-1.5 py-0.5">
+                                          <span className="text-[11px] font-bold text-stone-800">{s}:</span>
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            placeholder="Stok"
+                                            value={variant.sizeStocks?.[s] !== undefined ? variant.sizeStocks[s] : ""}
+                                            onChange={(e) => handleVariantSizeStockChange(vIdx, s, e.target.value)}
+                                            className="w-12 text-[11px] text-center bg-white border border-stone-200 rounded px-1 py-0.5 focus:border-[#d82b7d] outline-none font-semibold text-stone-900"
+                                          />
+                                          <span className="text-[9px] text-stone-400">ad.</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           ))}
@@ -1743,16 +1842,62 @@ export default function AdminPage() {
 
                     {/* Standart Beden & Renk Girişi (Genel Özet / Geriye Uyumluluk) */}
                     <div>
-                      <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Genel Bedenler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın)</span>
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-stone-700">
+                          Genel Bedenler <span className="text-stone-400 font-normal">(Virgülle ayırarak yazın)</span>
+                        </label>
+                        {sizesInput && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSizesInput("");
+                              setSizeStocks({});
+                            }}
+                            className="text-[11px] text-rose-600 hover:text-rose-700 hover:underline cursor-pointer font-medium"
+                          >
+                            Temizle
+                          </button>
+                        )}
+                      </div>
                       <input
                         type="text"
                         value={sizesInput}
                         onChange={(e) => setSizesInput(e.target.value)}
-                        placeholder="Örn: 36, 38, 40, 42"
+                        placeholder="Örn: 1, 2, 3, 4, 5 veya S, M, L"
                         className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-[#d82b7d]"
                       />
+
+                      {/* Genel Beden Stok Miktarları */}
+                      {sizesInput
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean).length > 0 && (
+                        <div className="mt-2 p-2 bg-stone-50 border border-stone-200 rounded-lg space-y-1">
+                          <span className="text-[10px] font-semibold text-stone-600 block">
+                            Beden Bazlı Stok Adetleri (İsteğe bağlı):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {sizesInput
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                              .map((s) => (
+                                <div key={s} className="flex items-center gap-1 bg-white border border-stone-200 rounded px-1.5 py-0.5 shadow-2xs">
+                                  <span className="text-[11px] font-bold text-stone-800">{s}:</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    placeholder="Stok"
+                                    value={sizeStocks[s] !== undefined ? sizeStocks[s] : ""}
+                                    onChange={(e) => handleSizeStockChange(s, e.target.value)}
+                                    className="w-12 text-[11px] text-center bg-stone-50 border border-stone-200 rounded px-1 py-0.5 focus:border-[#d82b7d] outline-none font-semibold text-stone-900"
+                                  />
+                                  <span className="text-[9px] text-stone-400">ad.</span>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -1785,7 +1930,7 @@ export default function AdminPage() {
 
                   <div className="flex items-center justify-end gap-2.5 pt-5 mt-4 border-t border-stone-100">
                     <button
-                      onClick={() => setEditingProduct(null)}
+                      onClick={handleCloseModal}
                       className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
                     >
                       İptal
