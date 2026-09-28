@@ -66,6 +66,7 @@ const SIZE_PRESETS = [
   { label: "1 - 2 Numara", sizes: ["1", "2"] },
   { label: "36 - 42 Seri", sizes: ["36", "38", "40", "42"] },
   { label: "36 - 44 Seri", sizes: ["36", "38", "40", "42", "44"] },
+  { label: "40 - 48 Seri (Büyük Beden)", sizes: ["40", "42", "44", "46", "48"] },
   { label: "S - M - L", sizes: ["S", "M", "L"] },
   { label: "S - M - L - XL", sizes: ["S", "M", "L", "XL"] },
   { label: "Standart", sizes: ["Standart"] },
@@ -434,7 +435,11 @@ export default function AdminPage() {
     const variantSizes = Array.from(new Set(validColorVariants.flatMap((v) => v.sizes)));
 
     const allColors = Array.from(new Set([...cleanedColors, ...variantColors]));
-    const allSizes = Array.from(new Set([...cleanedSizes, ...variantSizes]));
+    // When color variants are defined, use variant sizes as authoritative product sizes
+    // to prevent leftover general sizes (e.g. 1, 2, 3, 4) from polluting variant products
+    const allSizes = validColorVariants.length > 0
+      ? (variantSizes.length > 0 ? variantSizes : cleanedSizes)
+      : cleanedSizes;
 
     // Clean sizeStocks
     const cleanStocks: Record<string, number> = {};
@@ -1255,7 +1260,11 @@ export default function AdminPage() {
                               setImageInputMode("upload");
                               setImageUploadError("");
                               setCustomImageUrl("");
-                              setSizesInput(prod.sizes ? prod.sizes.join(", ") : "");
+                              setSizesInput(
+                                prod.colorVariants && prod.colorVariants.length > 0
+                                  ? ""
+                                  : (prod.sizes ? prod.sizes.join(", ") : "")
+                              );
                               setColorsInput(prod.colors ? prod.colors.join(", ") : "");
                               setProductImages(imgs);
                               setColorVariants(vars);
@@ -1754,7 +1763,7 @@ export default function AdminPage() {
                                   <span className="text-[11px] font-semibold text-stone-700">
                                     {variant.color} İçin Mevcut Bedenler:
                                   </span>
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex items-center gap-1 flex-wrap">
                                     <button
                                       type="button"
                                       onClick={() => handleSetVariantSizePreset(vIdx, ["1", "2", "3", "4", "5"])}
@@ -1765,10 +1774,26 @@ export default function AdminPage() {
                                     <span className="text-stone-300">|</span>
                                     <button
                                       type="button"
+                                      onClick={() => handleSetVariantSizePreset(vIdx, ["1", "2"])}
+                                      className="text-[10px] text-stone-600 hover:text-[#d82b7d] hover:bg-stone-100 px-1.5 py-0.5 rounded cursor-pointer font-medium"
+                                    >
+                                      1-2
+                                    </button>
+                                    <span className="text-stone-300">|</span>
+                                    <button
+                                      type="button"
                                       onClick={() => handleSetVariantSizePreset(vIdx, ["36", "38", "40", "42"])}
                                       className="text-[10px] text-stone-600 hover:text-[#d82b7d] hover:bg-stone-100 px-1.5 py-0.5 rounded cursor-pointer"
                                     >
                                       36-42 Seri
+                                    </button>
+                                    <span className="text-stone-300">|</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetVariantSizePreset(vIdx, ["40", "42", "44", "46", "48"])}
+                                      className="text-[10px] text-stone-600 hover:text-[#d82b7d] hover:bg-stone-100 px-1.5 py-0.5 rounded cursor-pointer"
+                                    >
+                                      40-48 Seri
                                     </button>
                                     <span className="text-stone-300">|</span>
                                     <button

@@ -4,6 +4,33 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-09-28 10:05] Trello Görev Çözümü: Video İsterleri - Kesin Renk Varyant Beden İzolasyonu ve 40-48 Seri Genişletmesi
+- **Görev ve Amaç**:
+  - Trello `MissBetyy` panosundaki açık kart: `6aba0ec09d9e5c0840915ec4` - *"bu videodaki sıkıntıları ve isterleri yapabilir miyiz"*
+  - Müşteri videosundaki isterlerin ve sorunların kalıcı olarak çözülmesi:
+    1. `1-2-3-4-5`, `1-2` ve `40-48` seri bedenlerin hem genel hem renk varyantı hızlı butonlarına eklenmesi.
+    2. Yönetim masasında ürün düzenlenirken veya kaydedilirken Genel Bedenlerdeki `1, 2, 3, 4` değerlerinin silinmemesi / tüm ürünlere yapışması sorununun kökten engellenmesi (`validColorVariants` tanımlıysa ana bedenlerin varyantlardan türetilmesi; ürün düzenlerken varyantlı ürünlerde `sizesInput`'un boş getirilerek kafa karışıklığının önlenmesi).
+    3. Vitrinde (Örn: `0007 Lavin Fırfır Yaka Elbise`) Krem rengi seçildiğinde yalnızca o renge ait bedenlerin (`36, 38`) çıkması; eski genel bedenlerin (`1, 2, 3, 4`) kesinlikle sızmaması (`getProductSizesForColor` ve `storefront-view.tsx` sıkı izolasyonu).
+- **Mimari ve Teknik Değişiklikler**:
+  1. **Kesin Varyant İzolasyonu (`store-service.ts` & `storefront-view.tsx`)**:
+     - `getProductSizesForColor` fonksiyonu, eşleşen renk varyantı bulunduğunda doğrudan `matching.sizes` dizisini dönecek şekilde sıkılaştırıldı; kök `product.sizes` dizisine sızıntı yapılması engellendi.
+     - Vitrin modalında renk değiştirildiğinde önceki renge ait seçili beden yeni renkte yoksa otomatik olarak yeni rengin ilk bedenine güncelleniyor.
+  2. **40-48 ve Büyük Beden Desteği (`store-service.ts` & `page.tsx`)**:
+     - `COMMON_BOUTIQUE_SIZES` dizisine `"46"`, `"48"`, `"50"` bedenleri eklendi.
+     - Yönetim masası `SIZE_PRESETS` listesine `"40 - 48 Seri (Büyük Beden)"` paketi eklendi.
+     - Renk varyantı düzenleyicisine hızlı `1-2`, `1-2-3-4-5` ve `40-48 Seri` butonları eklendi.
+  3. **Yönetim Masası Veri Bütünlüğü (`page.tsx`)**:
+     - `handleSaveProduct` fonksiyonunda, renk varyantları tanımlanmışsa ürünün genel bedenleri doğrudan varyant bedenlerinden (`variantSizes`) türetilerek genel beden kutusunda kalan eski değerlerin (`1, 2, 3, 4`) varyantlı ürünü kirletmesi engellendi.
+     - Ürün düzenleme tıklandığında varyantlı ürünlerin genel beden kutusu boş açılarak görsel çakışma önlendi.
+- **Doğrulama ve Testler**:
+  - `npm test`: 33/33 birim testi `%100` başarıyla geçti.
+  - `npm run build`: Next.js 15.3.9 production derlemesi 0 hata ile tamamlandı.
+- **Canlıya Dağıtım**:
+  - Değişiklikler doğrudan `main` dalına pushlandı ve Vercel (`https://misbetyy-butik.vercel.app`) canlıya aktarıldı.
+  - Trello kartı `Yayında` listesine taşındı.
+
+---
+
 ### [2026-09-28 08:32] Trello Görevleri Çözümü: Numaralı Bedenler (1-5), Beden Bazlı Stok Yönetimi, Giriş Kilit İkonu ve Form Temizliği
 - **Görev ve Amaç**:
   - Trello `MissBetyy` panosundaki 4 açık kartın eksiksiz çözümü:

@@ -954,8 +954,12 @@ export default function StorefrontView() {
                             onClick={() => {
                               setSelectedColor(color);
                               const sizesForColor = getProductSizesForColor(selectedProduct, color);
-                              if (sizesForColor.length > 0 && !sizesForColor.includes(selectedSize)) {
-                                setSelectedSize(sizesForColor[0]);
+                              if (sizesForColor.length > 0) {
+                                if (!sizesForColor.includes(selectedSize)) {
+                                  setSelectedSize(sizesForColor[0]);
+                                }
+                              } else {
+                                setSelectedSize("");
                               }
                             }}
                             className={`px-2.5 py-1 text-xs rounded-md border font-medium transition-colors cursor-pointer ${
@@ -975,7 +979,12 @@ export default function StorefrontView() {
                 {/* Sizes for Selected Color */}
                 {(() => {
                   const sizes = getProductSizesForColor(selectedProduct, selectedColor);
-                  const displaySizes = sizes.length > 0 ? sizes : (selectedProduct.sizes || []);
+                  const hasColorVariants = Boolean(
+                    selectedProduct.colorVariants && selectedProduct.colorVariants.length > 0
+                  );
+                  const displaySizes = hasColorVariants
+                    ? sizes
+                    : (sizes.length > 0 ? sizes : (selectedProduct.sizes || []));
                   if (displaySizes.length === 0) return null;
                   return (
                     <div className="mt-3.5">

@@ -294,3 +294,46 @@ test('Size Stocks: getProductSizeStock returns stock per size and variant accura
   assert.strictEqual(getProductSizeStock(productWithStocks, '38'), undefined);
   assert.strictEqual(getProductSizeStock(null, '36'), undefined);
 });
+
+test('Color Variants: Strict isolation prevents root sizes (e.g. 1, 2, 3, 4) from leaking into variants (e.g. Krem)', () => {
+  const lavinElbise: StoreProduct = {
+    id: 'lavin-0007',
+    boutiqueId: 'b_misbetyy',
+    title: '0007 Lavin Fırfır Yaka Elbise',
+    slug: '0007-lavin-firfir-yaka-elbise',
+    description: 'Şık elbise',
+    price: 1800,
+    category: 'Elbise',
+    // Suppose root had general sizes 1, 2, 3, 4
+    sizes: ['1', '2', '3', '4', '36', '38'],
+    colors: ['Krem'],
+    colorVariants: [
+      { color: 'Krem', sizes: ['36', '38'] },
+      { color: 'Siyah', sizes: ['40', '42', '44', '46', '48'] }
+    ],
+    inStock: true
+  };
+
+  // When Krem is selected, ONLY ['36', '38'] must be returned
+  const kremSizes = getProductSizesForColor(lavinElbise, 'Krem');
+  assert.deepStrictEqual(kremSizes, ['36', '38'], 'Krem must only have 36 and 38, never 1, 2, 3, 4');
+  assert.strictEqual(kremSizes.includes('1'), false, '1 must not be in Krem sizes');
+  assert.strictEqual(kremSizes.includes('2'), false, '2 must not be in Krem sizes');
+
+  // When Siyah is selected, only the 40-48 series must be returned
+  const siyahSizes = getProductSizesForColor(lavinElbise, 'Siyah');
+  assert.deepStrictEqual(siyahSizes, ['40', '42', '44', '46', '48']);
+
+  // When no color is selected, returns first variant's sizes
+  const defaultSizes = getProductSizesForColor(lavinElbise, null);
+  assert.deepStrictEqual(defaultSizes, ['36', '38']);
+});
+
+test('Size Presets & Extended Range: COMMON_BOUTIQUE_SIZES includes 46, 48, 50 and numeric series', () => {
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('46'), 'Should include 46');
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('48'), 'Should include 48');
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('50'), 'Should include 50');
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('1-2'), 'Should include 1-2');
+  assert.ok(COMMON_BOUTIQUE_SIZES.includes('3-4'), 'Should include 3-4');
+});
+

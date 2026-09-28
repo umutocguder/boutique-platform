@@ -503,6 +503,9 @@ export const COMMON_BOUTIQUE_SIZES = [
   "40",
   "42",
   "44",
+  "46",
+  "48",
+  "50",
   "S",
   "M",
   "L",
@@ -572,14 +575,18 @@ export function getProductAllSizes(product?: StoreProduct | null): string[] {
 
 export function getProductSizesForColor(product?: StoreProduct | null, color?: string | null): string[] {
   if (!product) return [];
-  if (!color || !product.colorVariants || product.colorVariants.length === 0) {
+  if (!product.colorVariants || product.colorVariants.length === 0) {
     return product.sizes || [];
+  }
+  if (!color) {
+    const firstWithSizes = product.colorVariants.find((cv) => Array.isArray(cv.sizes) && cv.sizes.length > 0);
+    return firstWithSizes ? firstWithSizes.sizes : (product.sizes || []);
   }
   const normalizedColor = color.trim().toLowerCase();
   const matching = product.colorVariants.find(
     (cv) => cv && cv.color && cv.color.trim().toLowerCase() === normalizedColor
   );
-  if (matching && Array.isArray(matching.sizes) && matching.sizes.length > 0) {
+  if (matching && Array.isArray(matching.sizes)) {
     return matching.sizes;
   }
   return product.sizes || [];
