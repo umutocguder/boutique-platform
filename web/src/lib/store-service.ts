@@ -346,6 +346,86 @@ export const DEFAULT_STORE_PRODUCTS: StoreProduct[] = [
 
 const SETTINGS_STORAGE_KEY = "misbetyy_boutique_settings";
 const PRODUCTS_STORAGE_KEY = "misbetyy_products_catalog";
+const CATALOG_CUSTOMIZED_KEY = "misbetyy_catalog_customized";
+
+// --- IndexedDB Client-Side Storage Engine (No 5MB Storage Quota Limit) ---
+const IDB_NAME = "misbetyy_boutique_db";
+const IDB_VERSION = 1;
+const IDB_STORE_NAME = "keyval";
+
+function openIDB(): Promise<IDBDatabase | null> {
+  if (typeof window === "undefined" || !("indexedDB" in window)) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const request = indexedDB.open(IDB_NAME, IDB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
+          db.createObjectStore(IDB_STORE_NAME);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function idbGet<T>(key: string): Promise<T | null> {
+  try {
+    const db = await openIDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      const tx = db.transaction(IDB_STORE_NAME, "readonly");
+      const store = tx.objectStore(IDB_STORE_NAME);
+      const req = store.get(key);
+      req.onsuccess = () => resolve(req.result !== undefined ? req.result : null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function idbSet<T>(key: string, val: T): Promise<void> {
+  try {
+    const db = await openIDB();
+    if (!db) return;
+    return new Promise((resolve) => {
+      const tx = db.transaction(IDB_STORE_NAME, "readwrite");
+      const store = tx.objectStore(IDB_STORE_NAME);
+      store.put(val, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function idbDelete(key: string): Promise<void> {
+  try {
+    const db = await openIDB();
+    if (!db) return;
+    return new Promise((resolve) => {
+      const tx = db.transaction(IDB_STORE_NAME, "readwrite");
+      const store = tx.objectStore(IDB_STORE_NAME);
+      store.delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export function isCatalogCustomized(): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(CATALOG_CUSTOMIZED_KEY) === "true";
+}
 
 export function getBoutiqueSettings(): BoutiqueSettings {
   if (typeof window === "undefined") {
@@ -375,22 +455,89 @@ export function getStoreProducts(): StoreProduct[] {
     return DEFAULT_STORE_PRODUCTS;
   }
   try {
+    const customized = localStorage.getItem(CATALOG_CUSTOMIZED_KEY) === "true";
     const raw = localStorage.getItem(PRODUCTS_STORAGE_KEY);
-    if (!raw) return DEFAULT_STORE_PRODUCTS;
+    if (!raw) {
+      return customized ? [] : DEFAULT_STORE_PRODUCTS;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_STORE_PRODUCTS;
+    if (Array.isArray(parsed)) {
+      if (parsed.length === 0) {
+        return customized ? [] : DEFAULT_STORE_PRODUCTS;
+      }
+      return parsed;
+    }
+    return customized ? [] : DEFAULT_STORE_PRODUCTS;
   } catch {
     return DEFAULT_STORE_PRODUCTS;
   }
 }
 
-export function saveStoreProducts(products: StoreProduct[]): void {
+export async function getStoreProductsAsync(): Promise<StoreProduct[]> {
+  if (typeof window === "undefined") return DEFAULT_STORE_PRODUCTS;
+
+  // 1. Check IndexedDB first (retains full large payloads without 5MB limits)
+  const idbProducts = await idbGet<StoreProduct[]>(PRODUCTS_STORAGE_KEY);
+  if (Array.isArray(idbProducts)) {
+    return idbProducts;
+  }
+
+  // 2. Check Server API
+  try {
+    const res = await fetch("/api/products", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Array.isArray(data.products) && (data.customized || data.products.length > 0)) {
+        saveStoreProducts(data.products, false);
+        return data.products;
+      }
+    }
+  } catch {
+    // Offline / serverless cold start fallback
+  }
+
+  // 3. Fallback to localStorage
+  return getStoreProducts();
+}
+
+export function saveStoreProducts(products: StoreProduct[], syncServer = true): void {
   if (typeof window === "undefined") return;
+
+  // Mark catalog as explicitly customized
+  try {
+    localStorage.setItem(CATALOG_CUSTOMIZED_KEY, "true");
+  } catch {
+    // Non-blocking
+  }
+
+  // 1. Always save full payload to IndexedDB (virtually unlimited capacity)
+  idbSet(PRODUCTS_STORAGE_KEY, products);
+
+  // 2. Save to localStorage with graceful fallback on QuotaExceededError
   try {
     localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(products));
-    window.dispatchEvent(new Event("misbetyy_store_updated"));
-  } catch (err) {
-    console.error("Failed to save store products:", err);
+  } catch (quotaError) {
+    console.warn("localStorage quota exceeded, saving lightweight version:", quotaError);
+    try {
+      const lightweight = products.map((p) => ({
+        ...p,
+        images: p.images && p.images.length > 1 ? [p.images[0]] : p.images
+      }));
+      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(lightweight));
+    } catch {
+      // IndexedDB has the data
+    }
+  }
+
+  window.dispatchEvent(new Event("misbetyy_store_updated"));
+
+  // 3. Sync to server in background
+  if (syncServer) {
+    fetch("/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ products })
+    }).catch(() => {});
   }
 }
 
@@ -399,7 +546,11 @@ export function resetStoreToDefaults(): void {
   try {
     localStorage.removeItem(SETTINGS_STORAGE_KEY);
     localStorage.removeItem(PRODUCTS_STORAGE_KEY);
+    localStorage.removeItem(CATALOG_CUSTOMIZED_KEY);
+    idbDelete(PRODUCTS_STORAGE_KEY);
+    idbDelete(SETTINGS_STORAGE_KEY);
     window.dispatchEvent(new Event("misbetyy_store_updated"));
+    fetch("/api/products?reset=true", { method: "DELETE" }).catch(() => {});
   } catch (err) {
     console.error("Failed to reset store to defaults:", err);
   }
@@ -447,13 +598,13 @@ export function isValidProductImageUrl(url?: string | null): boolean {
 
 /**
  * Compresses an image file client-side using an offscreen canvas.
- * Produces a lightweight data URL (~50-80KB) ideal for storage and instant preview.
+ * Produces a lightweight data URL (~30-50KB) ideal for storage and instant preview.
  */
 export async function compressImageFile(
   file: File,
-  maxWidth = 900,
-  maxHeight = 1200,
-  quality = 0.82
+  maxWidth = 720,
+  maxHeight = 960,
+  quality = 0.72
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

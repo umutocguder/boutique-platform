@@ -34,6 +34,7 @@ import Link from "next/link";
 import { 
   getBoutiqueSettings, 
   getStoreProducts, 
+  getStoreProductsAsync,
   calculateDiscountPercent, 
   StoreProduct, 
   BoutiqueSettings,
@@ -102,9 +103,19 @@ export default function StorefrontView() {
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
 
   useEffect(() => {
-    const loadStoreData = () => {
+    let isMounted = true;
+    const loadStoreData = async () => {
       setSettings(getBoutiqueSettings());
-      setProducts(getStoreProducts());
+      try {
+        const loaded = await getStoreProductsAsync();
+        if (isMounted) {
+          setProducts(loaded);
+        }
+      } catch (e) {
+        if (isMounted) {
+          setProducts(getStoreProducts());
+        }
+      }
     };
 
     loadStoreData();
@@ -115,7 +126,10 @@ export default function StorefrontView() {
     };
 
     window.addEventListener("misbetyy_store_updated", handleUpdate);
-    return () => window.removeEventListener("misbetyy_store_updated", handleUpdate);
+    return () => {
+      isMounted = false;
+      window.removeEventListener("misbetyy_store_updated", handleUpdate);
+    };
   }, []);
 
   // Lock body scroll when Trendyol filter drawer is open

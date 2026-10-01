@@ -44,6 +44,7 @@ import {
   getBoutiqueSettings, 
   saveBoutiqueSettings, 
   getStoreProducts, 
+  getStoreProductsAsync,
   saveStoreProducts, 
   resetStoreToDefaults, 
   BoutiqueSettings, 
@@ -315,6 +316,11 @@ export default function AdminPage() {
 
       setSettings(getBoutiqueSettings());
       setProducts(getStoreProducts());
+      getStoreProductsAsync().then((prods) => {
+        if (Array.isArray(prods)) {
+          setProducts(prods);
+        }
+      });
       setTelemetryLogs(logger.getRecentLogs(50));
     }
   }, []);
@@ -484,6 +490,15 @@ export default function AdminPage() {
       saveStoreProducts(updated);
       logger.trackAdminAction("ADMIN_DELETE_PRODUCT", { productId: id, title });
       showSuccessToast(`"${title}" ürünü silindi.`);
+    }
+  };
+
+  const handleClearAllProducts = () => {
+    if (window.confirm("Dikkat: Vitrindeki tüm ürünleri silmek istediğinize emin misiniz? Bu işlem geri alınamaz (daha sonra fabrika ayarlarına sıfırlayabilirsiniz).")) {
+      setProducts([]);
+      saveStoreProducts([]);
+      logger.trackAdminAction("ADMIN_CLEAR_ALL_PRODUCTS");
+      showSuccessToast("Tüm ürünler vitrinden silindi.");
     }
   };
 
@@ -1184,6 +1199,16 @@ export default function AdminPage() {
                   <Plus className="w-3.5 h-3.5" />
                   <span>Yeni Ürün Ekle</span>
                 </button>
+                {products.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAllProducts}
+                    className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Tümünü Temizle</span>
+                  </button>
+                )}
               </div>
             </div>
 

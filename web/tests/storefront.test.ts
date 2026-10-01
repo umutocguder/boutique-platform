@@ -445,5 +445,38 @@ test('Trendyol Filter Drawer: Sorting and active filter count logic', () => {
   assert.strictEqual(calcActiveFilters('Elbise', '38', 'Siyah', true, 'price-asc'), 5, '5 active filters');
 });
 
+test('Catalog Customization & Deletion Persistence: Empty catalog does not resurrect defaults when customized', () => {
+  const resolveCatalog = (rawJson: string | null, isCustomized: boolean) => {
+    if (!rawJson) {
+      return isCustomized ? [] : DEFAULT_STORE_PRODUCTS;
+    }
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) {
+        if (parsed.length === 0) {
+          return isCustomized ? [] : DEFAULT_STORE_PRODUCTS;
+        }
+        return parsed;
+      }
+      return isCustomized ? [] : DEFAULT_STORE_PRODUCTS;
+    } catch {
+      return DEFAULT_STORE_PRODUCTS;
+    }
+  };
+
+  // Scenario 1: Initial visit without custom catalog -> returns defaults
+  assert.strictEqual(resolveCatalog(null, false).length, DEFAULT_STORE_PRODUCTS.length);
+
+  // Scenario 2: User deleted all products and marked catalog customized -> returns empty list, does not resurrect defaults
+  assert.deepStrictEqual(resolveCatalog('[]', true), []);
+  assert.deepStrictEqual(resolveCatalog(null, true), []);
+
+  // Scenario 3: User saved 1 single custom product
+  const singleProductJson = JSON.stringify([{ id: 'custom-1', name: 'Özel Tasarım Elbise', price: 1500 }]);
+  const result = resolveCatalog(singleProductJson, true);
+  assert.strictEqual(result.length, 1);
+  assert.strictEqual(result[0].id, 'custom-1');
+});
+
 
 
