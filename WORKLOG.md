@@ -4,6 +4,37 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-01 08:16] Trello Görev Çözümü: Ürün Yükleme, Kaydetme ve Silme Kalıcılığı (IndexedDB + Sunucu Senkronizasyonu)
+- **Görev ve Amaç**:
+  - Trello `MissBetyy` panosundaki açık kart: `msJQSUpL` - *"Sayfaya yükleme yaptıktan sonra kaydetmeme rağmen ürünler siliniyor. Ayrıca şuan sayfaya yüklenmiş ürünleri silemiyorum tekrar yükleniyor"*
+  - Ürün görselleri tarayıcı `localStorage` 5MB sınırını aştığı için kaydetme sessizce başarısız oluyordu.
+  - Ürünlerin tümü silindiğinde varsayılan demo ürünler sayfayı yenileyince tekrar diriliyordu.
+- **Teknik Kararlar ve Mimari Değişiklikler**:
+  1. **IndexedDB Depolama Katmanı (`store-service.ts`)**:
+     - `idbGet`, `idbSet`, `idbDelete` ile tarayıcıda sınırsız depolama sağlayan IndexedDB katmanı eklendi.
+     - `getStoreProductsAsync` fonksiyonu eklendi; vitrin ve yönetim masası asenkron yüklemeye geçirildi.
+  2. **Akıllı Görsel Sıkıştırma (`store-service.ts`)**:
+     - `compressImageFile` görsel çözünürlüğünü 720x960 px ve kaliteyi %72 olarak optimize etti (~30-50KB).
+  3. **Katalog Özelleştirme Durumu (`CATALOG_CUSTOMIZED_KEY`)**:
+     - Kullanıcı ürün sildiğinde veya katalog boşaltıldığında `CATALOG_CUSTOMIZED_KEY` işaretlenerek varsayılan ürünlerin geri dönmesi engellendi.
+  4. **Sunucu Senkronizasyonu (`/api/products/route.ts`)**:
+     - Next.js App Router API rotası (GET, POST, DELETE) eklenerek sunucu tarafında depolama sağlandı.
+  5. **Yönetim Masası 'Tümünü Temizle' Butonu (`yonetici-masasi-mb2026/page.tsx`)**:
+     - `handleClearAllProducts` fonksiyonu ve arayüz butonu eklendi.
+- **Etkilenen Dosyalar**:
+  - [web/src/lib/store-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/store-service.ts)
+  - [web/src/app/api/products/route.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/api/products/route.ts)
+  - [web/src/app/yonetici-masasi-mb2026/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/yonetici-masasi-mb2026/page.tsx)
+  - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
+  - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
+- **Mevcut Durum ve Doğrulama**:
+  - `npm test`: 35/35 birim testi %100 BAŞARILI.
+  - `npm run build`: 0 hata ile optimize Next.js derlemesi.
+  - Canlı Ortam: Vercel Production (`https://misbetyy-butik.vercel.app`).
+  - Trello: Kart `Yayında` listesine taşındı, AI teknik çözüm notu eklendi.
+
+---
+
 ### [2026-09-28 10:05] Trello Görev Çözümü: Video İsterleri - Kesin Renk Varyant Beden İzolasyonu ve 40-48 Seri Genişletmesi
 - **Görev ve Amaç**:
   - Trello `MissBetyy` panosundaki açık kart: `6aba0ec09d9e5c0840915ec4` - *"bu videodaki sıkıntıları ve isterleri yapabilir miyiz"*
