@@ -24,3 +24,7 @@ web/.vercel/
 
 .vercel
 .env*
+
+# Backups
+web/data/backups/*_backup_*.json
+data/backups/*_backup_*.json

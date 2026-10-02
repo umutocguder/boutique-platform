@@ -1,0 +1,506 @@
+{
+  "version": "1.0.0",
+  "timestamp": "2026-10-02T21:27:34.261Z",
+  "boutique": {
+    "id": "b_misbetyy",
+    "name": "Miss Betyy Butik",
+    "logoFont": "comfortaa",
+    "slug": "misbetyy",
+    "tagline": "Konya Karatay'ın En Özel Kadın Giyim & Butik Koleksiyonları",
+    "description": "Sarıyakup, Karaman Caddesi'ndeki mağazamızda kabartma çiçekli elbiseler, ipek kupra gömlekler, şık takımlar ve spor kombinleri sizlerle buluşturuyoruz.",
+    "phone": "0532 053 20 85",
+    "whatsappNumber": "+905320532085",
+    "instagramHandle": "misbetyy",
+    "themePreset": "luxury",
+    "address": "Sarıyakup, Karaman Cd., 42020 Karatay/Konya",
+    "city": "Konya",
+    "rating": 5,
+    "reviewCount": 4,
+    "openingHours": "Açık · Kapanış saati: 20:00",
+    "paymentMethods": [
+      "Shopier Güvenli Ödeme",
+      "WhatsApp Canlı Sipariş"
+    ],
+    "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya",
+    "freeShippingThreshold": 1500,
+    "announcement": {
+      "enabled": true,
+      "text": "TÜM TÜRKİYE'YE AYNI GÜN HIZLI KARGO • 1.500 TL VE ÜZERİ TÜM SİPARİŞLERDE KARGO BEDAVA!",
+      "badge": "FIRSAT",
+      "linkText": "Shopier'de İncele",
+      "linkUrl": "https://www.shopier.com/misbetyy"
+    },
+    "ticker": {
+      "enabled": true,
+      "text": "✨ %50'YE VARAN SEZON İNDİRİMLERİ • YENİ SEZON TAKIM & ELBİSE KOLEKSİYONU • SHOPİER İLE 3D SECURE GÜVENLİ ÖDEME • MISS BETYY BUTİK KONYA KARATAY ✨"
+    },
+    "showcases": [
+      {
+        "id": "sc-1",
+        "title": "Özel Tasarım Elbiseler",
+        "subtitle": "Kabartma çiçek dokulu, ipek saten kumaş zarafeti",
+        "badge": "YENİ SEZON",
+        "imageUrl": "/products/003-kabartma-cicek-desenli-elbise.jpg",
+        "category": "Elbise",
+        "actionText": "Elbiseleri İncele"
+      },
+      {
+        "id": "sc-2",
+        "title": "Lüks İkili & Üçlü Takımlar",
+        "subtitle": "Kemer detaylı ve taş işlemeli özel davet kombinleri",
+        "badge": "ÇOK SATAN",
+        "imageUrl": "/products/uclu-takim.jpg",
+        "category": "Takım",
+        "actionText": "Takımları Keşfet"
+      },
+      {
+        "id": "sc-3",
+        "title": "İpek Kupra Gömlek & Tunik",
+        "subtitle": "Transparan şifon dokunuşlu modern silüetler",
+        "badge": "ÖZEL SERİ",
+        "imageUrl": "/products/002-ipek-kupra-gomlek.jpg",
+        "category": "Gömlek & Tunik",
+        "actionText": "Koleksiyonu Gör"
+      }
+    ]
+  },
+  "productsCount": 11,
+  "products": [
+    {
+      "id": "mb-01",
+      "boutiqueId": "b_misbetyy",
+      "title": "Üçlü Takım",
+      "slug": "uclu-takim",
+      "description": "Özel gün ve davetler için tasarlanmış, dökümlü ve kaliteli kumaş işçiliğine sahip lüks üçlü kombin takım.",
+      "price": 4500,
+      "discountPrice": 4000,
+      "category": "Takım",
+      "sizes": [
+        "36",
+        "38",
+        "40",
+        "42",
+        "44"
+      ],
+      "colors": [
+        "Siyah",
+        "Taş",
+        "Haki"
+      ],
+      "colorVariants": [
+        {
+          "color": "Siyah",
+          "sizes": [
+            "36",
+            "38"
+          ]
+        },
+        {
+          "color": "Taş",
+          "sizes": [
+            "40",
+            "42"
+          ]
+        },
+        {
+          "color": "Haki",
+          "sizes": [
+            "38",
+            "40",
+            "44"
+          ]
+        }
+      ],
+      "imageUrl": "/products/uclu-takim.jpg",
+      "images": [
+        "/products/uclu-takim.jpg",
+        "/products/007-kemer-detayli-takim.jpg",
+        "/products/tas-islemeli-pantolonlu-takim.jpg"
+      ],
+      "inStock": true,
+      "isFeatured": true,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49577981"
+    },
+    {
+      "id": "mb-02",
+      "boutiqueId": "b_misbetyy",
+      "title": "007 Kemer Detaylı Takım",
+      "slug": "007-kemer-detayli-takim",
+      "description": "Şık kemer aksesuarı, üst gömlek uzunluğu 85 cm olan modern kesim pantolonlu kombin takım.",
+      "price": 4200,
+      "discountPrice": 3800,
+      "category": "Takım",
+      "sizes": [
+        "Standart (36-42)",
+        "Geniş Kalıp"
+      ],
+      "colors": [
+        "Vizon",
+        "Antrasit",
+        "Lacivert"
+      ],
+      "colorVariants": [
+        {
+          "color": "Vizon",
+          "sizes": [
+            "Standart (36-42)"
+          ]
+        },
+        {
+          "color": "Antrasit",
+          "sizes": [
+            "Standart (36-42)",
+            "Geniş Kalıp"
+          ]
+        },
+        {
+          "color": "Lacivert",
+          "sizes": [
+            "Geniş Kalıp"
+          ]
+        }
+      ],
+      "imageUrl": "/products/007-kemer-detayli-takim.jpg",
+      "images": [
+        "/products/007-kemer-detayli-takim.jpg",
+        "/products/uclu-takim.jpg"
+      ],
+      "inStock": true,
+      "isFeatured": true,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49405055"
+    },
+    {
+      "id": "mb-03",
+      "boutiqueId": "b_misbetyy",
+      "title": "003 Kabartma Çiçek Desenli Elbise",
+      "slug": "003-kabartma-cicek-desenli-elbise",
+      "description": "Kabartmalı çiçek desenli dokulu kumaşıyla dikkat çeken bu gömlek yaka elbise, belde ayarlanabilir. Tam kalıptır, astarlıdır.",
+      "price": 3600,
+      "discountPrice": 3200,
+      "category": "Elbise",
+      "sizes": [
+        "36",
+        "38",
+        "40",
+        "42"
+      ],
+      "colors": [
+        "Ekru / Bej",
+        "Pudra",
+        "Siyah"
+      ],
+      "colorVariants": [
+        {
+          "color": "Ekru / Bej",
+          "sizes": [
+            "36",
+            "38"
+          ]
+        },
+        {
+          "color": "Pudra",
+          "sizes": [
+            "38",
+            "40"
+          ]
+        },
+        {
+          "color": "Siyah",
+          "sizes": [
+            "40",
+            "42"
+          ]
+        }
+      ],
+      "imageUrl": "/products/003-kabartma-cicek-desenli-elbise.jpg",
+      "images": [
+        "/products/003-kabartma-cicek-desenli-elbise.jpg",
+        "/products/005-ozel-seri-elbise.jpg",
+        "/products/gupurlu-elbise.jpg"
+      ],
+      "inStock": true,
+      "isFeatured": true,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49407822"
+    },
+    {
+      "id": "mb-04",
+      "boutiqueId": "b_misbetyy",
+      "title": "Etekli Takım",
+      "slug": "etekli-takim",
+      "description": "Zarif silüetli etek ve uyumlu üst parça ile davetlerin ve özel buluşmaların vazgeçilmez tasarımı.",
+      "price": 3500,
+      "discountPrice": 3200,
+      "category": "Takım",
+      "sizes": [
+        "38",
+        "40",
+        "42",
+        "44"
+      ],
+      "colors": [
+        "Krem",
+        "Haki",
+        "Siyah"
+      ],
+      "colorVariants": [
+        {
+          "color": "Krem",
+          "sizes": [
+            "38",
+            "40"
+          ]
+        },
+        {
+          "color": "Haki",
+          "sizes": [
+            "40",
+            "42"
+          ]
+        },
+        {
+          "color": "Siyah",
+          "sizes": [
+            "42",
+            "44"
+          ]
+        }
+      ],
+      "imageUrl": "/products/etekli-takim.jpg",
+      "images": [
+        "/products/etekli-takim.jpg",
+        "/products/tas-islemeli-pantolonlu-takim.jpg"
+      ],
+      "inStock": true,
+      "isFeatured": false,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49402519"
+    },
+    {
+      "id": "mb-05",
+      "boutiqueId": "b_misbetyy",
+      "title": "005 Özel Seri Elbise",
+      "slug": "005-ozel-seri-elbise",
+      "description": "Akıcı kumaş yapısı, dökümlü boy kesimi ve modern detaylarıyla zarafeti ön plana çıkaran özel tasarım elbise.",
+      "price": 3400,
+      "discountPrice": 3000,
+      "category": "Elbise",
+      "sizes": [
+        "36",
+        "38",
+        "40",
+        "42",
+        "44"
+      ],
+      "colors": [
+        "Zümrüt Yeşili",
+        "Bordo",
+        "Siyah"
+      ],
+      "colorVariants": [
+        {
+          "color": "Zümrüt Yeşili",
+          "sizes": [
+            "36",
+            "38"
+          ]
+        },
+        {
+          "color": "Bordo",
+          "sizes": [
+            "38",
+            "40",
+            "42"
+          ]
+        },
+        {
+          "color": "Siyah",
+          "sizes": [
+            "40",
+            "42",
+            "44"
+          ]
+        }
+      ],
+      "imageUrl": "/products/005-ozel-seri-elbise.jpg",
+      "images": [
+        "/products/005-ozel-seri-elbise.jpg",
+        "/products/003-kabartma-cicek-desenli-elbise.jpg"
+      ],
+      "inStock": true,
+      "isFeatured": true,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49425670"
+    },
+    {
+      "id": "mb-06",
+      "boutiqueId": "b_misbetyy",
+      "title": "006 Spor İkili Takım",
+      "slug": "006-spor-ikili-takim",
+      "description": "Günlük şıklık ve konforu bir arada sunan, kaliteli kumaş dokusuyla formunu koruyan ikili spor takım.",
+      "price": 3100,
+      "discountPrice": 2750,
+      "category": "Takım",
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "colors": [
+        "Taş",
+        "Gri Melanj",
+        "Siyah"
+      ],
+      "colorVariants": [
+        {
+          "color": "Taş",
+          "sizes": [
+            "S",
+            "M"
+          ]
+        },
+        {
+          "color": "Gri Melanj",
+          "sizes": [
+            "M",
+            "L"
+          ]
+        },
+        {
+          "color": "Siyah",
+          "sizes": [
+            "L",
+            "XL"
+          ]
+        }
+      ],
+      "imageUrl": "/products/006-spor-ikili-takim.jpg",
+      "images": [
+        "/products/006-spor-ikili-takim.jpg",
+        "/products/001-spor-ikili-takim.jpg"
+      ],
+      "inStock": true,
+      "isFeatured": true,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49402883"
+    },
+    {
+      "id": "mb-07",
+      "boutiqueId": "b_misbetyy",
+      "title": "Taş İşlemeli Pantolonlu Takım",
+      "slug": "tas-islemeli-pantolonlu-takim",
+      "description": "Zarif taş işleme detaylı üst ve dökümlü pantolonuyla hem şık hem asil bir duruş sergileyen takım.",
+      "price": 2900,
+      "discountPrice": 2600,
+      "category": "Takım",
+      "sizes": [
+        "38",
+        "40",
+        "42",
+        "44"
+      ],
+      "colors": [
+        "Ekru",
+        "Siyah"
+      ],
+      "imageUrl": "/products/tas-islemeli-pantolonlu-takim.jpg",
+      "inStock": true,
+      "isFeatured": false,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49402229"
+    },
+    {
+      "id": "mb-08",
+      "boutiqueId": "b_misbetyy",
+      "title": "002 İpek Kupra Gömlek / Tunik",
+      "slug": "002-ipek-kupra-gomlek",
+      "description": "İpek kupra kumaş, ön kısımda transparan şifon detaylarla birleşip modern bir hava kazandırıyor. Tunik boy: 80 cm.",
+      "price": 2700,
+      "discountPrice": 2400,
+      "category": "Gömlek & Tunik",
+      "sizes": [
+        "36",
+        "38",
+        "40",
+        "42",
+        "44"
+      ],
+      "colors": [
+        "Krem / Beyaz",
+        "Bej",
+        "Siyah"
+      ],
+      "imageUrl": "/products/002-ipek-kupra-gomlek.jpg",
+      "inStock": true,
+      "isFeatured": true,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49407353"
+    },
+    {
+      "id": "mb-09",
+      "boutiqueId": "b_misbetyy",
+      "title": "Güpürlü Elbise",
+      "slug": "gupurlu-elbise",
+      "description": "Romantik güpür dantel işlemeli, astarlı ve şık davet elbisesi.",
+      "price": 2800,
+      "discountPrice": 2400,
+      "category": "Elbise",
+      "sizes": [
+        "36",
+        "38",
+        "40",
+        "42"
+      ],
+      "colors": [
+        "Beyaz / Kırık Beyaz",
+        "Pudra"
+      ],
+      "imageUrl": "/products/gupurlu-elbise.jpg",
+      "inStock": true,
+      "isFeatured": false,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49392994"
+    },
+    {
+      "id": "mb-10",
+      "boutiqueId": "b_misbetyy",
+      "title": "001 Spor İkili Takım",
+      "slug": "001-spor-ikili-takim",
+      "description": "Rahat kesim, dinamik çizgili spor tarz ikili günlük takım.",
+      "price": 1900,
+      "discountPrice": 1600,
+      "category": "Takım",
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "colors": [
+        "Siyah / Beyaz Şerit",
+        "Lacivert"
+      ],
+      "imageUrl": "/products/001-spor-ikili-takim.jpg",
+      "inStock": true,
+      "isFeatured": false,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49399232"
+    },
+    {
+      "id": "mb-11",
+      "boutiqueId": "b_misbetyy",
+      "title": "Müslin Elbise",
+      "slug": "muslin-elbise",
+      "description": "%100 doğal pamuk müslin kumaş, hafif, nefes alan ve terletmeyen yazlık elbise.",
+      "price": 1250,
+      "discountPrice": 1000,
+      "category": "Elbise",
+      "sizes": [
+        "Standart (36-42)"
+      ],
+      "colors": [
+        "Toprak",
+        "Haki",
+        "Beyaz",
+        "Hardal"
+      ],
+      "imageUrl": "/products/muslin-elbise.jpg",
+      "inStock": true,
+      "isFeatured": true,
+      "shopierUrl": "https://www.shopier.com/misbetyy/49401128"
+    }
+  ]
+}

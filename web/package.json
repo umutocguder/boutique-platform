@@ -9,6 +9,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "backup": "node scripts/backupBoutiqueData.mjs",
+    "prebuild": "node scripts/backupBoutiqueData.mjs",
     "test": "node --test 'tests/**/*.test.ts'"
   },
   "dependencies": {

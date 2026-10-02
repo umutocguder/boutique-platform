@@ -1,0 +1,20 @@
+[
+  {
+    "timestamp": "2026-10-02T21:27:34.263Z",
+    "productsCount": 11,
+    "boutiqueName": "Miss Betyy",
+    "sha256": "c0c8d1b3386e630e72fa47a2ed94ec849a5ef87656e78e20d6bba32ebc0efd2e",
+    "fileSize": 13323,
+    "backupFile": "boutique_backup_2026-10-02T21-27-34-262Z.json",
+    "latestBackupFile": "boutique_latest_backup.json"
+  },
+  {
+    "timestamp": "2026-10-02T21:27:33.926Z",
+    "productsCount": 11,
+    "boutiqueName": "Miss Betyy",
+    "sha256": "2b30b93be57fd2d935dde51d9f4c109649bb064994b02cc515a92d231f89111f",
+    "fileSize": 13323,
+    "backupFile": "boutique_backup_2026-10-02T21-27-33-926Z.json",
+    "latestBackupFile": "boutique_latest_backup.json"
+  }
+]

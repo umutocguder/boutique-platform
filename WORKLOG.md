@@ -4,6 +4,33 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-03 00:28] Zorunlu Otonom Backend ve Veri Yedekleme Standardı Uygulaması
+- **Görev ve Amaç**:
+  - Global kural standardı (Madde 17) uyarınca butik ürün ve ayar verilerinin otonom yedekleme altyapısının kurulması.
+  - Sistemin kullanıcı müdahalesi olmadan derleme öncesi (`prebuild`), test öncesi ve tetikleyicilerle otomatik snapshot oluşturması.
+- **Teknik Kararlar ve Mimari Değişiklikler**:
+  1. **Yedekleme Servisi (`web/src/lib/backup-service.ts`)**:
+     - `createBoutiqueBackup()`, `verifyBoutiqueBackupIntegrity()`, `restoreBoutiqueFromBackup()` fonksiyonları eklendi.
+     - SHA-256 bütünlük kontrolü ve `boutique_checksums.json` denetim kaydı oluşturuldu (maks. 30 kayıt döngüsü).
+     - Zaman damgalı anlık görüntüler (`boutique_backup_*.json`) ve `boutique_latest_backup.json` üretimi sağlandı.
+  2. **Otomasyon Betiği ve Kanca (`scripts/backupBoutiqueData.mjs`)**:
+     - `npm run backup` ve `prebuild` hook'u ile Vercel/Next derlemesi öncesinde otomatik veri yedekleme sağlandı.
+  3. **Git ve Dizin Hijyeni (`.gitignore`)**:
+     - Zaman damgalı yedekler `.gitignore`'a eklendi; en güncel yedek ve denetim logu repoda güvenceye alındı.
+  4. **Otomatik Testler (`web/tests/backup.test.ts`)**:
+     - Snapshot üretimi, SHA-256 doğrulama, bütünlük kontrolü ve yedekten geri yükleme testleri yazıldı.
+- **Etkilenen Dosyalar**:
+  - [web/src/lib/backup-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/backup-service.ts)
+  - [web/scripts/backupBoutiqueData.mjs](file:///Users/umut/mycodespaces/boutique-platform/web/scripts/backupBoutiqueData.mjs)
+  - [web/tests/backup.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/backup.test.ts)
+  - [web/package.json](file:///Users/umut/mycodespaces/boutique-platform/web/package.json)
+  - [.gitignore](file:///Users/umut/mycodespaces/boutique-platform/.gitignore)
+- **Mevcut Durum ve Doğrulama**:
+  - `npm test`: 38/38 birim testi %100 BAŞARILI.
+  - Yedekleme bütünlüğü ve SHA-256 hash doğrulaması teyit edildi.
+
+---
+
 ### [2026-10-01 08:16] Trello Görev Çözümü: Ürün Yükleme, Kaydetme ve Silme Kalıcılığı (IndexedDB + Sunucu Senkronizasyonu)
 - **Görev ve Amaç**:
   - Trello `MissBetyy` panosundaki açık kart: `msJQSUpL` - *"Sayfaya yükleme yaptıktan sonra kaydetmeme rağmen ürünler siliniyor. Ayrıca şuan sayfaya yüklenmiş ürünleri silemiyorum tekrar yükleniyor"*
