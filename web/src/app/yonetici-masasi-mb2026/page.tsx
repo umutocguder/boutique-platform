@@ -42,7 +42,9 @@ import {
 import Link from "next/link";
 import { 
   getBoutiqueSettings, 
+  getBoutiqueSettingsAsync,
   saveBoutiqueSettings, 
+  saveBoutiqueSettingsAsync,
   getStoreProducts, 
   getStoreProductsAsync,
   saveStoreProducts, 
@@ -90,6 +92,7 @@ export default function AdminPage() {
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string>("");
+  const [isSavingSettings, setIsSavingSettings] = useState<boolean>(false);
 
   // Product modal / editing
   const [editingProduct, setEditingProduct] = useState<StoreProduct | null>(null);
@@ -365,6 +368,11 @@ export default function AdminPage() {
         .catch(() => {});
 
       setSettings(getBoutiqueSettings());
+      getBoutiqueSettingsAsync().then((loaded) => {
+        if (loaded) {
+          setSettings(loaded);
+        }
+      });
       setProducts(getStoreProducts());
       getStoreProductsAsync().then((prods) => {
         if (Array.isArray(prods)) {
@@ -414,53 +422,59 @@ export default function AdminPage() {
   };
 
   // 4. Save Settings Handler
-  const handleSaveSettings = () => {
-    const sanitized: BoutiqueSettings = {
-      ...settings,
-      name: sanitizeInput(settings.name),
-      tagline: sanitizeInput(settings.tagline),
-      description: sanitizeInput(settings.description),
-      phone: sanitizeInput(settings.phone),
-      whatsappNumber: sanitizeInput(settings.whatsappNumber),
-      instagramHandle: sanitizeInput(settings.instagramHandle),
-      address: sanitizeInput(settings.address || ""),
-      openingHours: sanitizeInput(settings.openingHours || ""),
-      announcement: {
-        ...settings.announcement,
-        text: sanitizeInput(settings.announcement.text),
-        badge: sanitizeInput(settings.announcement.badge || ""),
-        linkText: sanitizeInput(settings.announcement.linkText || "")
-      },
-      ticker: {
-        ...settings.ticker,
-        text: sanitizeInput(settings.ticker.text)
-      },
-      heroBanner: settings.heroBanner ? {
-        ...settings.heroBanner,
-        imageUrl: settings.heroBanner.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg",
-        badge: sanitizeInput(settings.heroBanner.badge || ""),
-        title: sanitizeInput(settings.heroBanner.title || ""),
-        subtitle: sanitizeInput(settings.heroBanner.subtitle || ""),
-        shopierLinkText: sanitizeInput(settings.heroBanner.shopierLinkText || ""),
-        shopierLinkUrl: settings.heroBanner.shopierLinkUrl || "",
-        categoryButtonText: sanitizeInput(settings.heroBanner.categoryButtonText || ""),
-        categoryButtonCategory: settings.heroBanner.categoryButtonCategory || "Takım"
-      } : DEFAULT_BOUTIQUE_SETTINGS.heroBanner,
-      showcases: (settings.showcases && settings.showcases.length > 0 ? settings.showcases : DEFAULT_BOUTIQUE_SETTINGS.showcases).map((sc) => ({
-        ...sc,
-        imageUrl: sc.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg",
-        badge: sanitizeInput(sc.badge || ""),
-        title: sanitizeInput(sc.title || ""),
-        subtitle: sanitizeInput(sc.subtitle || ""),
-        actionText: sanitizeInput(sc.actionText || ""),
-        category: sc.category || "Elbise"
-      }))
-    };
+  const handleSaveSettings = async (customToastMsg?: string) => {
+    setIsSavingSettings(true);
+    try {
+      const sanitized: BoutiqueSettings = {
+        ...settings,
+        name: sanitizeInput(settings.name || ""),
+        tagline: sanitizeInput(settings.tagline || ""),
+        description: sanitizeInput(settings.description || ""),
+        phone: sanitizeInput(settings.phone || ""),
+        whatsappNumber: sanitizeInput(settings.whatsappNumber || ""),
+        instagramHandle: sanitizeInput(settings.instagramHandle || ""),
+        address: sanitizeInput(settings.address || ""),
+        openingHours: sanitizeInput(settings.openingHours || ""),
+        announcement: {
+          ...settings.announcement,
+          text: sanitizeInput(settings.announcement?.text || ""),
+          badge: sanitizeInput(settings.announcement?.badge || ""),
+          linkText: sanitizeInput(settings.announcement?.linkText || ""),
+          linkUrl: settings.announcement?.linkUrl || "https://www.shopier.com/misbetyy"
+        },
+        ticker: {
+          ...settings.ticker,
+          text: sanitizeInput(settings.ticker?.text || "")
+        },
+        heroBanner: settings.heroBanner ? {
+          ...settings.heroBanner,
+          imageUrl: settings.heroBanner.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg",
+          badge: sanitizeInput(settings.heroBanner.badge || ""),
+          title: sanitizeInput(settings.heroBanner.title || ""),
+          subtitle: sanitizeInput(settings.heroBanner.subtitle || ""),
+          shopierLinkText: sanitizeInput(settings.heroBanner.shopierLinkText || ""),
+          shopierLinkUrl: settings.heroBanner.shopierLinkUrl || "",
+          categoryButtonText: sanitizeInput(settings.heroBanner.categoryButtonText || ""),
+          categoryButtonCategory: settings.heroBanner.categoryButtonCategory || "Takım"
+        } : DEFAULT_BOUTIQUE_SETTINGS.heroBanner,
+        showcases: (settings.showcases && settings.showcases.length > 0 ? settings.showcases : DEFAULT_BOUTIQUE_SETTINGS.showcases).map((sc) => ({
+          ...sc,
+          imageUrl: sc.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg",
+          badge: sanitizeInput(sc.badge || ""),
+          title: sanitizeInput(sc.title || ""),
+          subtitle: sanitizeInput(sc.subtitle || ""),
+          actionText: sanitizeInput(sc.actionText || ""),
+          category: sc.category || "Elbise"
+        }))
+      };
 
-    saveBoutiqueSettings(sanitized);
-    setSettings(sanitized);
-    logger.trackAdminAction("ADMIN_SAVE_SETTINGS", { name: sanitized.name });
-    showSuccessToast("Vitrin ayarları başarıyla kaydedildi!");
+      await saveBoutiqueSettingsAsync(sanitized);
+      setSettings(sanitized);
+      logger.trackAdminAction("ADMIN_SAVE_SETTINGS", { name: sanitized.name });
+      showSuccessToast(customToastMsg || "Vitrin ayarları başarıyla kaydedildi!");
+    } finally {
+      setIsSavingSettings(false);
+    }
   };
 
   // 5. Product Save Handler
@@ -765,54 +779,67 @@ export default function AdminPage() {
         )}
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-stone-200 pb-3">
-          <button
-            onClick={() => setActiveTab("storefront")}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "storefront"
-                ? "bg-stone-900 text-white shadow-xs"
-                : "bg-white text-stone-700 hover:bg-stone-200"
-            }`}
-          >
-            <Sliders className="w-4 h-4" />
-            <span>Duyuru & Kayan Yazı</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setActiveTab("storefront")}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === "storefront"
+                  ? "bg-stone-900 text-white shadow-xs"
+                  : "bg-white text-stone-700 hover:bg-stone-200"
+              }`}
+            >
+              <Sliders className="w-4 h-4" />
+              <span>Duyuru & Kayan Yazı</span>
+            </button>
 
-          <button
-            onClick={() => setActiveTab("contact")}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "contact"
-                ? "bg-stone-900 text-white shadow-xs"
-                : "bg-white text-stone-700 hover:bg-stone-200"
-            }`}
-          >
-            <Settings className="w-4 h-4" />
-            <span>Mağaza & İletişim</span>
-          </button>
+            <button
+              onClick={() => setActiveTab("contact")}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === "contact"
+                  ? "bg-stone-900 text-white shadow-xs"
+                  : "bg-white text-stone-700 hover:bg-stone-200"
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+              <span>Mağaza & İletişim</span>
+            </button>
 
-          <button
-            onClick={() => setActiveTab("products")}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "products"
-                ? "bg-stone-900 text-white shadow-xs"
-                : "bg-white text-stone-700 hover:bg-stone-200"
-            }`}
-          >
-            <Package className="w-4 h-4" />
-            <span>Ürün Kataloğu ({products.length})</span>
-          </button>
+            <button
+              onClick={() => setActiveTab("products")}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === "products"
+                  ? "bg-stone-900 text-white shadow-xs"
+                  : "bg-white text-stone-700 hover:bg-stone-200"
+              }`}
+            >
+              <Package className="w-4 h-4" />
+              <span>Ürün Kataloğu ({products.length})</span>
+            </button>
 
-          <button
-            onClick={() => setActiveTab("telemetry")}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "telemetry"
-                ? "bg-stone-900 text-white shadow-xs"
-                : "bg-white text-stone-700 hover:bg-stone-200"
-            }`}
-          >
-            <Activity className="w-4 h-4" />
-            <span>Google Telemetri & Loglar</span>
-          </button>
+            <button
+              onClick={() => setActiveTab("telemetry")}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === "telemetry"
+                  ? "bg-stone-900 text-white shadow-xs"
+                  : "bg-white text-stone-700 hover:bg-stone-200"
+              }`}
+            >
+              <Activity className="w-4 h-4" />
+              <span>Google Telemetri & Loglar</span>
+            </button>
+          </div>
+
+          {(activeTab === "storefront" || activeTab === "contact") && (
+            <button
+              onClick={() => handleSaveSettings(activeTab === "storefront" ? "Vitrin ayarları başarıyla kaydedildi!" : "İletişim bilgileri başarıyla kaydedildi!")}
+              disabled={isSavingSettings}
+              className="ml-auto bg-stone-900 hover:bg-stone-800 text-white font-bold py-2 px-4 rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSavingSettings ? "Kaydediliyor..." : "Ayarları Kaydet"}</span>
+            </button>
+          )}
         </div>
 
         {/* ================= TAB 1: STOREFRONT & ANNOUNCEMENT ================= */}
@@ -873,13 +900,18 @@ export default function AdminPage() {
                   </label>
                   <input
                     type="text"
-                    value={settings.announcement.text}
+                    value={settings.announcement?.text || ""}
                     onChange={(e) =>
                       setSettings({
                         ...settings,
                         announcement: { ...settings.announcement, text: e.target.value }
                       })
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        handleSaveSettings("Üst duyuru metni başarıyla kaydedildi ve vitrinde yayına alındı!");
+                      }
+                    }}
                     placeholder="TÜM TÜRKİYE'YE AYNI GÜN KARGO..."
                     className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
                   />
@@ -891,13 +923,18 @@ export default function AdminPage() {
                   </label>
                   <input
                     type="text"
-                    value={settings.announcement.linkText || ""}
+                    value={settings.announcement?.linkText || ""}
                     onChange={(e) =>
                       setSettings({
                         ...settings,
                         announcement: { ...settings.announcement, linkText: e.target.value }
                       })
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        handleSaveSettings("Üst duyuru metni başarıyla kaydedildi ve vitrinde yayına alındı!");
+                      }
+                    }}
                     placeholder="Shopier'de İncele"
                     className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
                   />
@@ -909,17 +946,37 @@ export default function AdminPage() {
                   </label>
                   <input
                     type="text"
-                    value={settings.announcement.linkUrl || ""}
+                    value={settings.announcement?.linkUrl || ""}
                     onChange={(e) =>
                       setSettings({
                         ...settings,
                         announcement: { ...settings.announcement, linkUrl: e.target.value }
                       })
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        handleSaveSettings("Üst duyuru metni başarıyla kaydedildi ve vitrinde yayına alındı!");
+                      }
+                    }}
                     placeholder="https://www.shopier.com/misbetyy"
                     className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
                   />
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-4 border-t border-stone-100">
+                <p className="text-[11px] text-stone-500">
+                  Duyuru metnini güncelledikten sonra tek tıkla kaydedebilirsiniz. (Enter tuşu ile de anında kaydeder)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleSaveSettings("Üst duyuru metni başarıyla kaydedildi ve vitrinde yayına alındı!")}
+                  disabled={isSavingSettings}
+                  className="bg-[#701238] hover:bg-[#5a0e2d] text-white font-bold py-2 px-5 rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{isSavingSettings ? "Kaydediliyor..." : "Duyuru Metnini Kaydet"}</span>
+                </button>
               </div>
             </div>
 
@@ -965,6 +1022,21 @@ export default function AdminPage() {
                   }
                   className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
                 />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-4 border-t border-stone-100">
+                <p className="text-[11px] text-stone-500">
+                  Kayan yazı şeridi anasayfada logonun hemen altındaki pembe şeritte akar.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleSaveSettings("Kayan yazı metni başarıyla kaydedildi ve vitrinde yayına alındı!")}
+                  disabled={isSavingSettings}
+                  className="bg-[#d82b7d] hover:bg-[#c2256b] text-white font-bold py-2 px-5 rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{isSavingSettings ? "Kaydediliyor..." : "Kayan Yazıyı Kaydet"}</span>
+                </button>
               </div>
             </div>
 
@@ -1440,11 +1512,12 @@ export default function AdminPage() {
             {/* Save Button */}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
-                onClick={handleSaveSettings}
-                className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-6 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer"
+                onClick={() => handleSaveSettings("Vitrin ayarları başarıyla kaydedildi!")}
+                disabled={isSavingSettings}
+                className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-6 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
-                <span>Vitrin Ayarlarını Kaydet</span>
+                <span>{isSavingSettings ? "Kaydediliyor..." : "Vitrin Ayarlarını Kaydet"}</span>
               </button>
             </div>
           </div>
@@ -1551,11 +1624,12 @@ export default function AdminPage() {
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-stone-100">
               <button
-                onClick={handleSaveSettings}
-                className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-6 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer"
+                onClick={() => handleSaveSettings("İletişim bilgileri başarıyla kaydedildi!")}
+                disabled={isSavingSettings}
+                className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-6 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
-                <span>İletişim Bilgilerini Kaydet</span>
+                <span>{isSavingSettings ? "Kaydediliyor..." : "İletişim Bilgilerini Kaydet"}</span>
               </button>
             </div>
           </div>

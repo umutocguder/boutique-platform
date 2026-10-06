@@ -33,6 +33,7 @@ import {
 import Link from "next/link";
 import { 
   getBoutiqueSettings, 
+  getBoutiqueSettingsAsync,
   getStoreProducts, 
   getStoreProductsAsync,
   calculateDiscountPercent, 
@@ -107,12 +108,21 @@ export default function StorefrontView() {
     const loadStoreData = async () => {
       setSettings(getBoutiqueSettings());
       try {
-        const loaded = await getStoreProductsAsync();
+        const [loadedSettings, loadedProds] = await Promise.allSettled([
+          getBoutiqueSettingsAsync(),
+          getStoreProductsAsync()
+        ]);
         if (isMounted) {
-          setProducts(loaded);
+          if (loadedSettings.status === "fulfilled" && loadedSettings.value) {
+            setSettings(loadedSettings.value);
+          }
+          if (loadedProds.status === "fulfilled" && loadedProds.value) {
+            setProducts(loadedProds.value);
+          }
         }
       } catch (e) {
         if (isMounted) {
+          setSettings(getBoutiqueSettings());
           setProducts(getStoreProducts());
         }
       }

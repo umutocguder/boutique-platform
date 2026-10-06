@@ -4,6 +4,27 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-06 16:35] Trello Görevi Çözümü: Duyuru Metni Kaydetme Kalıcılığı ve Çok Katmanlı Ayar Yönetimi (Multi-Tier Settings Persistence)
+- **Görev ve Amaç**:
+  - Trello `MissBetyy` panosundaki açık kartın çözülmesi:
+    - `XxcM2G92` (`6ac4f3405f46ea7d98cf7c70`): *"Duyuru metni yazısını değiştirip kaydediyorum. Eski haline dönüyor güncelleme yapmıyor"*
+- **Kök Nedenler ve Mimari Çözüm**:
+  1. **Sunucu Kalıcılığı Eksikliği (`/api/settings` route'unun olmaması)**: Ayarlar daha önce yalnızca istemci tarayıcısının `localStorage`'ında saklanıyordu. Başka bir sekme/tarayıcı/cihaz açıldığında veya sayfa sıfırlandığında varsayılan fabrika ayarlarına (`DEFAULT_BOUTIQUE_SETTINGS`) geri dönüyordu. Yeni `/api/settings` GET, POST, DELETE uç noktası inşa edildi; çok katmanlı sunucu kalıcılığı (`.data/settings.json`, `os.tmpdir()/misbetyy_settings.json` ve bellek içi önbellek) sağlandı.
+  2. **`localStorage` Kota Aşımı ve Sessiz Hata**: Ürün ve görsel yüklemelerinden dolayı `localStorage` kotası dolduğunda `localStorage.setItem` hata fırlatıyor ve IndexedDB'ye yazmadan düşüyordu. `saveBoutiqueSettingsAsync` ve `getBoutiqueSettingsAsync` geliştirilerek birincil depolama alanı olarak sınırsız IndexedDB belirlendi; `mergeWithDefaultSettings` ile eksik alt alanlar güvenle birleştirildi.
+  3. **Yönetici Masası UX / Kaydetme Butonu Erişilebilirliği**: Vitrin Ayarları sekmesinde duyuru metni en tepedeyken, kaydet butonu 600 satır aşağıda banner ve vitrin kartlarının altındaydı. "Üst Kampanya Duyuru Barı" ve "Kayan Yazı Şeridi" kartlarının içine anında inline "Duyuru Metnini Kaydet" ve "Kayan Yazıyı Kaydet" butonları, Enter tuşu desteği ve sekmelerin üstüne hızlı kaydet butonu eklendi.
+- **Etkilenen Dosyalar**:
+  - `web/src/app/api/settings/route.ts` (Yeni eklendi)
+  - `web/src/lib/store-service.ts`
+  - `web/src/components/storefront-view.tsx`
+  - `web/src/app/yonetici-masasi-mb2026/page.tsx`
+  - `web/tests/storefront.test.ts`
+- **Doğrulama ve Testler**:
+  - `npm test`: **44/44 test eksiksiz geçti (%100 Başarı).**
+  - `npx tsc --noEmit`: 0 TypeScript hatası.
+  - `npm run build`: Next.js 15.3.9 production derlemesi ve prebuild yedekleme 0 hata ile tamamlandı (`/api/settings` dahil).
+
+---
+
 ### [2026-10-06 16:20] Trello Görevleri Çözümü: Ürün Kaydetme Kalıcılığı, Kargo Bedava Rozet Kontrolü ve Vitrin Anasayfa/Banner Görsel Yönetimi
 - **Görev ve Amaç**:
   - Trello `MissBetyy` panosundaki 3 açık kartın eksiksiz çözülmesi:

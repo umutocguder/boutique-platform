@@ -367,6 +367,7 @@ export const DEFAULT_STORE_PRODUCTS: StoreProduct[] = [
 ];
 
 const SETTINGS_STORAGE_KEY = "misbetyy_boutique_settings";
+const SETTINGS_CUSTOMIZED_KEY = "misbetyy_settings_customized";
 const PRODUCTS_STORAGE_KEY = "misbetyy_products_catalog";
 const CATALOG_CUSTOMIZED_KEY = "misbetyy_catalog_customized";
 
@@ -445,34 +446,145 @@ export async function idbDelete(key: string): Promise<void> {
 }
 
 let inMemoryProductsCache: StoreProduct[] | null = null;
+let inMemorySettingsCache: BoutiqueSettings | null = null;
 
 export function isCatalogCustomized(): boolean {
   if (typeof window === "undefined") return false;
   return localStorage.getItem(CATALOG_CUSTOMIZED_KEY) === "true";
 }
 
+export function isSettingsCustomized(): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(SETTINGS_CUSTOMIZED_KEY) === "true";
+}
+
+export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | null): BoutiqueSettings {
+  if (!saved || typeof saved !== "object") return DEFAULT_BOUTIQUE_SETTINGS;
+  return {
+    ...DEFAULT_BOUTIQUE_SETTINGS,
+    ...saved,
+    announcement: {
+      ...DEFAULT_BOUTIQUE_SETTINGS.announcement,
+      ...(saved.announcement || {})
+    },
+    ticker: {
+      ...DEFAULT_BOUTIQUE_SETTINGS.ticker,
+      ...(saved.ticker || {})
+    },
+    heroBanner: saved.heroBanner
+      ? { ...DEFAULT_BOUTIQUE_SETTINGS.heroBanner, ...saved.heroBanner }
+      : DEFAULT_BOUTIQUE_SETTINGS.heroBanner,
+    showcases: Array.isArray(saved.showcases) && saved.showcases.length > 0
+      ? saved.showcases
+      : DEFAULT_BOUTIQUE_SETTINGS.showcases
+  };
+}
+
 export function getBoutiqueSettings(): BoutiqueSettings {
   if (typeof window === "undefined") {
     return DEFAULT_BOUTIQUE_SETTINGS;
   }
+  if (inMemorySettingsCache !== null) {
+    return inMemorySettingsCache;
+  }
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return DEFAULT_BOUTIQUE_SETTINGS;
-    return { ...DEFAULT_BOUTIQUE_SETTINGS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    const merged = mergeWithDefaultSettings(parsed);
+    inMemorySettingsCache = merged;
+    return merged;
   } catch {
     return DEFAULT_BOUTIQUE_SETTINGS;
   }
 }
 
-export function saveBoutiqueSettings(settings: BoutiqueSettings): void {
+export async function getBoutiqueSettingsAsync(): Promise<BoutiqueSettings> {
+  if (typeof window === "undefined") return DEFAULT_BOUTIQUE_SETTINGS;
+
+  const isCustomizedLocally = isSettingsCustomized();
+
+  // 1. Check inMemorySettingsCache
+  if (inMemorySettingsCache !== null) {
+    return inMemorySettingsCache;
+  }
+
+  // 2. Check IndexedDB
+  const idbSettings = await idbGet<BoutiqueSettings>(SETTINGS_STORAGE_KEY);
+  if (idbSettings && typeof idbSettings === "object") {
+    const merged = mergeWithDefaultSettings(idbSettings);
+    inMemorySettingsCache = merged;
+    return merged;
+  }
+
+  // 3. Check localStorage
+  const localSettings = getBoutiqueSettings();
+  if (isCustomizedLocally && localSettings) {
+    inMemorySettingsCache = localSettings;
+    await idbSet(SETTINGS_STORAGE_KEY, localSettings);
+    return localSettings;
+  }
+
+  // 4. Try fetching from Server API
+  try {
+    const res = await fetch("/api/settings", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.settings && (data.customized === true || isCustomizedLocally)) {
+        const merged = mergeWithDefaultSettings(data.settings);
+        inMemorySettingsCache = merged;
+        await idbSet(SETTINGS_STORAGE_KEY, merged);
+        try {
+          localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
+          localStorage.setItem(SETTINGS_CUSTOMIZED_KEY, "true");
+        } catch {
+          // Quota safe
+        }
+        return merged;
+      }
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
+  return localSettings;
+}
+
+export async function saveBoutiqueSettingsAsync(settings: BoutiqueSettings, syncServer = true): Promise<void> {
   if (typeof window === "undefined") return;
+
+  inMemorySettingsCache = settings;
+
+  try {
+    localStorage.setItem(SETTINGS_CUSTOMIZED_KEY, "true");
+  } catch {
+    // Non-blocking
+  }
+
+  // 1. Always save full payload to IndexedDB (virtually unlimited capacity)
+  await idbSet(SETTINGS_STORAGE_KEY, settings);
+
+  // 2. Save to localStorage with graceful fallback
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-    idbSet(SETTINGS_STORAGE_KEY, settings);
-    window.dispatchEvent(new Event("misbetyy_store_updated"));
-  } catch (err) {
-    console.error("Failed to save boutique settings:", err);
+  } catch (quotaError) {
+    console.warn("localStorage quota exceeded for settings, indexedDB is primary:", quotaError);
   }
+
+  window.dispatchEvent(new Event("misbetyy_store_updated"));
+
+  // 3. Sync to server in background
+  if (syncServer) {
+    fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings })
+    }).catch(() => {});
+  }
+}
+
+export function saveBoutiqueSettings(settings: BoutiqueSettings, syncServer = true): void {
+  saveBoutiqueSettingsAsync(settings, syncServer);
 }
 
 export function getStoreProducts(): StoreProduct[] {
@@ -592,14 +704,17 @@ export function saveStoreProducts(products: StoreProduct[], syncServer = true): 
 export function resetStoreToDefaults(): void {
   if (typeof window === "undefined") return;
   inMemoryProductsCache = null;
+  inMemorySettingsCache = null;
   try {
     localStorage.removeItem(SETTINGS_STORAGE_KEY);
+    localStorage.removeItem(SETTINGS_CUSTOMIZED_KEY);
     localStorage.removeItem(PRODUCTS_STORAGE_KEY);
     localStorage.removeItem(CATALOG_CUSTOMIZED_KEY);
     idbDelete(PRODUCTS_STORAGE_KEY);
     idbDelete(SETTINGS_STORAGE_KEY);
     window.dispatchEvent(new Event("misbetyy_store_updated"));
     fetch("/api/products?reset=true", { method: "DELETE" }).catch(() => {});
+    fetch("/api/settings?reset=true", { method: "DELETE" }).catch(() => {});
   } catch (err) {
     console.error("Failed to reset store to defaults:", err);
   }

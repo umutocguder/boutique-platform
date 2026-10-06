@@ -104,6 +104,7 @@ import {
   calculateDiscountPercent, 
   DEFAULT_STORE_PRODUCTS, 
   DEFAULT_BOUTIQUE_SETTINGS,
+  mergeWithDefaultSettings,
   EXISTING_CATALOG_IMAGES,
   isValidProductImageUrl,
   type StoreProduct
@@ -569,6 +570,44 @@ test('Product Persistence: server cold start with uncustomized data does not wip
   assert.strictEqual(resolved[0].freeShipping, false);
 });
 
+test('Announcement Text Persistence: mergeWithDefaultSettings retains customized announcement text and properties', () => {
+  const customSaved = {
+    announcement: {
+      enabled: true,
+      text: 'HAFTA SONUNA ÖZEL TÜM ALIŞVERİŞLERDE %20 ANINDA İNDİRİM!',
+      badge: 'SÜRPRİZ FIRSAT',
+      linkText: 'Fırsatı Kaçırma',
+      linkUrl: 'https://www.shopier.com/misbetyy'
+    }
+  };
 
+  const merged = mergeWithDefaultSettings(customSaved as any);
+  assert.strictEqual(merged.announcement.text, 'HAFTA SONUNA ÖZEL TÜM ALIŞVERİŞLERDE %20 ANINDA İNDİRİM!');
+  assert.strictEqual(merged.announcement.badge, 'SÜRPRİZ FIRSAT');
+  assert.strictEqual(merged.announcement.linkText, 'Fırsatı Kaçırma');
+  assert.strictEqual(merged.name, DEFAULT_BOUTIQUE_SETTINGS.name);
+  assert.strictEqual(merged.logoFont, DEFAULT_BOUTIQUE_SETTINGS.logoFont);
+});
 
+test('Announcement Text Persistence: partial announcement update preserves other announcement sub-fields without reverting', () => {
+  const partialSaved = {
+    announcement: {
+      text: 'KONYA İÇİ AYNI GÜN ELDEN TESLİMAT!'
+    }
+  };
 
+  const merged = mergeWithDefaultSettings(partialSaved as any);
+  assert.strictEqual(merged.announcement.text, 'KONYA İÇİ AYNI GÜN ELDEN TESLİMAT!');
+  assert.strictEqual(merged.announcement.enabled, true); // preserved from DEFAULT_BOUTIQUE_SETTINGS
+  assert.strictEqual(merged.announcement.badge, 'FIRSAT'); // preserved from DEFAULT_BOUTIQUE_SETTINGS
+});
+
+test('Settings Persistence: empty or corrupted storage safely defaults to DEFAULT_BOUTIQUE_SETTINGS', () => {
+  const mergedNull = mergeWithDefaultSettings(null);
+  assert.strictEqual(mergedNull.name, 'Miss Betyy Butik');
+  assert.strictEqual(mergedNull.announcement.text, DEFAULT_BOUTIQUE_SETTINGS.announcement.text);
+
+  const mergedEmpty = mergeWithDefaultSettings({} as any);
+  assert.strictEqual(mergedEmpty.name, 'Miss Betyy Butik');
+  assert.strictEqual(mergedEmpty.announcement.text, DEFAULT_BOUTIQUE_SETTINGS.announcement.text);
+});
