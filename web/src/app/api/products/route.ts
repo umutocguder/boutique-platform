@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { StoreProduct, DEFAULT_STORE_PRODUCTS } from "@/lib/store-service";
 import fs from "fs";
 import path from "path";
+import os from "os";
 
 // In-memory cache for serverless environment
 let inMemoryProducts: StoreProduct[] | null = null;
@@ -15,34 +16,41 @@ let hasCustomizedProducts = false;
 
 const DATA_DIR = path.join(process.cwd(), ".data");
 const DATA_FILE = path.join(DATA_DIR, "products.json");
+const TMP_DATA_FILE = path.join(os.tmpdir(), "misbetyy_products.json");
 
 function readStoredProductsFromFile(): { products: StoreProduct[]; customized: boolean } | null {
-  try {
-    if (fs.existsSync(DATA_FILE)) {
-      const content = fs.readFileSync(DATA_FILE, "utf-8");
-      const parsed = JSON.parse(content);
-      if (parsed && Array.isArray(parsed.products)) {
-        return { products: parsed.products, customized: parsed.customized ?? true };
+  for (const filePath of [DATA_FILE, TMP_DATA_FILE]) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const content = fs.readFileSync(filePath, "utf-8");
+        const parsed = JSON.parse(content);
+        if (parsed && Array.isArray(parsed.products)) {
+          return { products: parsed.products, customized: parsed.customized ?? true };
+        }
       }
+    } catch {
+      // Continue to next file
     }
-  } catch {
-    // Fall back gracefully
   }
   return null;
 }
 
 function writeStoredProductsToFile(products: StoreProduct[], customized: boolean): void {
+  const payload = JSON.stringify({ products, customized, updatedAt: new Date().toISOString() }, null, 2);
+
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    fs.writeFileSync(
-      DATA_FILE,
-      JSON.stringify({ products, customized, updatedAt: new Date().toISOString() }, null, 2),
-      "utf-8"
-    );
+    fs.writeFileSync(DATA_FILE, payload, "utf-8");
   } catch {
     // Non-blocking in read-only environments
+  }
+
+  try {
+    fs.writeFileSync(TMP_DATA_FILE, payload, "utf-8");
+  } catch {
+    // Non-blocking
   }
 }
 
@@ -100,6 +108,13 @@ export async function DELETE(req: NextRequest) {
       try {
         if (fs.existsSync(DATA_FILE)) {
           fs.unlinkSync(DATA_FILE);
+        }
+      } catch {
+        // Ignore
+      }
+      try {
+        if (fs.existsSync(TMP_DATA_FILE)) {
+          fs.unlinkSync(TMP_DATA_FILE);
         }
       } catch {
         // Ignore

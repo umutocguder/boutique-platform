@@ -526,35 +526,35 @@ export default function StorefrontView() {
           {/* Main Seasonal Big Banner */}
           <div className="relative rounded-xl overflow-hidden bg-stone-900 h-64 sm:h-80 shadow-md">
             <img
-              src="/products/003-kabartma-cicek-desenli-elbise.jpg"
-              alt="Yeni Sezon"
+              src={settings.heroBanner?.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg"}
+              alt={settings.heroBanner?.title || "Yeni Sezon"}
               className="w-full h-full object-cover object-center opacity-85 hover:scale-102 transition-transform duration-700"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/40 to-transparent p-6 sm:p-12 flex flex-col justify-center text-white">
               <span className="bg-[#d82b7d] text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded w-max tracking-widest mb-3">
-                YENİ SEZON KOLEKSİYONU
+                {settings.heroBanner?.badge || "YENİ SEZON KOLEKSİYONU"}
               </span>
               <h2 className="text-2xl sm:text-4xl font-serif font-black tracking-tight text-white max-w-lg leading-tight">
-                Özel Tasarım Elbiseler & Şık Takımlar
+                {settings.heroBanner?.title || "Özel Tasarım Elbiseler & Şık Takımlar"}
               </h2>
               <p className="text-xs sm:text-sm text-stone-200 mt-2 max-w-md line-clamp-2">
-                Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi.
+                {settings.heroBanner?.subtitle || "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi."}
               </p>
               <div className="flex items-center gap-3 mt-5">
                 <a
-                  href="https://www.shopier.com/misbetyy"
+                  href={settings.heroBanner?.shopierLinkUrl || settings.announcement?.linkUrl || "https://www.shopier.com/misbetyy"}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-md"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
-                  <span>Shopier Mağazasını İncele</span>
+                  <span>{settings.heroBanner?.shopierLinkText || "Shopier Mağazasını İncele"}</span>
                 </a>
                 <button
-                  onClick={() => handleCategorySelect("Takım")}
+                  onClick={() => handleCategorySelect(settings.heroBanner?.categoryButtonCategory || "Takım")}
                   className="bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-4 py-2.5 rounded-lg text-xs font-bold transition-all"
                 >
-                  Takımları Gör
+                  {settings.heroBanner?.categoryButtonText || "Takımları Gör"}
                 </button>
               </div>
             </div>
@@ -767,11 +767,13 @@ export default function StorefrontView() {
                     />
 
                     {/* Miss Betyy "KARGO BEDAVA" green badge */}
-                    <div className="absolute top-2 left-2 z-10">
-                      <span className="bg-[#15803d] text-white text-[10px] sm:text-[11px] font-extrabold uppercase px-2.5 py-1 rounded shadow-xs tracking-wider">
-                        KARGO BEDAVA
-                      </span>
-                    </div>
+                    {product.freeShipping !== false && (
+                      <div className="absolute top-2 left-2 z-10">
+                        <span className="bg-[#15803d] text-white text-[10px] sm:text-[11px] font-extrabold uppercase px-2.5 py-1 rounded shadow-xs tracking-wider">
+                          KARGO BEDAVA
+                        </span>
+                      </div>
+                    )}
 
                     {/* Quick View Hover Button */}
                     <button
@@ -1000,9 +1002,11 @@ export default function StorefrontView() {
                       alt={selectedProduct.title}
                       className="w-full h-full object-cover transition-opacity duration-300"
                     />
-                    <span className="absolute top-3 left-3 bg-[#15803d] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
-                      KARGO BEDAVA
-                    </span>
+                    {selectedProduct.freeShipping !== false && (
+                      <span className="absolute top-3 left-3 bg-[#15803d] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
+                        KARGO BEDAVA
+                      </span>
+                    )}
 
                     {/* Navigation Arrows (if > 1 image) */}
                     {modalImages.length > 1 && (

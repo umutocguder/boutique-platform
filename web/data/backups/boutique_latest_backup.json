@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "timestamp": "2026-10-02T21:27:34.261Z",
+  "timestamp": "2026-10-06T13:20:13.421Z",
   "boutique": {
     "id": "b_misbetyy",
     "name": "Miss Betyy Butik",
@@ -33,6 +33,16 @@
     "ticker": {
       "enabled": true,
       "text": "✨ %50'YE VARAN SEZON İNDİRİMLERİ • YENİ SEZON TAKIM & ELBİSE KOLEKSİYONU • SHOPİER İLE 3D SECURE GÜVENLİ ÖDEME • MISS BETYY BUTİK KONYA KARATAY ✨"
+    },
+    "heroBanner": {
+      "imageUrl": "/products/003-kabartma-cicek-desenli-elbise.jpg",
+      "badge": "YENİ SEZON KOLEKSİYONU",
+      "title": "Özel Tasarım Elbiseler & Şık Takımlar",
+      "subtitle": "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi.",
+      "shopierLinkText": "Shopier Mağazasını İncele",
+      "shopierLinkUrl": "https://www.shopier.com/misbetyy",
+      "categoryButtonText": "Takımları Gör",
+      "categoryButtonCategory": "Takım"
     },
     "showcases": [
       {

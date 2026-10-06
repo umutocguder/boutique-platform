@@ -59,7 +59,7 @@ export function createBoutiqueBackup(customProducts = null, customSettings = nul
   const metadata: BackupMetadata = {
     timestamp: new Date().toISOString(),
     productsCount: products.length,
-    boutiqueName: settings.storeName || 'Miss Betyy',
+    boutiqueName: settings.name || 'Miss Betyy',
     sha256,
     fileSize: Buffer.byteLength(rawData, 'utf-8'),
     backupFile: path.basename(timestampedPath),

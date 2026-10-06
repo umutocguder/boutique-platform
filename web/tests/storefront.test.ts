@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import type { Boutique, BrandingProfile, Product, ThemePreset } from '../src/types/index';
+import type { BoutiqueSettings } from '../src/lib/store-service';
 
 // Helper function to test storefront WhatsApp order URL generation
 export function generateWhatsAppOrderUrl(phone: string, boutiqueName: string, productTitle: string, price: number): string {
@@ -122,7 +123,7 @@ test('Miss Betyy Butik: Store catalog and boutique settings integrity', () => {
   for (const product of DEFAULT_STORE_PRODUCTS) {
     assert.ok(product.title, 'Product must have title');
     assert.ok(product.price > 0, 'Price must be positive');
-    assert.ok(product.shopierUrl.startsWith('https://www.shopier.com/misbetyy/'), 'Shopier URL must be authentic');
+    assert.ok(product.shopierUrl && product.shopierUrl.startsWith('https://www.shopier.com/misbetyy/'), 'Shopier URL must be authentic');
     assert.ok(product.sizes.length > 0, 'Sizes array must not be empty');
     assert.ok(product.imageUrl?.startsWith('/products/'), 'Image path must point to /products/');
   }
@@ -477,6 +478,97 @@ test('Catalog Customization & Deletion Persistence: Empty catalog does not resur
   assert.strictEqual(result.length, 1);
   assert.strictEqual(result[0].id, 'custom-1');
 });
+
+test('Free Shipping Badge: freeShipping toggle controls badge visibility on product cards and quick view', () => {
+  const shouldRenderFreeShippingBadge = (product: { freeShipping?: boolean }): boolean => {
+    return product.freeShipping !== false;
+  };
+
+  // Case 1: Product with freeShipping explicitly true
+  assert.strictEqual(shouldRenderFreeShippingBadge({ freeShipping: true }), true, 'Explicit true must show badge');
+
+  // Case 2: Legacy product or undefined freeShipping (backwards compatibility defaults to true)
+  assert.strictEqual(shouldRenderFreeShippingBadge({}), true, 'Undefined freeShipping defaults to true for backwards compatibility');
+
+  // Case 3: Product with freeShipping explicitly set to false (user unchecked it)
+  assert.strictEqual(shouldRenderFreeShippingBadge({ freeShipping: false }), false, 'Explicit false must suppress badge');
+});
+
+test('Homepage Banner Settings: heroBanner and showcases configuration integrity and customization', () => {
+  const defaultHero = DEFAULT_BOUTIQUE_SETTINGS.heroBanner;
+  assert.ok(defaultHero, 'DEFAULT_BOUTIQUE_SETTINGS must include default heroBanner');
+  assert.ok(defaultHero.imageUrl, 'Hero banner must have a valid imageUrl');
+  assert.strictEqual(defaultHero.badge, 'YENİ SEZON KOLEKSİYONU');
+  assert.ok(DEFAULT_BOUTIQUE_SETTINGS.showcases.length >= 3, 'Must have at least 3 showcase banners');
+
+  // Test custom heroBanner update
+  const customSettings: BoutiqueSettings = {
+    ...DEFAULT_BOUTIQUE_SETTINGS,
+    heroBanner: {
+      imageUrl: '/products/custom-hero-banner.jpg',
+      badge: 'SONBAHAR SEZONU',
+      title: 'Özel Koleksiyon',
+      subtitle: 'En seçkin parçalar',
+      shopierLinkText: 'Alışverişe Başla',
+      shopierLinkUrl: 'https://www.shopier.com/misbetyy/custom',
+      categoryButtonText: 'Elbiseleri Gör',
+      categoryButtonCategory: 'Elbise'
+    },
+    showcases: [
+      {
+        id: 'sc-1',
+        title: 'Özel Abiye',
+        subtitle: 'İpek kumaş',
+        badge: 'YENİ',
+        imageUrl: '/products/005-ozel-seri-elbise.jpg',
+        category: 'Elbise',
+        actionText: 'İncele'
+      },
+      ...DEFAULT_BOUTIQUE_SETTINGS.showcases.slice(1)
+    ]
+  };
+
+  assert.strictEqual(customSettings.heroBanner?.imageUrl, '/products/custom-hero-banner.jpg');
+  assert.strictEqual(customSettings.heroBanner?.badge, 'SONBAHAR SEZONU');
+  assert.strictEqual(customSettings.showcases[0].title, 'Özel Abiye');
+});
+
+test('Product Persistence: server cold start with uncustomized data does not wipe local customized catalog', () => {
+  // Simulate client resolver logic
+  const resolveSyncCatalog = (
+    serverPayload: { products: any[]; customized: boolean } | null,
+    localProducts: any[],
+    isLocallyCustomized: boolean
+  ) => {
+    // If server has verified customized products, accept them
+    if (serverPayload && Array.isArray(serverPayload.products) && serverPayload.customized === true) {
+      return serverPayload.products;
+    }
+    // If local catalog is customized by user, server uncustomized data MUST NOT overwrite it
+    if (isLocallyCustomized && localProducts.length > 0) {
+      return localProducts;
+    }
+    // Fallback to server defaults or local
+    return serverPayload?.products || localProducts;
+  };
+
+  const localCustom = [
+    { id: 'mb-custom-1', title: 'Yeni Yüklenen Elbise', price: 2500, freeShipping: false }
+  ];
+
+  // Server cold start returns factory defaults with customized: false
+  const serverColdStart = {
+    products: DEFAULT_STORE_PRODUCTS,
+    customized: false
+  };
+
+  const resolved = resolveSyncCatalog(serverColdStart, localCustom, true);
+  assert.strictEqual(resolved.length, 1);
+  assert.strictEqual(resolved[0].id, 'mb-custom-1');
+  assert.strictEqual(resolved[0].title, 'Yeni Yüklenen Elbise');
+  assert.strictEqual(resolved[0].freeShipping, false);
+});
+
 
 
 

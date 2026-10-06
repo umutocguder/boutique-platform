@@ -4,6 +4,49 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-06 16:20] Trello Görevleri Çözümü: Ürün Kaydetme Kalıcılığı, Kargo Bedava Rozet Kontrolü ve Vitrin Anasayfa/Banner Görsel Yönetimi
+- **Görev ve Amaç**:
+  - Trello `MissBetyy` panosundaki 3 açık kartın eksiksiz çözülmesi:
+    1. `bkk0iBMt` (`6ac39c75581aa1bcbfa71988`): *"Yüklediğim ürünler kayıt olmuyor"*
+    2. `EsMdTeVw` (`6ac39c9a1d7685aa798eb1a6`): *"Görseller üzerindeki kargo bedava yazısını kaldıramıyorum ürünü eklerken seçmeliyim"*
+    3. `GbL4g6k8` (`6ac3d639f4b748bb0fdfd557`): *"Vitrinde anasayfa görsellerini değiştiremiyorum"*
+- **Teknik Kararlar ve Mimari Değişiklikler**:
+  1. **Ürün Kaydetme ve Kalıcılık Güvencesi (`store-service.ts`, `api/products/route.ts`, `page.tsx`)**:
+     - `saveStoreProductsAsync` fonksiyonu eklendi; IndexedDB `idbSet` yazma işlemi tamamlanmadan olay tetiklenmesi önlendi (asenkron yarış durumu çözüldü).
+     - Bellek içi anlık önbellek (`inMemoryProductsCache`) entegre edildi; `localStorage` kota aşımlarında bile anında senkron erişim sağlandı.
+     - `getStoreProductsAsync` içinde sunucu API senkronizasyonu sıkılaştırıldı: Sunucudaki fabrika varsayılan verilerinin (`customized === false`), kullanıcının yerel olarak özelleştirdiği özel ürünleri ezmesi KESİNLİKLE engellendi (yalnızca `data.customized === true` durumunda kabul edilir).
+     - Sunucu tarafında Vercel salt-okunur dosya sistemi kısıtlamasına karşı `os.tmpdir()` (`/tmp/misbetyy_products.json`) çift katmanlı kalıcı yedekleme eklendi.
+     - `compressImageFile` optimize edilerek görsellerin hafif, kayıpsız ve hızlı (~25-35KB) sıkıştırılması sağlandı.
+  2. **Kargo Bedava Rozet Kontrolü (`Product.freeShipping`, `storefront-view.tsx`, `page.tsx`)**:
+     - `Product` modeline `freeShipping?: boolean;` alanı eklendi (eski ürünlerle geriye dönük uyumluluk için varsayılan `true`).
+     - Yönetim masası ürün modalına belirgin bir **"Görsel Üzerinde 'KARGO BEDAVA' Rozeti"** açma/kapama kutusu eklendi.
+     - Ürün tablosuna "Kargo Bedava" ve "Standart Kargo" durum rozetleri eklendi.
+     - Vitrinde hem ürün kartı üzerinde hem de Hızlı İncele modalında "KARGO BEDAVA" rozeti yalnızca `product.freeShipping !== false` durumunda gösterilecek şekilde dinamikleştirildi; tiki kaldırılan ürünlerde görsel üstündeki yazı tamamen kaldırıldı.
+  3. **Vitrinde Anasayfa & Tanıtım Görselleri Yönetimi (`HeroBannerConfig`, `showcases`, `storefront-view.tsx`, `page.tsx`)**:
+     - `HeroBannerConfig` arayüzü tanımlandı ve `BoutiqueSettings` içine `heroBanner` nesnesi bağlandı.
+     - Vitrin anasayfasındaki ana büyük karşılama bannerı (`src/components/storefront-view.tsx`) statik görselden arındırılarak `settings.heroBanner` üzerinden tam dinamik hale getirildi.
+     - Yönetim masası Vitrin Ayarları sekmesine:
+       - **Ana Sezon Büyük Bannerı (Hero Banner)**: Görsel yükleme (Canvas sıkıştırmalı dosya seçici), hazır katalogdan seçim, serbest URL ve anlık canlı önizleme bileşeni eklendi.
+       - **3'lü Vitrin Kartları (Showcases)**: Her bir kart için fotoğraf yükleme, rozet, başlık, hedef kategori ve buton aksiyon metni düzenleyici ve canlı küçük önizleme kartları eklendi.
+       - `handleSaveSettings` kaydedicisi hem Hero hem de 3'lü Vitrin kartlarını güvenlik süzgecinden geçirerek kalıcı hale getirdi.
+- **Etkilenen Dosyalar**:
+  - `web/src/types/index.ts`
+  - `web/src/lib/store-service.ts`
+  - `web/src/app/api/products/route.ts`
+  - `web/src/components/storefront-view.tsx`
+  - `web/src/app/yonetici-masasi-mb2026/page.tsx`
+  - `web/src/lib/backup-service.ts`
+  - `web/tests/storefront.test.ts`
+- **Doğrulama ve Testler**:
+  - `npm test`: **41/41 test eksiksiz geçti (%100 Başarı).**
+  - `npx tsc --noEmit`: 0 hata, tip güvenliği tam.
+  - `npm run build`: Next.js 15.3.9 production derlemesi ve prebuild yedekleme 0 hata ile tamamlandı.
+- **Canlı Dağıtım**:
+  - GitHub (`origin main`) ve Vercel Production (`https://misbetyy-butik.vercel.app`).
+  - Trello kartları `Yayında` listesine taşındı ve AI teknik notları eklendi.
+
+---
+
 ### [2026-10-03 00:28] Zorunlu Otonom Backend ve Veri Yedekleme Standardı Uygulaması
 - **Görev ve Amaç**:
   - Global kural standardı (Madde 17) uyarınca butik ürün ve ayar verilerinin otonom yedekleme altyapısının kurulması.

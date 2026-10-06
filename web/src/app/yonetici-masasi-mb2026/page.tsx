@@ -46,6 +46,7 @@ import {
   getStoreProducts, 
   getStoreProductsAsync,
   saveStoreProducts, 
+  saveStoreProductsAsync,
   resetStoreToDefaults, 
   BoutiqueSettings, 
   StoreProduct, 
@@ -221,6 +222,55 @@ export default function AdminPage() {
     });
   };
 
+  // Hero and Showcase Banner image upload helpers
+  const handleUploadHeroImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showSuccessToast("Lütfen geçerli bir görsel dosyası seçin.");
+      return;
+    }
+    try {
+      const compressed = await compressImageFile(file, 960, 600, 0.74);
+      setSettings((prev) => ({
+        ...prev,
+        heroBanner: {
+          ...(prev.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
+          imageUrl: compressed
+        }
+      }));
+      showSuccessToast("Ana sezon banner görseli güncellendi!");
+    } catch {
+      showSuccessToast("Görsel işlenirken bir hata oluştu.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleUploadShowcaseImage = async (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showSuccessToast("Lütfen geçerli bir görsel dosyası seçin.");
+      return;
+    }
+    try {
+      const compressed = await compressImageFile(file, 720, 540, 0.72);
+      setSettings((prev) => {
+        const scList = [...(prev.showcases || DEFAULT_BOUTIQUE_SETTINGS.showcases)];
+        if (scList[index]) {
+          scList[index] = { ...scList[index], imageUrl: compressed };
+        }
+        return { ...prev, showcases: scList };
+      });
+      showSuccessToast(`Vitrin kartı ${index + 1} görseli güncellendi!`);
+    } catch {
+      showSuccessToast("Görsel işlenirken bir hata oluştu.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
   // Color variants management helpers
   const handleAddColorVariant = () => {
     setColorVariants((prev) => [
@@ -384,7 +434,27 @@ export default function AdminPage() {
       ticker: {
         ...settings.ticker,
         text: sanitizeInput(settings.ticker.text)
-      }
+      },
+      heroBanner: settings.heroBanner ? {
+        ...settings.heroBanner,
+        imageUrl: settings.heroBanner.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg",
+        badge: sanitizeInput(settings.heroBanner.badge || ""),
+        title: sanitizeInput(settings.heroBanner.title || ""),
+        subtitle: sanitizeInput(settings.heroBanner.subtitle || ""),
+        shopierLinkText: sanitizeInput(settings.heroBanner.shopierLinkText || ""),
+        shopierLinkUrl: settings.heroBanner.shopierLinkUrl || "",
+        categoryButtonText: sanitizeInput(settings.heroBanner.categoryButtonText || ""),
+        categoryButtonCategory: settings.heroBanner.categoryButtonCategory || "Takım"
+      } : DEFAULT_BOUTIQUE_SETTINGS.heroBanner,
+      showcases: (settings.showcases && settings.showcases.length > 0 ? settings.showcases : DEFAULT_BOUTIQUE_SETTINGS.showcases).map((sc) => ({
+        ...sc,
+        imageUrl: sc.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg",
+        badge: sanitizeInput(sc.badge || ""),
+        title: sanitizeInput(sc.title || ""),
+        subtitle: sanitizeInput(sc.subtitle || ""),
+        actionText: sanitizeInput(sc.actionText || ""),
+        category: sc.category || "Elbise"
+      }))
     };
 
     saveBoutiqueSettings(sanitized);
@@ -394,7 +464,7 @@ export default function AdminPage() {
   };
 
   // 5. Product Save Handler
-  const handleSaveProduct = (prod: StoreProduct) => {
+  const handleSaveProduct = async (prod: StoreProduct) => {
     const cleanedSizes = sizesInput
       .split(",")
       .map((s) => s.trim())
@@ -466,7 +536,8 @@ export default function AdminPage() {
       sizes: allSizes.length > 0 ? allSizes : ["Standart"],
       colors: allColors.length > 0 ? allColors : [],
       colorVariants: validColorVariants.length > 0 ? validColorVariants : undefined,
-      sizeStocks: Object.keys(cleanStocks).length > 0 ? cleanStocks : undefined
+      sizeStocks: Object.keys(cleanStocks).length > 0 ? cleanStocks : undefined,
+      freeShipping: prod.freeShipping !== false
     };
 
     let updated: StoreProduct[];
@@ -476,7 +547,7 @@ export default function AdminPage() {
       updated = products.map((p) => (p.id === productToSave.id ? productToSave : p));
     }
     setProducts(updated);
-    saveStoreProducts(updated);
+    await saveStoreProductsAsync(updated);
     handleCloseModal();
     logger.trackAdminAction("ADMIN_SAVE_PRODUCT", { productId: productToSave.id, title: productToSave.title });
     showSuccessToast(`"${productToSave.title}" ürünü başarıyla kaydedildi!`);
@@ -1018,6 +1089,354 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {/* ================= ANA SEZON BÜYÜK BANNERI (HERO BANNER) ================= */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="pb-4 border-b border-stone-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#d82b7d]" />
+                    <span>Vitrinde Ana Sezon Büyük Bannerı (Hero Banner)</span>
+                    <span className="text-xs bg-pink-100 text-[#c2256b] font-bold px-2 py-0.5 rounded font-mono">
+                      Görsel & Metin
+                    </span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Anasayfanın en üstünde yer alan büyük karşılama bannerının fotoğrafını, başlığını ve butonlarını buradan değiştirin.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
+                {/* Banner Form Controls */}
+                <div className="lg:col-span-7 space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-700 mb-1">
+                      Rozet Metni (Üst Etiket)
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.heroBanner?.badge || "YENİ SEZON KOLEKSİYONU"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          heroBanner: {
+                            ...(settings.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
+                            badge: e.target.value
+                          }
+                        })
+                      }
+                      placeholder="YENİ SEZON KOLEKSİYONU"
+                      className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-700 mb-1">
+                      Ana Başlık
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.heroBanner?.title || "Özel Tasarım Elbiseler & Şık Takımlar"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          heroBanner: {
+                            ...(settings.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
+                            title: e.target.value
+                          }
+                        })
+                      }
+                      placeholder="Özel Tasarım Elbiseler & Şık Takımlar"
+                      className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-700 mb-1">
+                      Açıklama / Alt Metin
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={settings.heroBanner?.subtitle || "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi."}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          heroBanner: {
+                            ...(settings.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
+                            subtitle: e.target.value
+                          }
+                        })
+                      }
+                      placeholder="Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller..."
+                      className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                    />
+                  </div>
+
+                  {/* Image Options for Hero */}
+                  <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-3">
+                    <label className="block text-xs font-bold text-stone-800">
+                      Banner Görseli Seçimi
+                    </label>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Yeni Fotoğraf Yükle</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleUploadHeroImage}
+                          className="hidden"
+                        />
+                      </label>
+
+                      <div className="flex-1 min-w-[200px]">
+                        <select
+                          value={settings.heroBanner?.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg"}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              heroBanner: {
+                                ...(settings.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
+                                imageUrl: e.target.value
+                              }
+                            })
+                          }
+                          className="w-full text-xs p-2 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        >
+                          <option value="/products/003-kabartma-cicek-desenli-elbise.jpg">Katalog: Kabartma Çiçek Elbise</option>
+                          <option value="/products/uclu-takim.jpg">Katalog: Üçlü Takım</option>
+                          <option value="/products/002-ipek-kupra-gomlek.jpg">Katalog: İpek Kupra Gömlek</option>
+                          <option value="/products/005-ozel-seri-elbise.jpg">Katalog: Özel Seri Elbise</option>
+                          <option value="/products/001-spor-ikili-takim.jpg">Katalog: Spor İkili Takım</option>
+                          <option value="/products/007-kemer-detayli-takim.jpg">Katalog: Kemer Detaylı Takım</option>
+                          <option value="/products/tas-islemeli-pantolonlu-takim.jpg">Katalog: Taş İşlemeli Takım</option>
+                          {settings.heroBanner?.imageUrl?.startsWith("data:") && (
+                            <option value={settings.heroBanner.imageUrl}>Yüklenen Özel Görsel (Aktif)</option>
+                          )}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <input
+                        type="text"
+                        value={settings.heroBanner?.imageUrl || ""}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            heroBanner: {
+                              ...(settings.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
+                              imageUrl: e.target.value
+                            }
+                          })
+                        }
+                        placeholder="Veya harici görsel URL'si girin (https://... veya /products/...)"
+                        className="w-full text-[11px] p-2 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Banner Live Preview */}
+                <div className="lg:col-span-5 flex flex-col justify-center">
+                  <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider mb-2">
+                    Canlı Vitrin Önizlemesi
+                  </span>
+                  <div className="relative rounded-xl overflow-hidden bg-stone-900 aspect-[16/10] shadow-md border border-stone-200">
+                    <img
+                      src={settings.heroBanner?.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg"}
+                      alt="Banner Önizleme"
+                      className="w-full h-full object-cover object-center opacity-85"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/40 to-transparent p-4 flex flex-col justify-end text-white">
+                      <span className="bg-[#d82b7d] text-white text-[9px] font-extrabold uppercase px-2 py-0.5 rounded w-max mb-1">
+                        {settings.heroBanner?.badge || "YENİ SEZON KOLEKSİYONU"}
+                      </span>
+                      <h4 className="text-sm font-serif font-black text-white leading-tight">
+                        {settings.heroBanner?.title || "Özel Tasarım Elbiseler & Şık Takımlar"}
+                      </h4>
+                      <p className="text-[10px] text-stone-300 mt-1 line-clamp-2">
+                        {settings.heroBanner?.subtitle || "Konya Karatay mağazamızdan..."}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ================= 3'LÜ VİTRİN TANITIM KARTLARI (SHOWCASES) ================= */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="pb-4 border-b border-stone-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-[#d82b7d]" />
+                    <span>Vitrinde 3'lü Tanıtım Kartları (Showcase Bannerları)</span>
+                    <span className="text-xs bg-purple-100 text-purple-800 font-bold px-2 py-0.5 rounded font-mono">
+                      3 Kolonlu Vitrin
+                    </span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Ana bannerın altındaki 3 özel koleksiyon vitrin kartının fotoğraflarını, rozetlerini ve hedef kategorilerini düzenleyin.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                {(settings.showcases && settings.showcases.length > 0 ? settings.showcases : DEFAULT_BOUTIQUE_SETTINGS.showcases).map((sc, idx) => (
+                  <div key={sc.id || idx} className="border border-stone-200 rounded-xl p-3.5 bg-stone-50/60 flex flex-col justify-between space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-stone-900">
+                        Vitrin Kartı {idx + 1}
+                      </span>
+                      <span className="text-[10px] bg-[#d82b7d]/10 text-[#d82b7d] font-bold px-1.5 py-0.5 rounded">
+                        {sc.category || "Kategori"}
+                      </span>
+                    </div>
+
+                    {/* Preview Thumbnail */}
+                    <div className="relative rounded-lg overflow-hidden bg-stone-900 h-28 border border-stone-200 shadow-2xs">
+                      <img
+                        src={sc.imageUrl}
+                        alt={sc.title}
+                        className="w-full h-full object-cover object-center"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent p-2 flex flex-col justify-end text-white">
+                        <span className="text-[8px] font-extrabold uppercase bg-[#d82b7d] text-white px-1.5 py-0.5 rounded w-max mb-0.5">
+                          {sc.badge}
+                        </span>
+                        <span className="text-xs font-bold text-white truncate">
+                          {sc.title}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Image selector */}
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <label className="bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer transition-colors shadow-2xs w-full justify-center">
+                          <Upload className="w-3 h-3" />
+                          <span>Fotoğraf Değiştir</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleUploadShowcaseImage(idx, e)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      <div>
+                        <select
+                          value={sc.imageUrl}
+                          onChange={(e) => {
+                            const scList = [...(settings.showcases || DEFAULT_BOUTIQUE_SETTINGS.showcases)];
+                            if (scList[idx]) {
+                              scList[idx] = { ...scList[idx], imageUrl: e.target.value };
+                              setSettings({ ...settings, showcases: scList });
+                            }
+                          }}
+                          className="w-full text-[11px] p-1.5 bg-white border border-stone-200 rounded-lg outline-none"
+                        >
+                          <option value="/products/003-kabartma-cicek-desenli-elbise.jpg">Kabartma Çiçek Elbise</option>
+                          <option value="/products/uclu-takim.jpg">Üçlü Takım</option>
+                          <option value="/products/002-ipek-kupra-gomlek.jpg">İpek Kupra Gömlek</option>
+                          <option value="/products/005-ozel-seri-elbise.jpg">Özel Seri Elbise</option>
+                          <option value="/products/001-spor-ikili-takim.jpg">Spor İkili Takım</option>
+                          <option value="/products/007-kemer-detayli-takim.jpg">Kemer Detaylı Takım</option>
+                          <option value="/products/tas-islemeli-pantolonlu-takim.jpg">Taş İşlemeli Takım</option>
+                          {sc.imageUrl.startsWith("data:") && (
+                            <option value={sc.imageUrl}>Yüklenen Özel Görsel (Aktif)</option>
+                          )}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Inputs */}
+                    <div className="space-y-2 pt-1">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-stone-600 mb-0.5">
+                          Kart Başlığı
+                        </label>
+                        <input
+                          type="text"
+                          value={sc.title}
+                          onChange={(e) => {
+                            const scList = [...(settings.showcases || DEFAULT_BOUTIQUE_SETTINGS.showcases)];
+                            if (scList[idx]) {
+                              scList[idx] = { ...scList[idx], title: e.target.value };
+                              setSettings({ ...settings, showcases: scList });
+                            }
+                          }}
+                          className="w-full text-xs p-2 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900 font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold text-stone-600 mb-0.5">
+                          Rozet (Etiket)
+                        </label>
+                        <input
+                          type="text"
+                          value={sc.badge}
+                          onChange={(e) => {
+                            const scList = [...(settings.showcases || DEFAULT_BOUTIQUE_SETTINGS.showcases)];
+                            if (scList[idx]) {
+                              scList[idx] = { ...scList[idx], badge: e.target.value };
+                              setSettings({ ...settings, showcases: scList });
+                            }
+                          }}
+                          className="w-full text-xs p-2 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-stone-600 mb-0.5">
+                            Kategori
+                          </label>
+                          <select
+                            value={sc.category}
+                            onChange={(e) => {
+                              const scList = [...(settings.showcases || DEFAULT_BOUTIQUE_SETTINGS.showcases)];
+                              if (scList[idx]) {
+                                scList[idx] = { ...scList[idx], category: e.target.value };
+                                setSettings({ ...settings, showcases: scList });
+                              }
+                            }}
+                            className="w-full text-xs p-2 bg-white border border-stone-200 rounded-lg outline-none"
+                          >
+                            <option value="Elbise">Elbise</option>
+                            <option value="Takım">Takım</option>
+                            <option value="Gömlek & Tunik">Gömlek & Tunik</option>
+                            <option value="Dış Giyim">Dış Giyim</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-semibold text-stone-600 mb-0.5">
+                            Aksiyon Metni
+                          </label>
+                          <input
+                            type="text"
+                            value={sc.actionText}
+                            onChange={(e) => {
+                              const scList = [...(settings.showcases || DEFAULT_BOUTIQUE_SETTINGS.showcases)];
+                              if (scList[idx]) {
+                                scList[idx] = { ...scList[idx], actionText: e.target.value };
+                                setSettings({ ...settings, showcases: scList });
+                              }
+                            }}
+                            className="w-full text-xs p-2 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* Save Button */}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -1181,7 +1600,8 @@ export default function AdminPage() {
                       images: [],
                       inStock: true,
                       isFeatured: false,
-                      shopierUrl: ""
+                      shopierUrl: "",
+                      freeShipping: true
                     };
                     setEditingProduct(newProd);
                     setIsCreatingProduct(true);
@@ -1239,6 +1659,15 @@ export default function AdminPage() {
                         </td>
                         <td className="p-3 font-semibold text-stone-900">
                           {prod.title}
+                          {prod.freeShipping !== false ? (
+                            <span className="ml-1.5 text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">
+                              Kargo Bedava
+                            </span>
+                          ) : (
+                            <span className="ml-1.5 text-[9px] bg-stone-100 text-stone-600 font-medium px-1.5 py-0.5 rounded">
+                              Standart Kargo
+                            </span>
+                          )}
                           {prod.isFeatured && (
                             <span className="ml-1.5 text-[9px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded">
                               Öne Çıkan
@@ -1396,6 +1825,34 @@ export default function AdminPage() {
                           className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
                         />
                       </div>
+                    </div>
+
+                    {/* Kargo Bedava Rozeti Seçimi */}
+                    <div className="md:col-span-2 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0"></span>
+                        <div>
+                          <span className="text-xs font-bold text-stone-900 block">
+                            Görsel Üzerinde "KARGO BEDAVA" Rozeti
+                          </span>
+                          <p className="text-[11px] text-stone-500">
+                            Seçili olduğunda vitrinde ürün fotoğrafının sol üst köşesinde yeşil 'KARGO BEDAVA' etiketi görünür. Kaldırmak için tiki kaldırın.
+                          </p>
+                        </div>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
+                        <input
+                          type="checkbox"
+                          checked={editingProduct.freeShipping !== false}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              freeShipping: e.target.checked
+                            })
+                          }
+                          className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 cursor-pointer"
+                        />
+                      </label>
                     </div>
 
                     {/* ================= 1. ÇOKLU GÖRSEL GALERİ YÖNETİCİSİ (2-5 Görsel) ================= */}

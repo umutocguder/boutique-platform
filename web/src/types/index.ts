@@ -59,10 +59,11 @@ export interface Product {
   colorVariants?: ColorVariant[];
   sizeStocks?: Record<string, number>;
   inStock: boolean;
-  isFeatured: boolean;
+  isFeatured?: boolean;
   imageUrl?: string;
   images?: string[];
   shopierUrl?: string;
+  freeShipping?: boolean;
 }
 
 export interface SocialPost {

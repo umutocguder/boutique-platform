@@ -30,12 +30,24 @@ export interface ShowcaseBanner {
   actionText: string;
 }
 
+export interface HeroBannerConfig {
+  imageUrl: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  shopierLinkText?: string;
+  shopierLinkUrl?: string;
+  categoryButtonText?: string;
+  categoryButtonCategory?: string;
+}
+
 export type LogoFontOption = "comfortaa" | "outfit" | "playfair" | "montserrat";
 
 export interface BoutiqueSettings extends Boutique {
   phone: string;
   announcement: AnnouncementBarConfig;
   ticker: MarqueeTickerConfig;
+  heroBanner?: HeroBannerConfig;
   showcases: ShowcaseBanner[];
   freeShippingThreshold: number;
   logoFont?: LogoFontOption;
@@ -77,6 +89,16 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   ticker: {
     enabled: true,
     text: "✨ %50'YE VARAN SEZON İNDİRİMLERİ • YENİ SEZON TAKIM & ELBİSE KOLEKSİYONU • SHOPİER İLE 3D SECURE GÜVENLİ ÖDEME • MISS BETYY BUTİK KONYA KARATAY ✨"
+  },
+  heroBanner: {
+    imageUrl: "/products/003-kabartma-cicek-desenli-elbise.jpg",
+    badge: "YENİ SEZON KOLEKSİYONU",
+    title: "Özel Tasarım Elbiseler & Şık Takımlar",
+    subtitle: "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi.",
+    shopierLinkText: "Shopier Mağazasını İncele",
+    shopierLinkUrl: "https://www.shopier.com/misbetyy",
+    categoryButtonText: "Takımları Gör",
+    categoryButtonCategory: "Takım"
   },
   showcases: [
     {
@@ -422,6 +444,8 @@ export async function idbDelete(key: string): Promise<void> {
   }
 }
 
+let inMemoryProductsCache: StoreProduct[] | null = null;
+
 export function isCatalogCustomized(): boolean {
   if (typeof window === "undefined") return false;
   return localStorage.getItem(CATALOG_CUSTOMIZED_KEY) === "true";
@@ -444,6 +468,7 @@ export function saveBoutiqueSettings(settings: BoutiqueSettings): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    idbSet(SETTINGS_STORAGE_KEY, settings);
     window.dispatchEvent(new Event("misbetyy_store_updated"));
   } catch (err) {
     console.error("Failed to save boutique settings:", err);
@@ -453,6 +478,9 @@ export function saveBoutiqueSettings(settings: BoutiqueSettings): void {
 export function getStoreProducts(): StoreProduct[] {
   if (typeof window === "undefined") {
     return DEFAULT_STORE_PRODUCTS;
+  }
+  if (inMemoryProductsCache !== null && inMemoryProductsCache.length > 0) {
+    return inMemoryProductsCache;
   }
   try {
     const customized = localStorage.getItem(CATALOG_CUSTOMIZED_KEY) === "true";
@@ -465,6 +493,7 @@ export function getStoreProducts(): StoreProduct[] {
       if (parsed.length === 0) {
         return customized ? [] : DEFAULT_STORE_PRODUCTS;
       }
+      inMemoryProductsCache = parsed;
       return parsed;
     }
     return customized ? [] : DEFAULT_STORE_PRODUCTS;
@@ -476,19 +505,32 @@ export function getStoreProducts(): StoreProduct[] {
 export async function getStoreProductsAsync(): Promise<StoreProduct[]> {
   if (typeof window === "undefined") return DEFAULT_STORE_PRODUCTS;
 
+  const isCustomizedLocally = isCatalogCustomized();
+
   // 1. Check IndexedDB first (retains full large payloads without 5MB limits)
   const idbProducts = await idbGet<StoreProduct[]>(PRODUCTS_STORAGE_KEY);
-  if (Array.isArray(idbProducts)) {
+  if (Array.isArray(idbProducts) && (isCustomizedLocally || idbProducts.length > 0)) {
+    inMemoryProductsCache = idbProducts;
     return idbProducts;
   }
 
-  // 2. Check Server API
+  // 2. Check in-memory or localStorage if IDB was empty
+  const localProds = getStoreProducts();
+  if (isCustomizedLocally && localProds.length > 0) {
+    inMemoryProductsCache = localProds;
+    idbSet(PRODUCTS_STORAGE_KEY, localProds);
+    return localProds;
+  }
+
+  // 3. Check Server API
   try {
     const res = await fetch("/api/products", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
-      if (data && Array.isArray(data.products) && (data.customized || data.products.length > 0)) {
-        saveStoreProducts(data.products, false);
+      // CRITICAL FIX: Only overwrite local data if server has explicitly customized products!
+      if (data && Array.isArray(data.products) && data.customized === true) {
+        inMemoryProductsCache = data.products;
+        await saveStoreProductsAsync(data.products, false);
         return data.products;
       }
     }
@@ -496,12 +538,14 @@ export async function getStoreProductsAsync(): Promise<StoreProduct[]> {
     // Offline / serverless cold start fallback
   }
 
-  // 3. Fallback to localStorage
-  return getStoreProducts();
+  // 4. Fallback to localStorage or defaults
+  return localProds;
 }
 
-export function saveStoreProducts(products: StoreProduct[], syncServer = true): void {
+export async function saveStoreProductsAsync(products: StoreProduct[], syncServer = true): Promise<void> {
   if (typeof window === "undefined") return;
+
+  inMemoryProductsCache = products;
 
   // Mark catalog as explicitly customized
   try {
@@ -511,7 +555,7 @@ export function saveStoreProducts(products: StoreProduct[], syncServer = true): 
   }
 
   // 1. Always save full payload to IndexedDB (virtually unlimited capacity)
-  idbSet(PRODUCTS_STORAGE_KEY, products);
+  await idbSet(PRODUCTS_STORAGE_KEY, products);
 
   // 2. Save to localStorage with graceful fallback on QuotaExceededError
   try {
@@ -541,8 +585,13 @@ export function saveStoreProducts(products: StoreProduct[], syncServer = true): 
   }
 }
 
+export function saveStoreProducts(products: StoreProduct[], syncServer = true): void {
+  saveStoreProductsAsync(products, syncServer);
+}
+
 export function resetStoreToDefaults(): void {
   if (typeof window === "undefined") return;
+  inMemoryProductsCache = null;
   try {
     localStorage.removeItem(SETTINGS_STORAGE_KEY);
     localStorage.removeItem(PRODUCTS_STORAGE_KEY);
@@ -602,9 +651,9 @@ export function isValidProductImageUrl(url?: string | null): boolean {
  */
 export async function compressImageFile(
   file: File,
-  maxWidth = 720,
-  maxHeight = 960,
-  quality = 0.72
+  maxWidth = 640,
+  maxHeight = 850,
+  quality = 0.70
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
