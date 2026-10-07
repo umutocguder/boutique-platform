@@ -748,3 +748,26 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Mevcut Durum**: 34/34 test başarılı. Orijinal Miss Betyy logosu ve tarayıcı ikonu aktif.
+
+---
+
+## 2026-10-07 09:15 - missbetyy.com Özel Alan Adı (GoDaddy) & Yönetim Masası Entegrasyonu
+- **Görev ve Amaç**: GoDaddy üzerinden satın alınan `missbetyy.com` ve `www.missbetyy.com` alan adlarının Vercel projesine (`misbetyy-butik`) bağlanması, monorepo kök dizini yapılandırmasının (`rootDirectory: web`) tamamlanması, Next.js metadata/sitemap/robots ve SEO ayarlarının `https://missbetyy.com` olarak güncellenmesi ve güvenli yönetim masasının yeni domain üzerinde çalışır hale getirilmesi.
+- **Uygulama Detayları**:
+  1. **Vercel Proje & Alan Adı Bağlantısı**:
+     - Vercel projesi `misbetyy-butik` kök dizini `web` olarak ayarlandı.
+     - `missbetyy.com` ve `www.missbetyy.com` alan adları Vercel projesine eklendi ve üretim yayınıyla ilişkilendirildi.
+     - GoDaddy DNS yönlendirmesi için gerekli A Kaydı (`76.76.21.21`) ve CNAME Kaydı (`cname.vercel-dns.com`) yapılandırması hazırlandı.
+  2. **Yönetim Masası Uyumluluğu (`/yonetici-masasi-mb2026`)**:
+     - Kriptografik HMAC oturum çerezleri (`mb_admin_session`) ve Next.js Edge Middleware koruması alan adından bağımsız (`Path=/`) çalıştığı için, yönetim masası doğrudan `https://missbetyy.com/yonetici-masasi-mb2026` adresinde kesintisiz aktif kılındı.
+  3. **SEO, Sitemap & Metadata**:
+     - `layout.tsx` metadataBase ve OpenGraph URL'leri `https://missbetyy.com` olarak güncellendi.
+     - `robots.ts`, `robots.txt` ve `sitemap.xml` kanonik adresleri `https://missbetyy.com` yapıldı.
+     - 44/44 otomatik birim testi eksiksiz geçti (`npm test`).
+- **Etkilenen Dosyalar**:
+  - [web/src/app/layout.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/layout.tsx)
+  - [web/src/app/robots.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/robots.ts)
+  - [web/public/sitemap.xml](file:///Users/umut/mycodespaces/boutique-platform/web/public/sitemap.xml)
+  - [web/public/robots.txt](file:///Users/umut/mycodespaces/boutique-platform/web/public/robots.txt)
+  - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
+- **Mevcut Durum**: 44/44 test başarılı. Vercel üzerinde `missbetyy.com` aliased & hazır. GoDaddy DNS kayıtları bekleniyor.

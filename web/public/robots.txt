@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://misbetyy-butik.vercel.app/sitemap.xml
+Sitemap: https://missbetyy.com/sitemap.xml

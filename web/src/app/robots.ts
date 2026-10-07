@@ -7,6 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: '/',
       disallow: ['/admin/', '/admin', '/yonetici-masasi-mb2026/', '/yonetici-masasi-mb2026', '/api/'],
     },
-    sitemap: 'https://misbetyy.vercel.app/sitemap.xml',
+    sitemap: 'https://missbetyy.com/sitemap.xml',
   };
 }

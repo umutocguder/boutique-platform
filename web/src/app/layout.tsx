@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://misbetyy-butik.vercel.app"),
+  metadataBase: new URL("https://missbetyy.com"),
   title: "Miss Betyy Butik | Konya Karatay Kadın Giyim & Özel Tasarım Koleksiyonlar",
   description: "Miss Betyy Butik resmi online mağazası. Özel tasarım elbiseler, şık ikili ve üçlü takımlar, ipek kupra gömlekler ve yeni sezon kadın giyim koleksiyonu.",
   keywords: ["miss betyy", "miss betyy butik", "konya butik", "karatay butik", "kadın giyim", "butik elbise", "özel tasarım elbise", "shopier butik"],
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     siteName: "Miss Betyy Butik",
     title: "Miss Betyy Butik | Kadın Giyim & Özel Tasarım Koleksiyonu",
     description: "Konya Karatay Sarıyakup'ta özel tasarım elbiseler, şık takımlar ve yeni sezon butik koleksiyonu.",
-    url: "https://misbetyy-butik.vercel.app",
+    url: "https://missbetyy.com",
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Miss Betyy Butik Logo" }],
     locale: "tr_TR",
   },
@@ -55,7 +55,7 @@ export default function RootLayout({
     "@type": "ClothingStore",
     "name": "Miss Betyy Butik",
     "description": "Konya Karatay Sarıyakup'ta özel tasarım elbiseler, şık takımlar ve yeni sezon butik koleksiyonu.",
-    "url": "https://misbetyy-butik.vercel.app",
+    "url": "https://missbetyy.com",
     "telephone": "+905320532085",
     "address": {
       "@type": "PostalAddress",
@@ -65,8 +65,8 @@ export default function RootLayout({
       "postalCode": "42020",
       "addressCountry": "TR"
     },
-    "logo": "https://misbetyy-butik.vercel.app/favicon.svg",
-    "image": "https://misbetyy-butik.vercel.app/og-image.png",
+    "logo": "https://missbetyy.com/favicon.svg",
+    "image": "https://missbetyy.com/og-image.png",
     "priceRange": "₺₺",
     "sameAs": [
       "https://www.instagram.com/misbetyy",
