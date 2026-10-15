@@ -4,6 +4,16 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-15 16:38] Standart Kural: Canlı Dağıtım Doğrulaması ve Board Yayında Akışı (missbetyy.com)
+- **Yeni Kural ve Karar**:
+  - Yapılan tüm kod değişiklikleri, geliştirmeler ve Trello/Task board üzerindeki görevler genel Vercel alt alan adlarında (`*.vercel.app`) değil, doğrudan projenin gerçek alan adı olan **`https://missbetyy.com`** üzerinde canlıda doğrulanacaktır.
+  - Görev kartları, yalnızca `https://missbetyy.com` üzerinde test edilip çalıştığı bizzat teyit edildikten sonra "Yayında" (Live/Done) sütununa taşınacaktır.
+- **Etkilenen Kurallar & Dosyalar**:
+  - `AGENTS.md` (Kural 5 eklendi)
+  - `ai-context/projeler/boutique-platform.md` (Kural 5 ve canlı domain linkleri güncellendi)
+
+---
+
 ### [2026-10-06 16:35] Trello Görevi Çözümü: Duyuru Metni Kaydetme Kalıcılığı ve Çok Katmanlı Ayar Yönetimi (Multi-Tier Settings Persistence)
 - **Görev ve Amaç**:
   - Trello `MissBetyy` panosundaki açık kartın çözülmesi:
