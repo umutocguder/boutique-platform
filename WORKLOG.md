@@ -640,7 +640,7 @@ This log records all architectural decisions, implementations, and verified stat
      - Modernized footer section with brand identity, boutique location details, and direct links to Shopier, WhatsApp, and Instagram.
      - Added an interactive brand badge: `Yazılım & Tasarım: [ • 11hopem tarafından geliştirildi ]` with animated pulsing dot and luxury pink hover accent.
   2. **Admin Portal Footer (`web/src/app/yonetici-masasi-mb2026/page.tsx`)**:
-     - Added infrastructure attribution: `Altyapı & Güvenlik: 11hopem Software`.
+     - Added infrastructure attribution: `Altyapı & Güvenlik: 11Hopem`.
   3. **Verification & Deployment**:
      - All 23 unit tests verified passing (`npm test`).
      - Production build compiled cleanly with Next.js 15.

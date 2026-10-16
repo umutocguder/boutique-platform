@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Miss Betyy Butik | Konya Karatay Kadın Giyim & Özel Tasarım Koleksiyonlar",
   description: "Miss Betyy Butik resmi online mağazası. Özel tasarım elbiseler, şık ikili ve üçlü takımlar, ipek kupra gömlekler ve yeni sezon kadın giyim koleksiyonu.",
   keywords: ["miss betyy", "miss betyy butik", "konya butik", "karatay butik", "kadın giyim", "butik elbise", "özel tasarım elbise", "shopier butik"],
-  authors: [{ name: "11hopem Software Ltd. Şti.", url: "https://11hopem-software.vercel.app" }],
+  authors: [{ name: "11Hopem", url: "https://11hopem.com" }],
   alternates: {
     canonical: "/",
   },

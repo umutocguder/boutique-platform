@@ -1,7 +1,7 @@
 /**
- * Created by 11hopem (11 Hopem Software Ltd. Şti.)
+ * Created by 11Hopem
  * Copyright (c) 2026 11hopem. All rights reserved.
- * Licensed under 11 Hopem Software Proprietary License.
+ * Licensed under 11Hopem Proprietary License.
  */
 
 "use client";
@@ -2631,7 +2631,7 @@ export default function AdminPage() {
           <div className="flex items-center gap-1.5">
             <span>Altyapı & Güvenlik:</span>
             <span className="font-bold text-stone-700 bg-white border border-stone-200 px-2.5 py-0.5 rounded-full shadow-xs">
-              11hopem Software
+              11Hopem
             </span>
           </div>
         </div>

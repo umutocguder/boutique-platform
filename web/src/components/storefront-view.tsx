@@ -1,7 +1,7 @@
 /**
- * Created by 11hopem (11 Hopem Software Ltd. Şti.)
+ * Created by 11Hopem
  * Copyright (c) 2026 11hopem. All rights reserved.
- * Licensed under 11 Hopem Software Proprietary License.
+ * Licensed under 11Hopem Proprietary License.
  */
 
 "use client";
@@ -1561,7 +1561,7 @@ export default function StorefrontView() {
             </div>
           </div>
 
-          {/* Bottom Bar: Copyright & 11hopem Software Signature */}
+          {/* Bottom Bar: Copyright & 11Hopem Signature */}
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
             <div className="flex items-center gap-3">
               <p className="text-center sm:text-left">
@@ -1581,11 +1581,11 @@ export default function StorefrontView() {
             {/* 11hopem Signature Badge */}
             <div className="flex items-center gap-1.5 text-xs">
               <span className="text-stone-400">Yazılım & Tasarım:</span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-stone-200 text-stone-800 font-bold shadow-xs hover:border-[#d82b7d] hover:text-[#d82b7d] transition-all cursor-default">
+              <a href="https://11hopem.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-stone-200 text-stone-800 font-bold shadow-xs hover:border-[#d82b7d] hover:text-[#d82b7d] transition-all">
                 <span className="w-2 h-2 rounded-full bg-[#d82b7d] animate-pulse" />
-                <span className="tracking-wide">11hopem</span>
+                <span className="tracking-wide">11Hopem</span>
                 <span className="text-[10px] text-stone-400 font-normal">tarafından geliştirildi</span>
-              </span>
+              </a>
             </div>
           </div>
         </div>
