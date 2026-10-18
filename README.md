@@ -1,6 +1,13 @@
-# Boutique Platform — Dynamic Web, Branding & Social Media Engine
+# Boutique Platform (Miss Betyy Butik) — Dynamic Web, Branding & Social Media Engine
+
+<div align="center">
+  <a href="https://missbetyy.com">
+    <img src="https://img.shields.io/badge/Production%20Live-missbetyy.com-d4ff00?style=for-the-badge&logo=safari&logoColor=black" alt="Live Site">
+  </a>
+</div>
 
 A modern platform empowering fashion boutiques to launch branded storefronts, generate cohesive visual identities, and schedule engaging social media content.
+Official production live website: **[https://missbetyy.com](https://missbetyy.com)**.
 
 ---
 
