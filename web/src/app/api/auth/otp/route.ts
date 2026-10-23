@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/server-rate-limit";
 import { sanitizeInput } from "@/lib/security";
 import fs from "fs";
+import crypto from "crypto";
 import path from "path";
 import os from "os";
 
@@ -40,7 +41,7 @@ function writeOtpCache(cache: Record<string, OtpRecord>): void {
 
 // Helper to generate 6-digit cryptographic-quality random code
 function generateOtpCode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 export async function POST(request: NextRequest) {
@@ -72,6 +73,15 @@ export async function POST(request: NextRequest) {
 
     // 1. ACTION: SEND OTP
     if (action === "send") {
+      // Fail closed: until a real e-mail provider is wired in, never issue codes in production,
+      // because there is no secure channel to deliver them to the account owner.
+      if (process.env.NODE_ENV === "production" && !process.env.RESEND_API_KEY) {
+        return NextResponse.json(
+          { error: "Doğrulama kodu servisi şu an aktif değil. Lütfen daha sonra tekrar deneyiniz." },
+          { status: 503 }
+        );
+      }
+
       const code = generateOtpCode();
       const expiresAt = Date.now() + 5 * 60 * 1000; // 5 mins
 
@@ -87,7 +97,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         message: `${type === "email" ? "E-posta" : "SMS"} doğrulama kodu başarıyla gönderildi.`,
-        demoCode: code,
+        // The code is only echoed back outside production (local development).
+        ...(process.env.NODE_ENV !== "production" ? { demoCode: code } : {}),
         expiresInSeconds: 300
       });
     }

@@ -34,10 +34,18 @@ export interface CustomerSessionPayload {
   expiresAt: number;
 }
 
-const CUSTOMER_SESSION_SECRET =
-  process.env.CUSTOMER_SESSION_SECRET ||
-  process.env.ADMIN_SESSION_SECRET ||
-  "mb_cust_secret_salt_2026_misbetyy_secure_production_99x";
+/**
+ * Customer session signing key. In production it MUST come from the environment (fail closed).
+ * Evaluated lazily so a missing secret fails the request rather than the build.
+ */
+function getCustomerSessionSecret(): string {
+  const value = process.env.CUSTOMER_SESSION_SECRET;
+  if (value && value.trim().length > 0) return value;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Missing required environment variable: CUSTOMER_SESSION_SECRET");
+  }
+  return "dev-only-customer-session-secret-not-for-production";
+}
 
 export const CUSTOMER_LOCKOUT_CONFIG = {
   maxFailedAttempts: 5,
@@ -458,7 +466,7 @@ export function createCustomerSessionToken(account: CustomerAccount): string {
 
   const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signature = crypto
-    .createHmac("sha256", CUSTOMER_SESSION_SECRET)
+    .createHmac("sha256", getCustomerSessionSecret())
     .update(payloadBase64)
     .digest("base64url");
 
@@ -476,7 +484,7 @@ export function verifyCustomerSessionToken(token: string): CustomerSessionPayloa
   const [payloadBase64, providedSig] = parts;
 
   const expectedSig = crypto
-    .createHmac("sha256", CUSTOMER_SESSION_SECRET)
+    .createHmac("sha256", getCustomerSessionSecret())
     .update(payloadBase64)
     .digest("base64url");
 

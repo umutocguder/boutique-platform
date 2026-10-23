@@ -54,7 +54,8 @@ test('Customer Auth: PBKDF2 salt and hash generation & timing-safe verification'
 
 test('Customer Auth: Brute-force protection & account lockout after 5 failed attempts', () => {
   const testId = `test_user_${Date.now()}`;
-  const testIp = '192.168.1.100';
+  // Unique IP per run: IP lockouts persist in a temp file, so a fixed IP would accumulate across runs.
+  const testIp = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(1 + Math.random() * 250)}`;
 
   // Initially not locked
   const initialCheck = checkAccountLockout(testId, testIp);

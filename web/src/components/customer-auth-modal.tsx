@@ -169,25 +169,20 @@ export default function CustomerAuthModal() {
 
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/auth/otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "send",
-          type: "sms",
-          phone: cleanPhone,
-        }),
+      // E-mail verification is temporarily disabled until the e-mail provider is connected.
+      const result = await registerWithPassword({
+        fullName: fullName.trim(),
+        phone: phone.trim().replace(/\s+/g, ""),
+        email: email.trim(),
+        password,
+        passwordConfirm,
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Doğrulama kodu gönderilemedi.");
+      if (!result.success) {
+        setErrorMsg(result.error || "Kayıt tamamlanamadı.");
+      } else {
+        closeAuthModal();
       }
-
-      setDemoReceivedCode(data.demoCode || "");
-      setRegisterStep("otp");
-    } catch (err: any) {
-      setErrorMsg(err.message || "Bağlantı hatası oluştu.");
     } finally {
       setIsSubmitting(false);
     }
@@ -668,7 +663,7 @@ export default function CustomerAuthModal() {
                 ) : (
                   <>
                     <Smartphone className="w-4 h-4" />
-                    <span>SMS Doğrulama Kodu Al</span>
+                    <span>Hesap Oluştur</span>
                   </>
                 )}
               </button>

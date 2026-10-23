@@ -7,11 +7,47 @@
 export const ADMIN_COOKIE_NAME = "mb_admin_session";
 export const DEFAULT_SESSION_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
 
+/**
+ * Reads a required secret from the environment.
+ * In production the secret MUST come from the environment (fail closed);
+ * the development fallback is only used for local development and tests.
+ */
+function readRequiredSecret(name: string, devFallback: string): string {
+  const value = process.env[name];
+  if (value && value.trim().length > 0) {
+    return value;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return devFallback;
+}
+
 export const SERVER_SECURITY_CONFIG = {
-  adminPin: process.env.ADMIN_PIN || "2026",
-  sessionSecret: process.env.ADMIN_SESSION_SECRET || "mb_secret_key_2026_misbetyy_production_salt_987x",
+  // Getters are evaluated lazily at request time so a missing secret fails the request, not the build.
+  get adminPin(): string {
+    return readRequiredSecret("ADMIN_PIN", "dev-admin-pin");
+  },
+  get sessionSecret(): string {
+    return readRequiredSecret("ADMIN_SESSION_SECRET", "dev-only-admin-session-secret-not-for-production");
+  },
   obfuscatedAdminPath: "/yonetici-masasi-mb2026",
 };
+
+/**
+ * Returns true when the request carries a valid, signed admin session cookie.
+ * Used to protect admin-only API endpoints.
+ */
+export async function isAdminRequest(request: { cookies: { get(name: string): { value: string } | undefined } }): Promise<boolean> {
+  const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
+  if (!token) return false;
+  try {
+    const result = await verifySignedSessionToken(token);
+    return result.valid && result.payload?.role === "admin";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Constant-time string comparison to prevent timing attacks.

@@ -2697,9 +2697,19 @@ export default function AdminPage() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800">
-                            Ödendi ({ord.paymentMethod === "credit_card" ? "Kredi Kartı" : "Havale"})
-                          </span>
+                          {ord.paymentStatus === "paid" ? (
+                            <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800">
+                              Ödendi ({ord.paymentMethod === "credit_card" ? "Kredi Kartı" : "Havale"})
+                            </span>
+                          ) : ord.paymentStatus === "failed" ? (
+                            <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-rose-100 text-rose-800">
+                              Ödeme Başarısız
+                            </span>
+                          ) : (
+                            <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-amber-100 text-amber-800">
+                              Ödeme Bekleniyor
+                            </span>
+                          )}
 
                           <select
                             value={ord.orderStatus}

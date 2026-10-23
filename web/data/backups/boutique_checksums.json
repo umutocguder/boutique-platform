@@ -1,5 +1,23 @@
 [
   {
+    "timestamp": "2026-10-23T13:21:48.798Z",
+    "productsCount": 11,
+    "boutiqueName": "Miss Betyy Butik",
+    "sha256": "28ffb956d6ca6911d437ff0f48b1cd8b02082538ff5979bff5304707ab5edbcd",
+    "fileSize": 13797,
+    "backupFile": "boutique_backup_2026-10-23T13-21-48-798Z.json",
+    "latestBackupFile": "boutique_latest_backup.json"
+  },
+  {
+    "timestamp": "2026-10-23T13:21:35.320Z",
+    "productsCount": 11,
+    "boutiqueName": "Miss Betyy Butik",
+    "sha256": "49a823a162828ba9fc7e1e4c62be3c565f92201bfeb03dce038b5b93b76727cb",
+    "fileSize": 13797,
+    "backupFile": "boutique_backup_2026-10-23T13-21-35-319Z.json",
+    "latestBackupFile": "boutique_latest_backup.json"
+  },
+  {
     "timestamp": "2026-10-23T07:45:30.823Z",
     "productsCount": 11,
     "boutiqueName": "Miss Betyy Butik",

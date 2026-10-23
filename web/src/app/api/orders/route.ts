@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Order, OrderItem } from "@/types";
 import { verifyCartPrices } from "@/lib/payment-service";
 import { DEFAULT_STORE_PRODUCTS, StoreProduct } from "@/lib/store-service";
+import { isAdminRequest } from "@/lib/crypto-auth";
 import fs from "fs";
 import path from "path";
 import os from "os";
@@ -63,7 +64,15 @@ function readCurrentCatalog(): StoreProduct[] {
 
 let IN_MEMORY_ORDERS: Order[] = readStoredOrders();
 
+const UNAUTHORIZED_RESPONSE = () =>
+  NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
 export async function GET(request: NextRequest) {
+  // Orders contain customer PII (name, phone, address): admin only.
+  if (!(await isAdminRequest(request))) {
+    return UNAUTHORIZED_RESPONSE();
+  }
+
   const { searchParams } = new URL(request.url);
   const orderNumber = searchParams.get("orderNumber");
 
@@ -144,7 +153,8 @@ export async function POST(request: NextRequest) {
       shippingPostalCode: shippingPostalCode ? String(shippingPostalCode).trim() : "",
       notes: notes ? String(notes).trim() : "",
       paymentMethod: paymentMethod || "credit_card",
-      paymentStatus: "paid",
+      // Never trust the client: an order is only "paid" after a verified payment-provider callback.
+      paymentStatus: "pending",
       orderStatus: "received",
       totalAmount: summary.totalAmount, // STRICTLY from server-side verification!
       shippingFee: summary.shippingFee,
@@ -171,6 +181,11 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  // Only an authenticated admin may change order or payment status.
+  if (!(await isAdminRequest(request))) {
+    return UNAUTHORIZED_RESPONSE();
+  }
+
   try {
     const body = await request.json();
     const { orderNumber, orderStatus, paymentStatus, trackingNumber } = body;
