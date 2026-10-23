@@ -221,6 +221,32 @@ export class TelemetryLogger {
     return this.info(`Shopier redirect: ${productId}`, { event: 'SHOPIER_REDIRECT', productId, shopierUrl, price });
   }
 
+  public trackProductView(productId: string, title: string, price: number): LogEntry | null {
+    return this.info(`Product view: ${title}`, { event: 'PRODUCT_VIEW', productId, title, price });
+  }
+
+  public trackCategoryFilter(categoryId: string): LogEntry | null {
+    return this.info(`Category filter: ${categoryId}`, { event: 'CATEGORY_FILTER', categoryId });
+  }
+
+  public trackWhatsAppClick(productId: string, meta: Record<string, unknown> = {}): LogEntry | null {
+    return this.info(`WhatsApp order click: ${productId}`, { event: 'WHATSAPP_CLICK', productId, ...meta });
+  }
+
+  public trackAdminAction(action: string, meta: Record<string, unknown> = {}): LogEntry | null {
+    return this.security(`Admin action: ${action}`, { event: 'ADMIN_ACTION', action, ...meta });
+  }
+
+  public trackSecurityIncident(incident: {
+    type: string;
+    ip: string;
+    retryAfterSeconds?: number;
+    attempt?: number;
+    details?: string;
+  }): LogEntry | null {
+    return this.security(`Security incident: ${incident.type}`, { ...incident });
+  }
+
   private dispatchToCloud(entry: LogEntry, collection = 'app_logs'): void {
     if (typeof fetch === 'undefined' || !FIREBASE_ECOSYSTEM_CONFIG.apiKey) {
       return;

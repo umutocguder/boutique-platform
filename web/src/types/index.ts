@@ -92,6 +92,15 @@ export type PaymentMethod = 'credit_card' | 'bank_transfer' | 'cash_on_delivery'
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
 export type OrderStatus = 'received' | 'preparing' | 'shipped' | 'delivered' | 'cancelled';
 
+export interface CustomerUser {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  savedAddresses?: CustomerAddress[];
+  createdAt: string;
+}
+
 export interface CustomerAddress {
   fullName: string;
   phone: string;

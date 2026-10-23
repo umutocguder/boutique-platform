@@ -37,7 +37,8 @@ import {
   X,
   Check,
   Layers,
-  Palette
+  Palette,
+  User
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -86,7 +87,9 @@ export default function AdminPage() {
   const [isSubmittingPin, setIsSubmittingPin] = useState<boolean>(false);
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "telemetry">("storefront");
+  const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "telemetry">("orders");
+  const [orders, setOrders] = useState<any[]>([]);
+  const [isLoadingOrders, setIsLoadingOrders] = useState<boolean>(false);
 
   // Boutique settings & products state
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
@@ -380,8 +383,39 @@ export default function AdminPage() {
         }
       });
       setTelemetryLogs(logger.getRecentLogs(50));
+      loadOrders();
     }
   }, []);
+
+  const loadOrders = async () => {
+    setIsLoadingOrders(true);
+    try {
+      const res = await fetch("/api/orders");
+      const data = await res.json();
+      if (data.orders) {
+        setOrders(data.orders);
+      }
+    } catch {}
+    finally {
+      setIsLoadingOrders(false);
+    }
+  };
+
+  const handleUpdateOrderStatus = async (orderNumber: string, status: string) => {
+    try {
+      const res = await fetch("/api/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderNumber, orderStatus: status })
+      });
+      if (res.ok) {
+        showSuccessToast(`Sipariş durumu '${status}' olarak güncellendi.`);
+        loadOrders();
+      }
+    } catch {
+      alert("Sipariş güncellenirken hata oluştu.");
+    }
+  };
 
   // 2. PIN Verification handler via Server Auth API (Rate limited & HttpOnly cookie)
   const handlePinSubmit = async (e: React.FormEvent) => {
@@ -803,6 +837,21 @@ export default function AdminPage() {
             >
               <Settings className="w-4 h-4" />
               <span>Mağaza & İletişim</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveTab("orders");
+                loadOrders();
+              }}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === "orders"
+                  ? "bg-[#d82b7d] text-white shadow-xs"
+                  : "bg-white text-stone-700 hover:bg-stone-200"
+              }`}
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Gelen Siparişler ({orders.length})</span>
             </button>
 
             <button
@@ -2616,6 +2665,150 @@ export default function AdminPage() {
                         <span className="truncate max-w-[200px]">
                           {JSON.stringify(entry.context)}
                         </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 4: ORDERS ================= */}
+        {activeTab === "orders" && (
+          <div className="mt-6 space-y-6">
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-100">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                    <ShoppingBag className="w-5 h-5 text-[#d82b7d]" />
+                    <span>Gelen Online Siparişler</span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-1">
+                    Müşterilerinizin sitemiz üzerinden verdiği siparişler anında buraya düşer.
+                  </p>
+                </div>
+
+                <button
+                  onClick={loadOrders}
+                  disabled={isLoadingOrders}
+                  className="bg-stone-900 hover:bg-stone-800 text-white px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 ${isLoadingOrders ? "animate-spin" : ""}`} />
+                  <span>Yenile</span>
+                </button>
+              </div>
+
+              {orders.length === 0 ? (
+                <div className="text-center py-12 text-stone-500 space-y-2">
+                  <ShoppingBag className="w-10 h-10 mx-auto text-stone-300" />
+                  <p className="text-sm font-semibold text-stone-700">Henüz yeni sipariş bulunmuyor</p>
+                  <p className="text-xs text-stone-400">Verilen siparişler kuruşu kuruşuna doğrulanarak bu listede listelenir.</p>
+                </div>
+              ) : (
+                <div className="space-y-4 mt-4">
+                  {orders.map((ord) => (
+                    <div
+                      key={ord.id}
+                      className="p-5 bg-stone-50 rounded-2xl border border-stone-200 hover:border-stone-300 transition-all space-y-4"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono font-bold text-sm text-[#d82b7d] bg-pink-100 px-2 py-0.5 rounded-lg">
+                            {ord.orderNumber}
+                          </span>
+                          <span className="text-xs text-stone-400">
+                            {new Date(ord.createdAt).toLocaleString("tr-TR")}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800">
+                            Ödendi ({ord.paymentMethod === "credit_card" ? "Kredi Kartı" : "Havale"})
+                          </span>
+
+                          <select
+                            value={ord.orderStatus}
+                            onChange={(e) => handleUpdateOrderStatus(ord.orderNumber, e.target.value)}
+                            className="text-xs font-semibold bg-white border border-stone-300 rounded-lg px-2.5 py-1 outline-none text-stone-800 cursor-pointer"
+                          >
+                            <option value="received">Alındı</option>
+                            <option value="preparing">Hazırlanıyor</option>
+                            <option value="shipped">Kargoya Verildi</option>
+                            <option value="delivered">Teslim Edildi</option>
+                            <option value="cancelled">İptal Edildi</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Customer Info & Address */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <div className="space-y-1.5 bg-white p-3.5 rounded-xl border border-stone-200">
+                          <h4 className="font-bold text-stone-900 flex items-center gap-1.5">
+                            <User className="w-3.5 h-3.5 text-[#d82b7d]" />
+                            <span>Müşteri Bilgileri</span>
+                          </h4>
+                          <p className="text-stone-700 font-medium">{ord.customerName}</p>
+                          <p className="text-stone-600 font-mono flex items-center gap-1">
+                            <Phone className="w-3 h-3 text-stone-400" />
+                            <a href={`tel:${ord.customerPhone}`} className="hover:underline text-[#d82b7d]">{ord.customerPhone}</a>
+                          </p>
+                          {ord.customerEmail && (
+                            <p className="text-stone-500">{ord.customerEmail}</p>
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5 bg-white p-3.5 rounded-xl border border-stone-200">
+                          <h4 className="font-bold text-stone-900 flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-[#d82b7d]" />
+                            <span>Teslimat Adresi</span>
+                          </h4>
+                          <p className="text-stone-700 leading-relaxed">
+                            {ord.shippingAddress}
+                          </p>
+                          <p className="text-stone-500 font-medium">
+                            {ord.shippingDistrict} / {ord.shippingCity}
+                          </p>
+                          {ord.notes && (
+                            <p className="text-amber-800 bg-amber-50 p-1.5 rounded-lg border border-amber-200/60 mt-1">
+                              <strong>Müşteri Notu:</strong> {ord.notes}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Ordered Products Table */}
+                      <div className="bg-white rounded-xl border border-stone-200 overflow-hidden text-xs">
+                        <div className="p-3 bg-stone-100/70 border-b border-stone-200 font-bold text-stone-700 flex justify-between">
+                          <span>Sipariş Edilen Ürünler</span>
+                          <span>Toplam Tutar</span>
+                        </div>
+                        <div className="divide-y divide-stone-100 p-3 space-y-2">
+                          {ord.items?.map((item: any) => (
+                            <div key={item.id} className="flex items-center justify-between text-stone-800">
+                              <div>
+                                <span className="font-bold text-stone-900">{item.productTitle}</span>
+                                <span className="text-stone-500 ml-2 font-medium">
+                                  (Beden: <strong>{item.size}</strong>, Renk: <strong>{item.color}</strong>)
+                                </span>
+                                <span className="text-stone-400 ml-2">x {item.quantity} adet</span>
+                              </div>
+                              <span className="font-mono font-bold text-stone-900">
+                                {item.subtotal || item.unitPrice * item.quantity} ₺
+                              </span>
+                            </div>
+                          ))}
+
+                          <div className="pt-2 flex justify-between text-stone-600">
+                            <span>Kargo Bedeli:</span>
+                            <span>{ord.shippingFee === 0 ? "Ücretsiz" : `${ord.shippingFee} ₺`}</span>
+                          </div>
+
+                          <div className="pt-2 flex justify-between text-sm font-extrabold text-[#d82b7d] border-t border-stone-200">
+                            <span>Genel Toplam:</span>
+                            <span>{ord.totalAmount} ₺</span>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   ))}

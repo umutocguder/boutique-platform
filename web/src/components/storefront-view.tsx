@@ -48,6 +48,8 @@ import {
   getProductSizeStock
 } from "@/lib/store-service";
 import { logger } from "@/telemetry/logger";
+import { useCart } from "@/context/cart-context";
+import CartDrawer from "@/components/cart-drawer";
 import { isValidShopierUrl } from "@/lib/security";
 
 const SORT_OPTIONS = [
@@ -89,6 +91,7 @@ const getColorSwatch = (colorName: string): string => {
 };
 
 export default function StorefrontView() {
+  const { addItem, totalItems, setIsCartOpen } = useCart();
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
   const [products, setProducts] = useState<StoreProduct[]>(DEFAULT_STORE_PRODUCTS);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -474,18 +477,23 @@ export default function StorefrontView() {
                 className="bg-[#25D366] hover:bg-[#1EBE5D] text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
               >
                 <MessageCircle className="w-4 h-4 fill-white" />
-                <span className="hidden md:inline">WhatsApp Sipariş</span>
+                <span className="hidden md:inline">WhatsApp</span>
               </a>
 
-              <a
-                href="https://www.shopier.com/misbetyy"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
+              {/* Dynamic Native Cart Trigger */}
+              <button
+                onClick={() => setIsCartOpen(true)}
+                className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-xs relative"
+                title="Alışveriş Sepetim"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span className="hidden sm:inline">Shopier Mağaza</span>
-              </a>
+                <span className="hidden sm:inline">Sepetim</span>
+                {totalItems > 0 && (
+                  <span className="bg-white text-[#d82b7d] font-black text-[11px] px-1.5 py-0.2 rounded-full shadow-xs">
+                    {totalItems}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
@@ -548,18 +556,16 @@ export default function StorefrontView() {
                 {settings.heroBanner?.title || "Özel Tasarım Elbiseler & Şık Takımlar"}
               </h2>
               <p className="text-xs sm:text-sm text-stone-200 mt-2 max-w-md line-clamp-2">
-                {settings.heroBanner?.subtitle || "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi."}
+                {settings.heroBanner?.subtitle || "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan güvenli ödeme fırsatı."}
               </p>
               <div className="flex items-center gap-3 mt-5">
-                <a
-                  href={settings.heroBanner?.shopierLinkUrl || settings.announcement?.linkUrl || "https://www.shopier.com/misbetyy"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-md"
+                <button
+                  onClick={() => handleCategorySelect("all")}
+                  className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-md cursor-pointer"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
-                  <span>{settings.heroBanner?.shopierLinkText || "Shopier Mağazasını İncele"}</span>
-                </a>
+                  <span>Koleksiyonu İncele</span>
+                </button>
                 <button
                   onClick={() => handleCategorySelect(settings.heroBanner?.categoryButtonCategory || "Takım")}
                   className="bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-4 py-2.5 rounded-lg text-xs font-bold transition-all"
@@ -837,35 +843,29 @@ export default function StorefrontView() {
                         </div>
                       </div>
 
-                      {/* Direct Buttons: Shopier & WhatsApp */}
-                      {product.shopierUrl && product.shopierUrl.trim() !== "" ? (
-                        <div className="grid grid-cols-4 gap-1.5">
-                          <button
-                            onClick={() => handleShopierClick(product)}
-                            className="col-span-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                          >
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                            <span className="truncate">Shopier ile Al</span>
-                          </button>
+                      {/* Direct Buttons: Native Add to Cart & WhatsApp */}
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <button
+                          onClick={() => {
+                            const defaultSize = product.sizes?.[0] || "Standart";
+                            const defaultColor = product.colors?.[0] || "Standart";
+                            addItem(product, defaultSize, defaultColor, 1);
+                          }}
+                          className="col-span-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                          title="Sepete Ekle"
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                          <span className="truncate">Sepete Ekle</span>
+                        </button>
 
-                          <button
-                            onClick={() => handleWhatsAppOrder(product, product.sizes?.[0] || "", product.colors?.[0] || "")}
-                            className="col-span-1 bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2 rounded-lg flex items-center justify-center transition-colors cursor-pointer shadow-xs"
-                            title="WhatsApp ile Sor / Sipariş Ver"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5 fill-white" />
-                          </button>
-                        </div>
-                      ) : (
                         <button
                           onClick={() => handleWhatsAppOrder(product, product.sizes?.[0] || "", product.colors?.[0] || "")}
-                          className="w-full bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                          className="col-span-1 bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2 rounded-lg flex items-center justify-center transition-colors cursor-pointer shadow-xs"
                           title="WhatsApp ile Sor / Sipariş Ver"
                         >
                           <MessageCircle className="w-3.5 h-3.5 fill-white" />
-                          <span>WhatsApp ile Sipariş Ver</span>
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1233,15 +1233,18 @@ export default function StorefrontView() {
               </div>
 
               <div className="space-y-2 pt-4 mt-4 border-t border-stone-100">
-                {selectedProduct.shopierUrl && selectedProduct.shopierUrl.trim() !== "" && (
-                  <button
-                    onClick={() => handleShopierClick(selectedProduct)}
-                    className="w-full bg-[#d82b7d] hover:bg-[#c2256b] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
-                  >
-                    <ShoppingBag className="w-4 h-4" />
-                    <span>Shopier Güvenli Sipariş</span>
-                  </button>
-                )}
+                <button
+                  onClick={() => {
+                    const chosenSize = selectedSize || selectedProduct.sizes?.[0] || "Standart";
+                    const chosenColor = selectedColor || selectedProduct.colors?.[0] || "Standart";
+                    addItem(selectedProduct, chosenSize, chosenColor, 1);
+                    setSelectedProduct(null);
+                  }}
+                  className="w-full bg-[#d82b7d] hover:bg-[#c2256b] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>Sepete Ekle ({selectedSize || "Standart"})</span>
+                </button>
 
                 <button
                   onClick={() => handleWhatsAppOrder(selectedProduct, selectedSize, selectedColor)}
@@ -1532,14 +1535,13 @@ export default function StorefrontView() {
 
             {/* Center / Right: Quick Access */}
             <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-stone-600">
-              <a
-                href={settings.announcement?.linkUrl || "https://www.shopier.com/misbetyy"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[#d82b7d] transition-colors"
+              <button
+                onClick={() => setIsCartOpen(true)}
+                className="hover:text-[#d82b7d] transition-colors cursor-pointer font-bold flex items-center gap-1"
               >
-                Shopier Mağazası
-              </a>
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Alışveriş Sepeti ({totalItems})</span>
+              </button>
               <span className="text-stone-300">•</span>
               <a
                 href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, "")}`}
@@ -1590,6 +1592,13 @@ export default function StorefrontView() {
           </div>
         </div>
       </footer>
+
+      {/* Persistent Native Cart Drawer */}
+      <CartDrawer
+        boutiqueSlug="misbetyy"
+        whatsappNumber={settings.whatsappNumber}
+        boutiqueName="Miss Betyy Butik"
+      />
     </div>
   );
 }

@@ -140,9 +140,17 @@ export default function CartDrawer({
                   key={item.id}
                   className="p-3.5 bg-stone-50/70 rounded-2xl border border-stone-200/80 flex items-start justify-between gap-3 hover:border-stone-300 transition-all"
                 >
-                  {/* Thumbnail / Placeholder */}
-                  <div className="w-16 h-20 bg-stone-200 rounded-xl shrink-0 flex items-center justify-center text-stone-400 relative overflow-hidden">
-                    <ShoppingBag className="w-6 h-6 opacity-30 text-stone-700" />
+                  {/* Thumbnail / Image */}
+                  <div className="w-16 h-20 bg-stone-100 rounded-xl shrink-0 flex items-center justify-center text-stone-400 relative overflow-hidden border border-stone-200">
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ShoppingBag className="w-6 h-6 opacity-30 text-stone-700" />
+                    )}
                   </div>
 
                   {/* Info */}
@@ -221,12 +229,12 @@ export default function CartDrawer({
 
               {/* Primary: Full E-Commerce Checkout */}
               <Link
-                href={`/store/${boutiqueSlug}/checkout`}
+                href="/checkout"
                 onClick={() => setIsCartOpen(false)}
-                className="w-full py-3 bg-stone-950 hover:bg-stone-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-lg transition-all"
+                className="w-full py-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-lg transition-all"
               >
                 <span>Siparişi Tamamla & Ödeme Yap</span>
-                <ArrowRight className="w-4 h-4 text-amber-400" />
+                <ArrowRight className="w-4 h-4 text-white" />
               </Link>
 
               {/* Secondary: Quick WhatsApp Bulk Order */}
