@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { CartProvider } from "@/context/cart-context";
+import { CustomerAuthProvider } from "@/context/customer-auth-context";
+import CustomerAuthModal from "@/components/customer-auth-modal";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://missbetyy.com"),
@@ -87,9 +89,12 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased min-h-screen">
-        <CartProvider>
-          {children}
-        </CartProvider>
+        <CustomerAuthProvider>
+          <CartProvider>
+            {children}
+            <CustomerAuthModal />
+          </CartProvider>
+        </CustomerAuthProvider>
       </body>
     </html>
   );

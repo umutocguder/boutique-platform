@@ -28,7 +28,8 @@ import {
   Filter,
   SlidersHorizontal,
   ArrowUpDown,
-  Check
+  Check,
+  User
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -49,6 +50,7 @@ import {
 } from "@/lib/store-service";
 import { logger } from "@/telemetry/logger";
 import { useCart } from "@/context/cart-context";
+import { useCustomerAuth } from "@/context/customer-auth-context";
 import CartDrawer from "@/components/cart-drawer";
 import { isValidShopierUrl } from "@/lib/security";
 
@@ -92,6 +94,7 @@ const getColorSwatch = (colorName: string): string => {
 
 export default function StorefrontView() {
   const { addItem, totalItems, setIsCartOpen } = useCart();
+  const { customer, isAuthenticated, openAuthModal, logout } = useCustomerAuth();
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
   const [products, setProducts] = useState<StoreProduct[]>(DEFAULT_STORE_PRODUCTS);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -468,11 +471,35 @@ export default function StorefrontView() {
 
             {/* Right: Quick Action Channels */}
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              {/* Customer Account Trigger */}
+              {isAuthenticated && customer ? (
+                <div className="flex items-center gap-1.5 bg-pink-50 border border-pink-200 text-[#d82b7d] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold">
+                  <User className="w-3.5 h-3.5" />
+                  <span className="max-w-[100px] truncate hidden sm:inline">{customer.fullName.split(" ")[0]}</span>
+                  <button
+                    onClick={logout}
+                    className="text-[10px] text-stone-400 hover:text-stone-700 ml-1 underline cursor-pointer"
+                    title="Çıkış Yap"
+                  >
+                    Çıkış
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={openAuthModal}
+                  className="bg-stone-100 hover:bg-stone-200 text-stone-800 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                  title="Giriş Yap veya Üye Ol"
+                >
+                  <User className="w-4 h-4 text-stone-600" />
+                  <span className="hidden sm:inline">Giriş Yap / Üye Ol</span>
+                </button>
+              )}
+
               <a
                 href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}?text=Merhaba%20Miss%20Betyy%20Butik!%20Sipari%C5%9F%20vermek%20istiyorum.`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-[#25D366] hover:bg-[#1EBE5D] text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
+                className="bg-[#25D366] hover:bg-[#1EBE5D] text-white px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
               >
                 <MessageCircle className="w-4 h-4 fill-white" />
                 <span className="hidden md:inline">WhatsApp</span>

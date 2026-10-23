@@ -24,10 +24,12 @@ import {
   AlertCircle
 } from "lucide-react";
 import { useCart } from "@/context/cart-context";
+import { useCustomerAuth } from "@/context/customer-auth-context";
 import { sanitizeInput } from "@/lib/security";
 
 export default function CheckoutPage() {
   const { items, totalPrice, shippingFee, clearCart } = useCart();
+  const { customer, isAuthenticated, openAuthModal } = useCustomerAuth();
   const grandTotal = totalPrice + shippingFee;
 
   // Checkout form state
@@ -46,8 +48,21 @@ export default function CheckoutPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [orderSuccess, setOrderSuccess] = useState<any>(null);
 
-  // Load saved guest details from previous sessions if available
+  // Auto-fill from logged in customer
   useEffect(() => {
+    if (customer) {
+      if (customer.fullName) setFullName(customer.fullName);
+      if (customer.phone) setPhone(customer.phone);
+      if (customer.email) setEmail(customer.email);
+      if (customer.savedAddresses && customer.savedAddresses.length > 0) {
+        const last = customer.savedAddresses[0];
+        if (last.city) setCity(last.city);
+        if (last.district) setDistrict(last.district);
+        if (last.address) setAddress(last.address);
+      }
+      return;
+    }
+
     try {
       const savedUser = localStorage.getItem("misbetyy_customer");
       if (savedUser) {
@@ -60,7 +75,7 @@ export default function CheckoutPage() {
         if (parsed.address) setAddress(parsed.address);
       }
     } catch {}
-  }, []);
+  }, [customer]);
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -262,28 +277,32 @@ export default function CheckoutPage() {
                 </h2>
 
                 <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setAuthMode("guest")}
-                    className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                      authMode === "guest"
-                        ? "bg-[#d82b7d] text-white shadow-xs"
-                        : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                    }`}
-                  >
-                    Hızlı Sipariş (Üyesiz)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAuthMode("member")}
-                    className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                      authMode === "member"
-                        ? "bg-[#d82b7d] text-white shadow-xs"
-                        : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                    }`}
-                  >
-                    Üye Girişi
-                  </button>
+                  {isAuthenticated && customer ? (
+                    <div className="flex items-center gap-1.5 text-xs text-stone-700 bg-pink-50 border border-pink-200 px-3 py-1 rounded-full font-bold">
+                      <span className="text-[#d82b7d]">Üye: {customer.fullName}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setAuthMode("guest")}
+                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                          authMode === "guest"
+                            ? "bg-[#d82b7d] text-white shadow-xs"
+                            : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                        }`}
+                      >
+                        Hızlı Sipariş (Misafir)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={openAuthModal}
+                        className="px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-stone-900 text-white hover:bg-stone-800"
+                      >
+                        Giriş Yap / Üye Ol
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
