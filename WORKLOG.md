@@ -4,6 +4,24 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-23 09:12] E-Ticaret Dönüşümü: Yerel Sepet, Sunucu Doğrulamalı Güvenli Ödeme ve Sipariş Yönetimi (v1.1)
+- **Görev ve Amaç**:
+  - Sitenin harici aracı Shopier bağımlılığından tamamen çıkarılması, %100 yerel e-ticaret altyapısına kavuşturulması.
+  - Güvenlik #1 öncelik ilkesi doğrultusunda sunucu taraflı fiyat manipülasyonu engeli, sıfır kart verisi sorumluluğu (PCI-DSS) ve Sanal POS hazırlığı.
+- **Mimari ve Güvenlik Uygulamaları**:
+  1. **Sunucu Taraflı Fiyat Doğrulama (`web/src/lib/payment-service.ts`)**: İstemciden gönderilen fiyat bilgileri tamamen geçersiz kılınır; sepet ürünleri sunucudaki güncel katalogdan sorgulanıp kuruşu kuruşuna doğrulanır. Ücretsiz kargo eşiği (1000 TL) ve kargo ücreti (75 TL) sunucuda hesaplanır.
+  2. **Yerel Sepet & Çekmece Entegrasyonu (`web/src/components/cart-drawer.tsx`, `web/src/context/cart-context.tsx`)**: Vitrindeki ürün kartları ve hızlı inceleme modallarına dinamik "Sepete Ekle" bağlandı. Üst navigasyona canlı sepet sayacı ve açılır sepet çekmecesi entegre edildi.
+  3. **Güvenli Ödeme Sayfası (`/checkout`)**: Adres, il, ilçe, telefon, müşteri bilgileri, Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi onayları ile donatılmış şık ödeme sayfası inşa edildi.
+  4. **Yönetici Masası Siparişler Sekmesi (`/yonetici-masasi-mb2026`)**: Gelen siparişlerin canlı takibi, müşteri adresi, seçilen beden/renk ve sipariş durumunun (Hazırlanıyor, Kargoya Verildi, Teslim Edildi) yönetilebildiği yeni "Gelen Siparişler" sekmesi eklendi.
+  5. **HMAC-SHA256 Token & Webhook Altyapısı**: PayTR / iyzico API anahtarları geldiğinde anında canlıya bağlanabilecek hash üretme ve callback doğrulama fonksiyonları kodlandı.
+- **Doğrulama**:
+  - `npm test`: **51/51 test eksiksiz geçti.**
+  - `npm run build`: Production derlemesi 0 hata ile tamamlandı.
+  - Canlı doğrulama: `https://missbetyy.com/checkout` ve `https://missbetyy.com/api/orders` doğrudan test edildi (HTTP 200 OK, 1 TL'lik manipülasyon testinde sunucunun orijinal 4.000 TL fiyatı koruduğu bizzat doğrulandı).
+  - Git: `dev` commitlendi, `master` ile birleştirildi, `v1.1` etiketi basıldı.
+
+---
+
 ### [2026-10-15 16:38] Standart Kural: Canlı Dağıtım Doğrulaması ve Board Yayında Akışı (missbetyy.com)
 - **Yeni Kural ve Karar**:
   - Yapılan tüm kod değişiklikleri, geliştirmeler ve Trello/Task board üzerindeki görevler genel Vercel alt alan adlarında (`*.vercel.app`) değil, doğrudan projenin gerçek alan adı olan **`https://missbetyy.com`** üzerinde canlıda doğrulanacaktır.
