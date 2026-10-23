@@ -1,5 +1,14 @@
 [
   {
+    "timestamp": "2026-10-23T07:45:30.823Z",
+    "productsCount": 11,
+    "boutiqueName": "Miss Betyy Butik",
+    "sha256": "7bfa3a0b6131ac7eb796235cd4f8a18d963ca4bda3832d89cd4e878fe69d0561",
+    "fileSize": 13797,
+    "backupFile": "boutique_backup_2026-10-23T07-45-30-822Z.json",
+    "latestBackupFile": "boutique_latest_backup.json"
+  },
+  {
     "timestamp": "2026-10-23T07:43:37.806Z",
     "productsCount": 11,
     "boutiqueName": "Miss Betyy Butik",
