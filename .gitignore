@@ -28,3 +28,8 @@ web/.vercel/
 # Backups
 web/data/backups/*_backup_*.json
 data/backups/*_backup_*.json
+
+# Runtime Data
+.data/
+web/.data/
+

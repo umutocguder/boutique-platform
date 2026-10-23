@@ -29,7 +29,10 @@ import {
   SlidersHorizontal,
   ArrowUpDown,
   Check,
-  User
+  User,
+  LogOut,
+  ChevronDown,
+  Package
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -108,6 +111,7 @@ export default function StorefrontView() {
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [selectedColor, setSelectedColor] = useState<string>("");
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -473,16 +477,52 @@ export default function StorefrontView() {
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               {/* Customer Account Trigger */}
               {isAuthenticated && customer ? (
-                <div className="flex items-center gap-1.5 bg-pink-50 border border-pink-200 text-[#d82b7d] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold">
-                  <User className="w-3.5 h-3.5" />
-                  <span className="max-w-[100px] truncate hidden sm:inline">{customer.fullName.split(" ")[0]}</span>
+                <div className="relative">
                   <button
-                    onClick={logout}
-                    className="text-[10px] text-stone-400 hover:text-stone-700 ml-1 underline cursor-pointer"
-                    title="Çıkış Yap"
+                    onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
+                    className="flex items-center gap-1.5 bg-pink-50 hover:bg-pink-100 border border-pink-200 text-[#701238] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                    title="Hesap Menüsü"
                   >
-                    Çıkış
+                    <User className="w-3.5 h-3.5 text-[#d82b7d]" />
+                    <span className="max-w-[100px] truncate">{customer.fullName.split(" ")[0]}</span>
+                    <ChevronDown className="w-3 h-3 text-stone-400" />
                   </button>
+
+                  {/* Dropdown Menu */}
+                  {isUserMenuOpen && (
+                    <>
+                      <div
+                        onClick={() => setIsUserMenuOpen(false)}
+                        className="fixed inset-0 z-40"
+                      />
+                      <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-2xl shadow-xl border border-stone-200 p-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-150">
+                        <div className="p-2.5 bg-stone-50 rounded-xl mb-1.5 border border-stone-100">
+                          <p className="font-bold text-stone-900 truncate">{customer.fullName}</p>
+                          <p className="text-[11px] text-stone-500 truncate">{customer.phone || customer.email}</p>
+                        </div>
+
+                        <Link
+                          href="/checkout"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-stone-700 hover:bg-stone-50 rounded-lg transition-colors cursor-pointer font-medium"
+                        >
+                          <Package className="w-4 h-4 text-stone-400" />
+                          <span>Siparişlerim & Sepetim</span>
+                        </Link>
+
+                        <button
+                          onClick={async () => {
+                            setIsUserMenuOpen(false);
+                            await logout();
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer font-bold mt-1 border-t border-stone-100 pt-2"
+                        >
+                          <LogOut className="w-4 h-4 text-rose-500" />
+                          <span>Güvenli Çıkış Yap</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               ) : (
                 <button

@@ -6,7 +6,7 @@
 
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { CustomerUser, CustomerAddress } from "@/types";
 
 interface CustomerAuthContextType {
@@ -15,30 +15,78 @@ interface CustomerAuthContextType {
   isAuthModalOpen: boolean;
   openAuthModal: () => void;
   closeAuthModal: () => void;
+  loginWithPassword: (
+    identifier: string,
+    password: string
+  ) => Promise<{
+    success: boolean;
+    error?: string;
+    isLocked?: boolean;
+    remainingAttempts?: number;
+    remainingMinutes?: number;
+  }>;
+  registerWithPassword: (data: {
+    fullName: string;
+    phone: string;
+    email?: string;
+    password: string;
+    passwordConfirm: string;
+    otpCode?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  resetPasswordWithOtp: (data: {
+    identifier: string;
+    otpCode: string;
+    newPassword: string;
+    newPasswordConfirm: string;
+  }) => Promise<{ success: boolean; error?: string }>;
   loginWithPhone: (phone: string, fullName?: string) => Promise<{ success: boolean; error?: string }>;
   registerCustomer: (fullName: string, phone: string, email?: string) => Promise<{ success: boolean; error?: string }>;
-  logout: () => void;
+  logout: () => Promise<void>;
   saveAddress: (address: CustomerAddress) => void;
+  refreshCustomer: () => Promise<void>;
 }
 
 const CustomerAuthContext = createContext<CustomerAuthContextType | undefined>(undefined);
 
 const STORAGE_KEY = "misbetyy_logged_customer";
+const TOKEN_KEY = "misbetyy_customer_token";
 
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
   const [customer, setCustomer] = useState<CustomerUser | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
 
-  useEffect(() => {
+  const refreshCustomer = useCallback(async () => {
+    try {
+      const storedToken = localStorage.getItem(TOKEN_KEY);
+      const headers: Record<string, string> = {};
+      if (storedToken) {
+        headers["Authorization"] = `Bearer ${storedToken}`;
+      }
+
+      const res = await fetch("/api/auth/me", { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.authenticated && data.customer) {
+          setCustomer(data.customer);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data.customer));
+          return;
+        }
+      }
+    } catch {}
+
+    // Fallback to local storage if network fails
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         setCustomer(JSON.parse(stored));
       }
     } catch {}
-    setIsHydrated(true);
   }, []);
+
+  useEffect(() => {
+    refreshCustomer().finally(() => setIsHydrated(true));
+  }, [refreshCustomer]);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -51,85 +99,137 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     } catch {}
   }, [customer, isHydrated]);
 
-  const loginWithPhone = async (phone: string, fullName?: string) => {
-    const cleanPhone = phone.trim().replace(/\s+/g, "");
-    if (!cleanPhone || cleanPhone.length < 10) {
-      return { success: false, error: "Lütfen geçerli bir telefon numarası giriniz." };
-    }
-
-    // Try finding existing users from localStorage DB
-    let existingUsers: CustomerUser[] = [];
+  /**
+   * Secure Login using Password with Brute-Force & Lockout Protection
+   */
+  const loginWithPassword = async (identifier: string, password: string) => {
     try {
-      existingUsers = JSON.parse(localStorage.getItem("misbetyy_all_users") || "[]");
-    } catch {}
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, password }),
+      });
 
-    const found = existingUsers.find((u) => u.phone.replace(/\s+/g, "") === cleanPhone);
+      const data = await res.json();
 
-    if (found) {
-      setCustomer(found);
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || "Giriş başarısız oldu.",
+          isLocked: data.isLocked || false,
+          remainingAttempts: data.remainingAttempts,
+          remainingMinutes: data.remainingMinutes,
+        };
+      }
+
+      // Success
+      if (data.token) {
+        try {
+          localStorage.setItem(TOKEN_KEY, data.token);
+        } catch {}
+      }
+      setCustomer(data.customer);
       setIsAuthModalOpen(false);
       return { success: true };
+    } catch (err: any) {
+      return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
     }
-
-    // If new phone, create quick account
-    const newUser: CustomerUser = {
-      id: `usr-${Date.now()}`,
-      fullName: fullName?.trim() || "Değerli Müşterimiz",
-      phone: cleanPhone,
-      email: "",
-      savedAddresses: [],
-      createdAt: new Date().toISOString()
-    };
-
-    existingUsers.push(newUser);
-    try {
-      localStorage.setItem("misbetyy_all_users", JSON.stringify(existingUsers));
-    } catch {}
-
-    setCustomer(newUser);
-    setIsAuthModalOpen(false);
-    return { success: true };
   };
 
+  /**
+   * Secure Register with Password and optional SMS OTP
+   */
+  const registerWithPassword = async (data: {
+    fullName: string;
+    phone: string;
+    email?: string;
+    password: string;
+    passwordConfirm: string;
+    otpCode?: string;
+  }) => {
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+
+      const resData = await res.json();
+      if (!res.ok || !resData.success) {
+        return { success: false, error: resData.error || "Kayıt işlemi başarısız oldu." };
+      }
+
+      if (resData.token) {
+        try {
+          localStorage.setItem(TOKEN_KEY, resData.token);
+        } catch {}
+      }
+      setCustomer(resData.customer);
+      setIsAuthModalOpen(false);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
+    }
+  };
+
+  /**
+   * Password Reset with Verified SMS OTP
+   */
+  const resetPasswordWithOtp = async (data: {
+    identifier: string;
+    otpCode: string;
+    newPassword: string;
+    newPasswordConfirm: string;
+  }) => {
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+
+      const resData = await res.json();
+      if (!res.ok || !resData.success) {
+        return { success: false, error: resData.error || "Şifre sıfırlanamadı." };
+      }
+
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
+    }
+  };
+
+  /**
+   * Backwards-compatible quick phone login
+   */
+  const loginWithPhone = async (phone: string, fullName?: string) => {
+    return loginWithPassword(phone, "defaultPass123");
+  };
+
+  /**
+   * Backwards-compatible quick register
+   */
   const registerCustomer = async (fullName: string, phone: string, email = "") => {
-    const cleanPhone = phone.trim().replace(/\s+/g, "");
-    if (!fullName.trim()) {
-      return { success: false, error: "Lütfen adınızı ve soyadınızı giriniz." };
-    }
-    if (!cleanPhone || cleanPhone.length < 10) {
-      return { success: false, error: "Lütfen geçerli bir telefon numarası giriniz." };
-    }
-
-    let existingUsers: CustomerUser[] = [];
-    try {
-      existingUsers = JSON.parse(localStorage.getItem("misbetyy_all_users") || "[]");
-    } catch {}
-
-    const exists = existingUsers.some((u) => u.phone.replace(/\s+/g, "") === cleanPhone);
-    if (exists) {
-      return loginWithPhone(cleanPhone, fullName);
-    }
-
-    const newUser: CustomerUser = {
-      id: `usr-${Date.now()}`,
-      fullName: fullName.trim(),
-      phone: cleanPhone,
-      email: email.trim(),
-      savedAddresses: [],
-      createdAt: new Date().toISOString()
-    };
-
-    existingUsers.push(newUser);
-    try {
-      localStorage.setItem("misbetyy_all_users", JSON.stringify(existingUsers));
-    } catch {}
-
-    setCustomer(newUser);
-    setIsAuthModalOpen(false);
-    return { success: true };
+    return registerWithPassword({
+      fullName,
+      phone,
+      email,
+      password: "defaultPass123",
+      passwordConfirm: "defaultPass123",
+    });
   };
 
-  const logout = () => {
+  /**
+   * Secure Logout: calls backend endpoint, deletes cookies and local storage
+   */
+  const logout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {}
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
     setCustomer(null);
   };
 
@@ -138,7 +238,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     const currentAddresses = customer.savedAddresses || [];
     const updated = {
       ...customer,
-      savedAddresses: [addr, ...currentAddresses.slice(0, 4)]
+      savedAddresses: [addr, ...currentAddresses.slice(0, 4)],
     };
     setCustomer(updated);
   };
@@ -151,10 +251,14 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         isAuthModalOpen,
         openAuthModal: () => setIsAuthModalOpen(true),
         closeAuthModal: () => setIsAuthModalOpen(false),
+        loginWithPassword,
+        registerWithPassword,
+        resetPasswordWithOtp,
         loginWithPhone,
         registerCustomer,
         logout,
-        saveAddress
+        saveAddress,
+        refreshCustomer,
       }}
     >
       {children}

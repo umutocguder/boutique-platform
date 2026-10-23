@@ -30,7 +30,7 @@ import ThreeDSecureModal from "@/components/three-d-secure-modal";
 
 export default function CheckoutPage() {
   const { items, totalPrice, shippingFee, clearCart } = useCart();
-  const { customer, isAuthenticated, openAuthModal } = useCustomerAuth();
+  const { customer, isAuthenticated, openAuthModal, saveAddress } = useCustomerAuth();
   const grandTotal = totalPrice + shippingFee;
 
   // Checkout form state
@@ -171,6 +171,17 @@ export default function CheckoutPage() {
       }
 
       setOrderSuccess(data.order);
+      if (customer && saveAddress) {
+        saveAddress({
+          fullName,
+          phone,
+          email,
+          city,
+          district,
+          address,
+          orderNote,
+        });
+      }
       clearCart();
     } catch (err: any) {
       setErrorMessage(err.message || "Sipariş kaydedilirken bir hata oluştu.");

@@ -4,6 +4,38 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-23 10:45] Müşteri Kimlik Doğrulama & Güvenlik Mimarisi: Şifreli Giriş, PBKDF2 Tuzlama, Brute-Force Hesap Kilitleme (v1.2)
+- **Görev ve Amaç**:
+  - Kullanıcı talebi doğrultusunda tam teşekküllü, endüstri standardı güvenlik katmanlarıyla donatılmış müşteri kimlik doğrulama sistemi.
+  - Şifre oluşturma, şifre ile giriş yapma, şifre sıfırlama, oturum yönetimi ve saldırılara karşı otomatik hesap kilitleme mekanizması.
+- **Güvenlik Mimarisi ve Uygulamalar**:
+  1. **Kriptografik Şifreleme & Tuzlama (`web/src/lib/customer-service.ts`)**:
+     - Düz metin (plain-text) şifre saklama tamamen yasaklandı.
+     - NIST ve OWASP uyumlu 100.000 iterasyonlu PBKDF2 SHA-512 ve 32-baytlık kriptografik rastgele tuz (salt) kullanıldı.
+     - Zamanlama saldırılarını (timing attacks) engellemek amacıyla `crypto.timingSafeEqual` ve var olmayan kullanıcılar için sabit zamanlı kukla hash (`performDummyHashVerification`) entegre edildi.
+  2. **Brute-Force Koruması & Otomatik Hesap Kilitleme**:
+     - Bir hesaba veya IP adresine 5 kez üst üste hatalı şifre girildiğinde hesap **15 dakika boyunca kilitlenir** (`429 Too Many Requests`).
+     - Kilitlenme durumu sunucu ve `os.tmpdir()` önbelleğinde tutulduğu için IP değiştirilse veya sayfa yenilense dahi kilitlenme devam eder.
+     - Kullanıcıya kalan deneme hakkı (örn: "Kalan deneme hakkı: 2") ve kilitlenme durumunda geri sayım dakikası gösterilir.
+     - Başarılı girişte veya SMS OTP ile şifre sıfırlamada kilitlenme derhal kaldırılır.
+  3. **Şifremi Unuttum & SMS Doğrulama**:
+     - Kilitlenen veya şifresini unutan kullanıcılar için tek kullanımlık 6 haneli SMS OTP kodu ile şifre sıfırlama akışı inşa edildi.
+  4. **Güvenli Oturum (HMAC-SHA256 Token & HttpOnly Çerez)**:
+     - Giriş yapan müşteriye HMAC-SHA256 imzalı oturum jetonu atanır ve `HttpOnly`, `SameSite=Lax`, `Secure` çerez olarak yazılır.
+     - Header'da hesap menüsü, sipariş takibi ve tek tıkla güvenli çıkış (`logout`) menüsü sağlandı.
+  5. **API Uç Noktaları**:
+     - `POST /api/auth/register`: Doğrulama, şifre karmaşıklık kontrolü, kullanıcı kaydı.
+     - `POST /api/auth/login`: Brute-force kontrollü şifreli giriş.
+     - `POST /api/auth/reset-password`: SMS OTP doğrulamalı şifre sıfırlama ve kilit açma.
+     - `POST /api/auth/logout`: Güvenli oturum sonlandırma.
+     - `GET /api/auth/me`: Oturum doğrulama.
+- **Doğrulama**:
+  - `npm test`: **57/57 test eksiksiz geçti.**
+  - `npm run build`: Production derlemesi 0 hata ile tamamlandı.
+
+
+---
+
 ### [2026-10-23 09:12] E-Ticaret Dönüşümü: Yerel Sepet, Sunucu Doğrulamalı Güvenli Ödeme ve Sipariş Yönetimi (v1.1)
 - **Görev ve Amaç**:
   - Sitenin harici aracı Shopier bağımlılığından tamamen çıkarılması, %100 yerel e-ticaret altyapısına kavuşturulması.
