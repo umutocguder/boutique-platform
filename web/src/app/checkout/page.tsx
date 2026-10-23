@@ -26,6 +26,7 @@ import {
 import { useCart } from "@/context/cart-context";
 import { useCustomerAuth } from "@/context/customer-auth-context";
 import { sanitizeInput } from "@/lib/security";
+import ThreeDSecureModal from "@/components/three-d-secure-modal";
 
 export default function CheckoutPage() {
   const { items, totalPrice, shippingFee, clearCart } = useCart();
@@ -47,6 +48,11 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [orderSuccess, setOrderSuccess] = useState<any>(null);
+
+  // 3D Secure State
+  const [is3DModalOpen, setIs3DModalOpen] = useState(false);
+  const [pendingOrderPayload, setPendingOrderPayload] = useState<any>(null);
+  const [tempOrderNumber, setTempOrderNumber] = useState("");
 
   // Auto-fill from logged in customer
   useEffect(() => {
@@ -99,7 +105,6 @@ export default function CheckoutPage() {
     setIsSubmitting(true);
 
     try {
-      // 1. Save customer details for subsequent frictionless checkouts
       const customerData = {
         fullName: sanitizeInput(fullName),
         phone: sanitizeInput(phone),
@@ -112,45 +117,63 @@ export default function CheckoutPage() {
         localStorage.setItem("misbetyy_customer", JSON.stringify(customerData));
       } catch {}
 
-      // 2. Transmit to server order route for strict validation
+      // Prepare payload and trigger 3D Secure Verification Gateway
+      const payload = {
+        boutiqueId: "b_misbetyy",
+        customerName: customerData.fullName,
+        customerEmail: customerData.email,
+        customerPhone: customerData.phone,
+        shippingAddress: customerData.address,
+        shippingCity: customerData.city,
+        shippingDistrict: customerData.district,
+        notes: sanitizeInput(orderNote),
+        paymentMethod: "credit_card",
+        items: items.map(item => ({
+          productId: item.productId,
+          title: item.title,
+          size: item.size,
+          color: item.color,
+          price: item.price,
+          quantity: item.quantity,
+        })),
+        totalAmount: grandTotal,
+        shippingFee: shippingFee,
+        discountAmount: 0
+      };
+
+      const randOrderNo = `MB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      setTempOrderNumber(randOrderNo);
+      setPendingOrderPayload(payload);
+      setIs3DModalOpen(true);
+    } catch (err: any) {
+      setErrorMessage(err.message || "Ödeme başlatılırken bir bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Called when 3D Secure bank OTP is verified
+  const handle3DSuccess = async () => {
+    if (!pendingOrderPayload) return;
+    setIsSubmitting(true);
+    setIs3DModalOpen(false);
+
+    try {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          boutiqueId: "b_misbetyy",
-          customerName: customerData.fullName,
-          customerEmail: customerData.email,
-          customerPhone: customerData.phone,
-          shippingAddress: customerData.address,
-          shippingCity: customerData.city,
-          shippingDistrict: customerData.district,
-          notes: sanitizeInput(orderNote),
-          paymentMethod: "credit_card",
-          items: items.map(item => ({
-            productId: item.productId,
-            title: item.title,
-            size: item.size,
-            color: item.color,
-            price: item.price,
-            quantity: item.quantity,
-          })),
-          totalAmount: grandTotal,
-          shippingFee: shippingFee,
-          discountAmount: 0
-        })
+        body: JSON.stringify(pendingOrderPayload)
       });
 
       const data = await response.json();
-
       if (!response.ok || !data.success) {
         throw new Error(data.error || "Sipariş işlenirken bir hata oluştu.");
       }
 
-      // Order created successfully
       setOrderSuccess(data.order);
       clearCart();
     } catch (err: any) {
-      setErrorMessage(err.message || "Ödeme başlatılırken bir bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+      setErrorMessage(err.message || "Sipariş kaydedilirken bir hata oluştu.");
     } finally {
       setIsSubmitting(false);
     }
@@ -526,6 +549,16 @@ export default function CheckoutPage() {
           </div>
         </div>
       </div>
+
+      {/* Bank 3D Secure Simulation Gateway */}
+      <ThreeDSecureModal
+        isOpen={is3DModalOpen}
+        onClose={() => setIs3DModalOpen(false)}
+        onSuccess={handle3DSuccess}
+        orderNumber={tempOrderNumber}
+        totalAmount={grandTotal}
+        phone={phone}
+      />
     </div>
   );
 }
