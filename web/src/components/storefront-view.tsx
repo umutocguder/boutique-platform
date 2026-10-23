@@ -294,8 +294,8 @@ export default function StorefrontView() {
     const colors = getProductAllColors(product);
     const initialColor = colors.length > 0 ? colors[0] : "";
     setSelectedColor(initialColor);
-    const sizesForColor = getProductSizesForColor(product, initialColor);
-    setSelectedSize(sizesForColor.length > 0 ? sizesForColor[0] : (product.sizes?.[0] || ""));
+    // Explicitly require user to click and pick their size!
+    setSelectedSize("");
     logger.trackProductView(product.id, product.title, product.discountPrice || product.price);
   };
 
@@ -345,14 +345,12 @@ export default function StorefrontView() {
                   )}
                   <span>{settings.announcement.text}</span>
                   {settings.announcement.linkText && (
-                    <a
-                      href={settings.announcement.linkUrl || "https://www.shopier.com/misbetyy"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs transition-colors"
+                    <button
+                      onClick={() => handleCategorySelect("all")}
+                      className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs transition-colors cursor-pointer"
                     >
                       {settings.announcement.linkText} ↗
-                    </a>
+                    </button>
                   )}
                 </div>
                 <span className="text-pink-300/60 font-bold">•</span>
@@ -843,19 +841,15 @@ export default function StorefrontView() {
                         </div>
                       </div>
 
-                      {/* Direct Buttons: Native Add to Cart & WhatsApp */}
+                      {/* Direct Buttons: Open Product for Size Selection & WhatsApp */}
                       <div className="grid grid-cols-4 gap-1.5">
                         <button
-                          onClick={() => {
-                            const defaultSize = product.sizes?.[0] || "Standart";
-                            const defaultColor = product.colors?.[0] || "Standart";
-                            addItem(product, defaultSize, defaultColor, 1);
-                          }}
+                          onClick={() => handleOpenQuickView(product)}
                           className="col-span-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                          title="Sepete Ekle"
+                          title="Beden Seç ve Sepete Ekle"
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          <span className="truncate">Sepete Ekle</span>
+                          <span className="truncate">Beden Seç / İncele</span>
                         </button>
 
                         <button
@@ -883,8 +877,8 @@ export default function StorefrontView() {
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-xs sm:text-sm font-bold text-stone-950">Shopier Güvenli Ödeme</h4>
-              <p className="text-[11px] text-stone-500 mt-0.5">Resmi Shopier altyapısı üzerinden güvenli alışveriş</p>
+              <h4 className="text-xs sm:text-sm font-bold text-stone-950">256-Bit SSL Güvenli Ödeme</h4>
+              <p className="text-[11px] text-stone-500 mt-0.5">TCMB lisanslı 3D Secure altyapısıyla korunan alışveriş</p>
             </div>
           </div>
 
@@ -1233,26 +1227,59 @@ export default function StorefrontView() {
               </div>
 
               <div className="space-y-2 pt-4 mt-4 border-t border-stone-100">
-                <button
-                  onClick={() => {
-                    const chosenSize = selectedSize || selectedProduct.sizes?.[0] || "Standart";
-                    const chosenColor = selectedColor || selectedProduct.colors?.[0] || "Standart";
-                    addItem(selectedProduct, chosenSize, chosenColor, 1);
-                    setSelectedProduct(null);
-                  }}
-                  className="w-full bg-[#d82b7d] hover:bg-[#c2256b] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-                >
-                  <ShoppingBag className="w-4 h-4" />
-                  <span>Sepete Ekle ({selectedSize || "Standart"})</span>
-                </button>
+                {(() => {
+                  const availableSizes = getProductSizesForColor(selectedProduct, selectedColor);
+                  const hasSizes = availableSizes.length > 0;
+                  const isSizeChosen = !hasSizes || (selectedSize && selectedSize.trim() !== "");
+                  const currentStock = selectedSize ? getProductSizeStock(selectedProduct, selectedSize, selectedColor) : undefined;
+                  const isStockZero = currentStock !== undefined && currentStock <= 0;
 
-                <button
-                  onClick={() => handleWhatsAppOrder(selectedProduct, selectedSize, selectedColor)}
-                  className="w-full bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
-                >
-                  <MessageCircle className="w-4 h-4 fill-white" />
-                  <span>WhatsApp ile Sipariş Ver</span>
-                </button>
+                  return (
+                    <>
+                      <button
+                        onClick={() => {
+                          if (!isSizeChosen) {
+                            alert("Lütfen devam etmek için bir beden seçiniz.");
+                            return;
+                          }
+                          if (isStockZero) {
+                            alert("Seçtiğiniz bedenin stoğu tükenmiştir.");
+                            return;
+                          }
+                          const chosenSize = selectedSize || "Standart";
+                          const chosenColor = selectedColor || selectedProduct.colors?.[0] || "Standart";
+                          addItem(selectedProduct, chosenSize, chosenColor, 1);
+                          setSelectedProduct(null);
+                        }}
+                        disabled={!isSizeChosen || isStockZero}
+                        className={`w-full py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-all ${
+                          !isSizeChosen
+                            ? "bg-stone-200 text-stone-500 cursor-not-allowed"
+                            : isStockZero
+                            ? "bg-rose-100 text-rose-500 cursor-not-allowed"
+                            : "bg-[#d82b7d] hover:bg-[#c2256b] text-white cursor-pointer"
+                        }`}
+                      >
+                        <ShoppingBag className="w-4 h-4" />
+                        <span>
+                          {!isSizeChosen
+                            ? "Lütfen Beden Seçiniz"
+                            : isStockZero
+                            ? "Tükendi"
+                            : `Sepete Ekle (${selectedSize})`}
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => handleWhatsAppOrder(selectedProduct, selectedSize, selectedColor)}
+                        className="w-full bg-[#25D366] hover:bg-[#1EBE5D] text-white py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
+                      >
+                        <MessageCircle className="w-4 h-4 fill-white" />
+                        <span>WhatsApp ile Sipariş Ver</span>
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>

@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://missbetyy.com"),
   title: "Miss Betyy Butik | Konya Karatay Kadın Giyim & Özel Tasarım Koleksiyonlar",
   description: "Miss Betyy Butik resmi online mağazası. Özel tasarım elbiseler, şık ikili ve üçlü takımlar, ipek kupra gömlekler ve yeni sezon kadın giyim koleksiyonu.",
-  keywords: ["miss betyy", "miss betyy butik", "konya butik", "karatay butik", "kadın giyim", "butik elbise", "özel tasarım elbise", "shopier butik"],
+  keywords: ["miss betyy", "miss betyy butik", "konya butik", "karatay butik", "kadın giyim", "butik elbise", "özel tasarım elbise"],
   authors: [{ name: "11Hopem", url: "https://11hopem.com" }],
   alternates: {
     canonical: "/",
@@ -70,8 +70,7 @@ export default function RootLayout({
     "image": "https://missbetyy.com/og-image.png",
     "priceRange": "₺₺",
     "sameAs": [
-      "https://www.instagram.com/misbetyy",
-      "https://www.shopier.com/misbetyy"
+      "https://www.instagram.com/misbetyy"
     ]
   };
 

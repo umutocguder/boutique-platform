@@ -76,27 +76,27 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   rating: 5.0,
   reviewCount: 4,
   openingHours: "Açık · Kapanış saati: 20:00",
-  paymentMethods: ["Shopier Güvenli Ödeme", "WhatsApp Canlı Sipariş"],
+  paymentMethods: ["256-Bit SSL 3D Secure Ödeme", "WhatsApp Canlı Sipariş"],
   googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya",
   freeShippingThreshold: 1500,
   announcement: {
     enabled: true,
     text: "TÜM TÜRKİYE'YE AYNI GÜN HIZLI KARGO • 1.500 TL VE ÜZERİ TÜM SİPARİŞLERDE KARGO BEDAVA!",
     badge: "FIRSAT",
-    linkText: "Shopier'de İncele",
-    linkUrl: "https://www.shopier.com/misbetyy"
+    linkText: "Koleksiyonu İncele",
+    linkUrl: "/checkout"
   },
   ticker: {
     enabled: true,
-    text: "✨ %50'YE VARAN SEZON İNDİRİMLERİ • YENİ SEZON TAKIM & ELBİSE KOLEKSİYONU • SHOPİER İLE 3D SECURE GÜVENLİ ÖDEME • MISS BETYY BUTİK KONYA KARATAY ✨"
+    text: "✨ %50'YE VARAN SEZON İNDİRİMLERİ • YENİ SEZON TAKIM & ELBİSE KOLEKSİYONU • 3D SECURE GÜVENLİ ÖDEME • MISS BETYY BUTİK KONYA KARATAY ✨"
   },
   heroBanner: {
     imageUrl: "/products/003-kabartma-cicek-desenli-elbise.jpg",
     badge: "YENİ SEZON KOLEKSİYONU",
     title: "Özel Tasarım Elbiseler & Şık Takımlar",
-    subtitle: "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi.",
-    shopierLinkText: "Shopier Mağazasını İncele",
-    shopierLinkUrl: "https://www.shopier.com/misbetyy",
+    subtitle: "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan güvenli ödeme ayrıcalığı.",
+    shopierLinkText: "Koleksiyonu İncele",
+    shopierLinkUrl: "/checkout",
     categoryButtonText: "Takımları Gör",
     categoryButtonCategory: "Takım"
   },
