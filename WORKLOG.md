@@ -4,6 +4,20 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-23 16:25] Güvenlik Acil Yaması (canlıda doğrulandı) + Sıradaki Mimari Plan
+- **Kapatılan açıklar (missbetyy.com'da doğrulandı)**:
+  - `GET/PATCH /api/orders` herkese açıktı (müşteri PII + "ödendi" yapma). Artık yalnızca imzalı yönetici çerezi ile erişilir (`isAdminRequest`, `crypto-auth.ts`); anonim istek 401.
+  - Yeni siparişler artık `paymentStatus: "pending"` açılır (eskiden doğrudan "paid"). Yönetici paneli durumu gerçek değerden gösterir.
+  - `ADMIN_PIN`, `ADMIN_SESSION_SECRET`, `CUSTOMER_SESSION_SECRET` koddan çıkarıldı; production'da ortam değişkeni yoksa istek hata verir (fail closed). Vercel production'a yeni rastgele değerler girildi; eski PIN `2026` artık geçersiz.
+  - `/api/auth/otp` kodu yanıtta (`demoCode`) sızdırıyordu (şifre sıfırlama ile hesap ele geçirme riski). Production'da kod üretimi kapatıldı (503) — gerçek e-posta sağlayıcısı (Resend) bağlanana kadar. Kayıt geçici olarak OTP adımsız; şifre sıfırlama geçici olarak kapalı.
+- **Bilinen sorunlar (henüz çözülmedi)**:
+  - Müşteri hesapları, siparişler ve kilit sayaçları `os.tmpdir()` içinde; Vercel'de kalıcı değil, kopyalar arası paylaşılmıyor. Hesap kilitleme ve giriş canlıda güvenilir değil.
+  - 3D Secure ekranı simülasyon; gerçek ödeme alınmamalı.
+- **Sıradaki iş (Umut onayladı)**: Supabase (müşteri/sipariş/OTP, e-posta+şifre girişi) + Resend (e-posta); telefon yalnızca ödeme sayfasında; PayTR iFrame/hosted 3D Secure + HMAC callback (sağlayıcıdan bağımsız soyutlama).
+- **Doğrulama**: 57/57 test, canlı: anonim orders 401, OTP 503, eski PIN reddedildi, yeni PIN + admin orders 200.
+
+---
+
 ### [2026-10-23 10:45] Müşteri Kimlik Doğrulama & Güvenlik Mimarisi: Şifreli Giriş, PBKDF2 Tuzlama, Brute-Force Hesap Kilitleme (v1.2)
 - **Görev ve Amaç**:
   - Kullanıcı talebi doğrultusunda tam teşekküllü, endüstri standardı güvenlik katmanlarıyla donatılmış müşteri kimlik doğrulama sistemi.
