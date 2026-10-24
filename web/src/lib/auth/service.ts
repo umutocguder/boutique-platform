@@ -477,6 +477,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           await sendOtp(customer, "reset_password");
         } catch {
           await audit("mail_failed", email, input.ip, { template: "reset_password" });
+          return fail(503, "Şifre sıfırlama e-postası gönderilemedi. Lütfen birkaç dakika sonra tekrar deneyiniz.");
         }
         await audit("password_reset_requested", email, input.ip);
       }

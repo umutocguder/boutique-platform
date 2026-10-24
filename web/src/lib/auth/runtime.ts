@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isFirestoreConfigured } from "../firestore-rest.ts";
 import { randomId } from "./crypto.ts";
 import { FirestoreAuthStore } from "./firestore-store.ts";
-import { ProductionMailer, getRecentOutboxCode, isLiveEmailProviderConfigured } from "./mailer.ts";
+import { ProductionMailer } from "./mailer.ts";
 import { createAuthService } from "./service.ts";
 import type { AuthService } from "./service.ts";
 import { EmailTakenError } from "./types.ts";
@@ -219,23 +219,9 @@ export function getSessionTokenFromRequest(request: NextRequest): string | undef
 
 export async function toNextResponse(
   result: AuthResult,
-  previewEmail?: unknown
+  _previewEmail?: unknown
 ): Promise<NextResponse> {
-  const body = { ...result.body };
-
-  if (
-    !isLiveEmailProviderConfigured() &&
-    typeof previewEmail === "string" &&
-    previewEmail.includes("@") &&
-    (result.status === 200 || body.needsVerification === true)
-  ) {
-    const demoCode = await getRecentOutboxCode(previewEmail);
-    if (demoCode) {
-      body.demoCode = demoCode;
-    }
-  }
-
-  const response = NextResponse.json(body, { status: result.status });
+  const response = NextResponse.json(result.body, { status: result.status });
 
   if (result.session) {
     response.cookies.set(CUSTOMER_SESSION_COOKIE, result.session.token, {

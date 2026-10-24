@@ -122,7 +122,12 @@ function toFirestoreFields<T>(data: T, scalars: FirestoreScalarMap = {}) {
   return { fields };
 }
 
-function parseFirestoreDoc<T>(doc: { fields?: Record<string, { stringValue?: string }> } | null): T | null {
+interface RawFirestoreDocument {
+  fields?: Record<string, { stringValue?: string }>;
+  updateTime?: string;
+}
+
+function parseFirestoreDoc<T>(doc: RawFirestoreDocument | null): T | null {
   if (!doc || !doc.fields || !doc.fields.payload || typeof doc.fields.payload.stringValue !== "string") {
     return null;
   }
@@ -133,7 +138,10 @@ function parseFirestoreDoc<T>(doc: { fields?: Record<string, { stringValue?: str
   }
 }
 
-export async function firestoreGetDoc<T>(collection: string, docId: string): Promise<T | null> {
+export async function firestoreGetDocWithMeta<T>(
+  collection: string,
+  docId: string
+): Promise<{ data: T; updateTime: string } | null> {
   const { token, projectId } = await getAccessToken();
   const url = `${baseUrl(projectId)}/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
   const res = await fetch(url, {
@@ -145,18 +153,29 @@ export async function firestoreGetDoc<T>(collection: string, docId: string): Pro
   if (!res.ok) {
     throw new Error(`FIRESTORE_GET_ERROR_${res.status}`);
   }
-  const doc = await res.json();
-  return parseFirestoreDoc<T>(doc);
+  const doc = (await res.json()) as RawFirestoreDocument;
+  const parsed = parseFirestoreDoc<T>(doc);
+  if (parsed === null || !doc.updateTime) return null;
+  return { data: parsed, updateTime: doc.updateTime };
+}
+
+export async function firestoreGetDoc<T>(collection: string, docId: string): Promise<T | null> {
+  const result = await firestoreGetDocWithMeta<T>(collection, docId);
+  return result ? result.data : null;
 }
 
 export async function firestoreSetDoc<T>(
   collection: string,
   docId: string,
   data: T,
-  scalars: FirestoreScalarMap = {}
-): Promise<void> {
+  scalars: FirestoreScalarMap = {},
+  preconditionUpdateTime?: string
+): Promise<boolean> {
   const { token, projectId } = await getAccessToken();
-  const url = `${baseUrl(projectId)}/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
+  const query = preconditionUpdateTime
+    ? `?currentDocument.updateTime=${encodeURIComponent(preconditionUpdateTime)}`
+    : "";
+  const url = `${baseUrl(projectId)}/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}${query}`;
   const res = await fetch(url, {
     method: "PATCH",
     headers: {
@@ -165,9 +184,13 @@ export async function firestoreSetDoc<T>(
     },
     body: JSON.stringify(toFirestoreFields(data, scalars)),
   });
+  if (preconditionUpdateTime && (res.status === 400 || res.status === 409 || res.status === 412)) {
+    return false;
+  }
   if (!res.ok) {
     throw new Error(`FIRESTORE_SET_ERROR_${res.status}`);
   }
+  return true;
 }
 
 export async function firestoreCreateDocIfAbsent<T>(
@@ -218,7 +241,7 @@ export async function firestoreListDocs<T>(collection: string, pageSize = 200): 
   if (!res.ok) {
     throw new Error(`FIRESTORE_LIST_ERROR_${res.status}`);
   }
-  const body = (await res.json()) as { documents?: Array<{ fields?: Record<string, { stringValue?: string }> }> };
+  const body = (await res.json()) as { documents?: RawFirestoreDocument[] };
   const docs = body.documents ?? [];
   const results: T[] = [];
   for (const doc of docs) {

@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createPaytrTokenHash, verifyCartPrices } from "@/lib/payment-service";
+import { loadCurrentProductsCatalog } from "@/lib/order-store";
 import { getRequestIp } from "@/lib/auth/runtime";
 
 export async function POST(request: NextRequest) {
@@ -13,7 +14,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { items, email, orderNumber } = body;
 
-    const validation = verifyCartPrices(items);
+    const catalog = await loadCurrentProductsCatalog();
+    const validation = verifyCartPrices(items, catalog);
     if (!validation.valid || !validation.summary) {
       return NextResponse.json(
         { success: false, error: validation.error || "Sepet doğrulanamadı." },

@@ -72,7 +72,6 @@ export default function CustomerAuthModal() {
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [demoReceivedCode, setDemoReceivedCode] = useState("");
   const [websiteHoneypot, setWebsiteHoneypot] = useState("");
 
   const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null);
@@ -112,7 +111,6 @@ export default function CustomerAuthModal() {
   const handleTabChange = (newTab: "login" | "register" | "forgot") => {
     resetMessages();
     setOtpCode("");
-    setDemoReceivedCode("");
     setTab(newTab);
     setRegisterStep("form");
     setForgotStep("request");
@@ -150,7 +148,6 @@ export default function CustomerAuthModal() {
         await reloadCaptcha();
         if (result.needsVerification) {
           setEmail(result.email || cleanEmail);
-          setDemoReceivedCode(result.demoCode || "");
           setTab("register");
           setRegisterStep("otp");
           setErrorMsg(result.error || "Hesabınızı etkinleştirmek için e-posta doğrulama kodunu giriniz.");
@@ -217,7 +214,6 @@ export default function CustomerAuthModal() {
         return;
       }
 
-      setDemoReceivedCode(result.demoCode || "");
       setOtpCode("");
       setRegisterStep("otp");
       setSuccessMsg("6 haneli doğrulama kodu e-posta adresinize gönderildi.");
@@ -279,7 +275,6 @@ export default function CustomerAuthModal() {
       if (!result.success) {
         setErrorMsg(result.error || "Yeni kod gönderilemedi.");
       } else {
-        if (result.demoCode) setDemoReceivedCode(result.demoCode);
         setSuccessMsg(result.message || "Yeni doğrulama kodu e-posta adresinize gönderildi.");
       }
     } finally {
@@ -317,7 +312,6 @@ export default function CustomerAuthModal() {
         return;
       }
 
-      setDemoReceivedCode(result.demoCode || "");
       setOtpCode("");
       setPassword("");
       setPasswordConfirm("");
@@ -367,7 +361,6 @@ export default function CustomerAuthModal() {
         return;
       }
 
-      setDemoReceivedCode("");
       setOtpCode("");
       setPassword("");
       setPasswordConfirm("");
@@ -524,24 +517,6 @@ export default function CustomerAuthModal() {
             <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>{successMsg}</span>
-            </div>
-          )}
-
-          {demoReceivedCode && (
-            <div className="mb-4 bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-emerald-900 text-xs flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>
-                  E-posta Doğrulama Kodu: <strong className="text-base tracking-widest font-mono">{demoReceivedCode}</strong>
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOtpCode(demoReceivedCode)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer"
-              >
-                Kodu Doldur
-              </button>
             </div>
           )}
 

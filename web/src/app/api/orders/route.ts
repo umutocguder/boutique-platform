@@ -7,31 +7,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Order, OrderItem } from "@/types";
 import { verifyCartPrices } from "@/lib/payment-service";
-import { DEFAULT_STORE_PRODUCTS, StoreProduct } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/crypto-auth";
-import { findOrderByNumber, loadAllOrders, saveOrderRecord } from "@/lib/order-store";
-import fs from "fs";
-import path from "path";
-import os from "os";
-
-const DATA_DIR = path.join(process.cwd(), ".data");
-
-function readCurrentCatalog(): StoreProduct[] {
-  const prodFile = path.join(DATA_DIR, "products.json");
-  const tmpProdFile = path.join(os.tmpdir(), "misbetyy_products.json");
-  for (const filePath of [prodFile, tmpProdFile]) {
-    try {
-      if (fs.existsSync(filePath)) {
-        const content = fs.readFileSync(filePath, "utf-8");
-        const parsed = JSON.parse(content);
-        if (parsed && Array.isArray(parsed.products) && parsed.products.length > 0) {
-          return parsed.products;
-        }
-      }
-    } catch {}
-  }
-  return DEFAULT_STORE_PRODUCTS;
-}
+import {
+  findOrderByNumber,
+  loadAllOrders,
+  loadCurrentProductsCatalog,
+  saveOrderRecord,
+} from "@/lib/order-store";
 
 const UNAUTHORIZED_RESPONSE = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -87,7 +69,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const currentCatalog = readCurrentCatalog();
+    const currentCatalog = await loadCurrentProductsCatalog();
     const cartValidation = verifyCartPrices(items, currentCatalog);
 
     if (!cartValidation.valid || !cartValidation.summary) {

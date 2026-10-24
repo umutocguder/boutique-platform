@@ -56,6 +56,13 @@ export async function POST(request: NextRequest) {
 
     const existing = await findOrderByNumber(merchantOid);
     if (existing) {
+      if (existing.paymentStatus === "paid") {
+        return new NextResponse("OK", { status: 200 });
+      }
+      const expectedKurus = Math.round(existing.totalAmount * 100);
+      if (status === "success" && Number(totalAmount) !== expectedKurus) {
+        return new NextResponse("AMOUNT_MISMATCH", { status: 400 });
+      }
       await saveOrderRecord({
         ...existing,
         paymentStatus: status === "success" ? "paid" : "failed",

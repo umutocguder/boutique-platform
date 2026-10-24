@@ -8,6 +8,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Order } from "../types/index.ts";
+import { DEFAULT_STORE_PRODUCTS } from "./store-service.ts";
+import type { StoreProduct } from "./store-service.ts";
 import {
   firestoreGetDoc,
   firestoreListDocs,
@@ -16,6 +18,8 @@ import {
 } from "./firestore-rest.ts";
 
 const ORDERS_COLLECTION = "misbetyy_orders";
+const CATALOG_COLLECTION = "misbetyy_catalog";
+const CATALOG_DOC_ID = "main";
 const DATA_DIR = path.join(process.cwd(), ".data");
 const ORDERS_FILE = path.join(DATA_DIR, "orders.json");
 const TMP_ORDERS_FILE = path.join(os.tmpdir(), "misbetyy_orders.json");
@@ -45,6 +49,33 @@ function writeStoredOrders(orders: Order[]): void {
   try {
     fs.writeFileSync(TMP_ORDERS_FILE, payload, "utf-8");
   } catch {}
+}
+
+export async function loadCurrentProductsCatalog(): Promise<StoreProduct[]> {
+  if (isFirestoreConfigured()) {
+    try {
+      const cloudDoc = await firestoreGetDoc<{ products?: StoreProduct[] }>(CATALOG_COLLECTION, CATALOG_DOC_ID);
+      if (cloudDoc && Array.isArray(cloudDoc.products) && cloudDoc.products.length > 0) {
+        return cloudDoc.products;
+      }
+    } catch {}
+  }
+
+  const prodFile = path.join(DATA_DIR, "products.json");
+  const tmpProdFile = path.join(os.tmpdir(), "misbetyy_products.json");
+  for (const filePath of [prodFile, tmpProdFile]) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const content = fs.readFileSync(filePath, "utf-8");
+        const parsed = JSON.parse(content);
+        if (parsed && Array.isArray(parsed.products) && parsed.products.length > 0) {
+          return parsed.products;
+        }
+      }
+    } catch {}
+  }
+
+  return DEFAULT_STORE_PRODUCTS;
 }
 
 const IN_MEMORY_ORDERS: Order[] = readStoredOrders();

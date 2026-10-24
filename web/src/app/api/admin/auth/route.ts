@@ -5,16 +5,22 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { 
-  timingSafeEqualString, 
-  createSignedSessionToken, 
-  verifySignedSessionToken, 
-  ADMIN_COOKIE_NAME, 
-  DEFAULT_SESSION_DURATION_MS, 
-  SERVER_SECURITY_CONFIG 
+import {
+  timingSafeEqualString,
+  createSignedSessionToken,
+  verifySignedSessionToken,
+  ADMIN_COOKIE_NAME,
+  DEFAULT_SESSION_DURATION_MS,
+  SERVER_SECURITY_CONFIG,
 } from "@/lib/crypto-auth";
 import { checkRateLimit, recordFailedAttempt, resetRateLimit } from "@/lib/server-rate-limit";
+import { isFirestoreConfigured } from "@/lib/firestore-rest";
+import { FirestoreAuthStore } from "@/lib/auth/firestore-store";
 import { logger } from "@/telemetry/logger";
+
+const ADMIN_MAX_ATTEMPTS = 5;
+const ADMIN_WINDOW_SECONDS = 15 * 60;
+const ADMIN_LOCK_SECONDS = 15 * 60;
 
 function getClientIp(request: NextRequest): string {
   const forwarded = request.headers.get("x-forwarded-for");
@@ -28,10 +34,6 @@ function getClientIp(request: NextRequest): string {
   return "127.0.0.1";
 }
 
-/**
- * GET /api/admin/auth
- * Verifies if the incoming request has a valid, cryptographically signed admin session cookie.
- */
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
   if (!token) {
@@ -49,14 +51,36 @@ export async function GET(request: NextRequest) {
   });
 }
 
-/**
- * POST /api/admin/auth
- * Authenticates admin PIN with rate limiting and issues an HttpOnly HMAC-signed session cookie.
- */
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request);
+  const now = Date.now();
+  const cloudStore = isFirestoreConfigured() ? new FirestoreAuthStore() : null;
+  const cloudIpKey = `admin:pin:ip:${ip}`;
+  const cloudGlobalKey = "admin:pin:global";
 
-  // 1. Rate limiting check
+  if (cloudStore) {
+    try {
+      const [ipState, globalState] = await Promise.all([
+        cloudStore.getThrottle(cloudIpKey),
+        cloudStore.getThrottle(cloudGlobalKey),
+      ]);
+      const lockedUntil = Math.max(ipState?.lockedUntil ?? 0, globalState?.lockedUntil ?? 0);
+      if (lockedUntil > now) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((lockedUntil - now) / 1000));
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Çok fazla hatalı deneme yapıldı. Güvenlik nedeniyle erişim kilitlendi. Lütfen ${retryAfterSeconds} saniye sonra tekrar deneyiniz.`,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(retryAfterSeconds) },
+          }
+        );
+      }
+    } catch {}
+  }
+
   const rateLimitStatus = checkRateLimit(ip);
   if (!rateLimitStatus.allowed) {
     logger.trackSecurityIncident({
@@ -79,7 +103,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 2. Body parsing
   let body: { pin?: string };
   try {
     body = await request.json();
@@ -92,22 +115,39 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: "PIN kodu gereklidir." }, { status: 400 });
   }
 
-  // 3. Timing-safe comparison against server secret
   const isMatch = timingSafeEqualString(pin.trim(), SERVER_SECURITY_CONFIG.adminPin);
 
   if (!isMatch) {
     const attemptRecord = recordFailedAttempt(ip);
+    let remainingAttempts = attemptRecord.remainingAttempts;
+    let isLocked = attemptRecord.isLocked;
+    let retryAfterSeconds = attemptRecord.retryAfterSeconds || ADMIN_LOCK_SECONDS;
+
+    if (cloudStore) {
+      try {
+        const [ipState] = await Promise.all([
+          cloudStore.registerFailure(cloudIpKey, ADMIN_MAX_ATTEMPTS, ADMIN_WINDOW_SECONDS, ADMIN_LOCK_SECONDS),
+          cloudStore.registerFailure(cloudGlobalKey, ADMIN_MAX_ATTEMPTS * 3, ADMIN_WINDOW_SECONDS, ADMIN_LOCK_SECONDS),
+        ]);
+        remainingAttempts = Math.max(0, ADMIN_MAX_ATTEMPTS - ipState.failures);
+        if (ipState.lockedUntil && ipState.lockedUntil > now) {
+          isLocked = true;
+          retryAfterSeconds = Math.max(1, Math.ceil((ipState.lockedUntil - now) / 1000));
+        }
+      } catch {}
+    }
+
     logger.trackAdminAction("ADMIN_LOGIN_FAILED", {
       ip,
-      remainingAttempts: attemptRecord.remainingAttempts,
-      isLocked: attemptRecord.isLocked,
+      remainingAttempts,
+      isLocked,
     });
 
-    if (attemptRecord.isLocked) {
+    if (isLocked) {
       return NextResponse.json(
         {
           success: false,
-          error: `5 hatalı deneme yapıldı! Güvenlik nedeniyle panel ${attemptRecord.retryAfterSeconds} saniye kilitlendi.`,
+          error: `5 hatalı deneme yapıldı! Güvenlik nedeniyle panel ${retryAfterSeconds} saniye kilitlendi.`,
         },
         { status: 429 }
       );
@@ -116,17 +156,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: `Hatalı PIN kodu! Kalan deneme hakkı: ${attemptRecord.remainingAttempts}`,
+        error: `Hatalı PIN kodu! Kalan deneme hakkı: ${remainingAttempts}`,
       },
       { status: 401 }
     );
   }
 
-  // 4. Reset rate limiter on success
   resetRateLimit(ip);
+  if (cloudStore) {
+    try {
+      await cloudStore.clearThrottle(cloudIpKey);
+    } catch {}
+  }
 
-  // 5. Create HMAC-signed session token
-  const now = Date.now();
   const token = await createSignedSessionToken({
     role: "admin",
     issuedAt: now,
@@ -136,7 +178,6 @@ export async function POST(request: NextRequest) {
 
   logger.trackAdminAction("ADMIN_LOGIN_SUCCESS", { ip });
 
-  // 6. Set secure HttpOnly cookie
   const response = NextResponse.json({
     success: true,
     message: "Yönetici girişi başarıyla doğrulandı.",
@@ -156,10 +197,6 @@ export async function POST(request: NextRequest) {
   return response;
 }
 
-/**
- * DELETE /api/admin/auth
- * Logs out the administrator by clearing the HttpOnly session cookie.
- */
 export async function DELETE() {
   const response = NextResponse.json({
     success: true,

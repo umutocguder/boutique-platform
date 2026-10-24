@@ -24,7 +24,6 @@ export interface AuthActionResponse {
   needsVerification?: boolean;
   email?: string;
   captchaRequired?: boolean;
-  demoCode?: string;
 }
 
 interface CustomerAuthContextType {
@@ -146,7 +145,6 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           needsVerification: data.needsVerification || false,
           email: data.email || input.email,
           captchaRequired: data.captchaRequired || false,
-          demoCode: data.demoCode,
         };
       }
       setCustomer(data.customer);
@@ -187,7 +185,6 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         needsVerification: data.needsVerification !== false,
         email: data.email || input.email,
         message: data.message,
-        demoCode: data.demoCode,
       };
     } catch {
       return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
@@ -243,7 +240,6 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       return {
         success: true,
         message: data.message || "Yeni doğrulama kodu gönderildi.",
-        demoCode: data.demoCode,
       };
     } catch {
       return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
@@ -274,7 +270,6 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       return {
         success: true,
         message: data.message || "Şifre sıfırlama kodu e-posta adresinize gönderildi.",
-        demoCode: data.demoCode,
       };
     } catch {
       return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };

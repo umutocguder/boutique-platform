@@ -9,6 +9,7 @@ import {
   firestoreCreateDocIfAbsent,
   firestoreDeleteDoc,
   firestoreGetDoc,
+  firestoreGetDocWithMeta,
   firestoreSetDoc,
 } from "../firestore-rest.ts";
 import { randomId } from "./crypto.ts";
@@ -110,25 +111,37 @@ export class FirestoreAuthStore implements AuthStore {
   }
 
   async updateCustomer(id: string, patch: CustomerPatch): Promise<void> {
-    const existing = await this.findCustomerById(id);
-    if (!existing) return;
-    const updated: CustomerRecord = { ...existing, ...patch };
-    await firestoreSetDoc(CUSTOMERS_COLLECTION, id, updated, {
-      email: updated.email,
-      createdAt: updated.createdAt,
-    });
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const meta = await firestoreGetDocWithMeta<CustomerRecord>(CUSTOMERS_COLLECTION, id);
+      if (!meta) return;
+      const updated: CustomerRecord = { ...meta.data, ...patch };
+      const saved = await firestoreSetDoc(
+        CUSTOMERS_COLLECTION,
+        id,
+        updated,
+        { email: updated.email, createdAt: updated.createdAt },
+        meta.updateTime
+      );
+      if (saved) return;
+    }
   }
 
   async bumpTokenVersion(id: string): Promise<number> {
-    const existing = await this.findCustomerById(id);
-    if (!existing) return 0;
-    const nextVersion = (existing.tokenVersion || 0) + 1;
-    const updated: CustomerRecord = { ...existing, tokenVersion: nextVersion };
-    await firestoreSetDoc(CUSTOMERS_COLLECTION, id, updated, {
-      email: updated.email,
-      createdAt: updated.createdAt,
-    });
-    return nextVersion;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const meta = await firestoreGetDocWithMeta<CustomerRecord>(CUSTOMERS_COLLECTION, id);
+      if (!meta) return 0;
+      const nextVersion = (meta.data.tokenVersion || 0) + 1;
+      const updated: CustomerRecord = { ...meta.data, tokenVersion: nextVersion };
+      const saved = await firestoreSetDoc(
+        CUSTOMERS_COLLECTION,
+        id,
+        updated,
+        { email: updated.email, createdAt: updated.createdAt },
+        meta.updateTime
+      );
+      if (saved) return nextVersion;
+    }
+    return 0;
   }
 
   async createOtp(input: {
@@ -164,30 +177,36 @@ export class FirestoreAuthStore implements AuthStore {
   async bumpOtpAttempts(id: string): Promise<number> {
     const slot = id.split(".")[0];
     if (!slot) return 0;
-    const existing = await firestoreGetDoc<OtpRecord>(OTPS_COLLECTION, slot);
-    if (!existing || existing.id !== id) return 0;
-    const attempts = existing.attempts + 1;
-    const updated: OtpRecord = { ...existing, attempts };
-    await firestoreSetDoc(OTPS_COLLECTION, slot, updated, {
-      email: updated.email,
-      purpose: updated.purpose,
-      expiresAt: updated.expiresAt,
-    });
-    return attempts;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const meta = await firestoreGetDocWithMeta<OtpRecord>(OTPS_COLLECTION, slot);
+      if (!meta || meta.data.id !== id) return 0;
+      const attempts = meta.data.attempts + 1;
+      const updated: OtpRecord = { ...meta.data, attempts };
+      const saved = await firestoreSetDoc(
+        OTPS_COLLECTION,
+        slot,
+        updated,
+        { email: updated.email, purpose: updated.purpose, expiresAt: updated.expiresAt },
+        meta.updateTime
+      );
+      if (saved) return attempts;
+    }
+    return 999;
   }
 
   async consumeOtp(id: string): Promise<boolean> {
     const slot = id.split(".")[0];
     if (!slot) return false;
-    const existing = await firestoreGetDoc<OtpRecord>(OTPS_COLLECTION, slot);
-    if (!existing || existing.id !== id || existing.consumedAt !== null) return false;
-    const updated: OtpRecord = { ...existing, consumedAt: this.now() };
-    await firestoreSetDoc(OTPS_COLLECTION, slot, updated, {
-      email: updated.email,
-      purpose: updated.purpose,
-      expiresAt: updated.expiresAt,
-    });
-    return true;
+    const meta = await firestoreGetDocWithMeta<OtpRecord>(OTPS_COLLECTION, slot);
+    if (!meta || meta.data.id !== id || meta.data.consumedAt !== null) return false;
+    const updated: OtpRecord = { ...meta.data, consumedAt: this.now() };
+    return firestoreSetDoc(
+      OTPS_COLLECTION,
+      slot,
+      updated,
+      { email: updated.email, purpose: updated.purpose, expiresAt: updated.expiresAt },
+      meta.updateTime
+    );
   }
 
   async getThrottle(key: string): Promise<ThrottleState | null> {
@@ -204,34 +223,60 @@ export class FirestoreAuthStore implements AuthStore {
     lockSeconds: number
   ): Promise<ThrottleState> {
     const docId = hashKey(key);
-    const now = this.now();
-    const existing = await firestoreGetDoc<StoredThrottle>(THROTTLES_COLLECTION, docId);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const now = this.now();
+      const meta = await firestoreGetDocWithMeta<StoredThrottle>(THROTTLES_COLLECTION, docId);
 
-    let next: StoredThrottle;
-    if (!existing || existing.windowStartedAt < now - windowSeconds * 1000) {
-      next = {
-        failures: 1,
-        windowStartedAt: now,
-        lockedUntil: existing ? existing.lockedUntil : null,
-      };
-    } else {
-      next = {
-        failures: existing.failures + 1,
-        windowStartedAt: existing.windowStartedAt,
-        lockedUntil: existing.lockedUntil,
-      };
+      if (!meta) {
+        const initial: StoredThrottle = {
+          failures: 1,
+          windowStartedAt: now,
+          lockedUntil: 1 >= maxFailures ? now + lockSeconds * 1000 : null,
+        };
+        const created = await firestoreCreateDocIfAbsent(THROTTLES_COLLECTION, docId, initial, {
+          failures: initial.failures,
+          lockedUntil: initial.lockedUntil ?? 0,
+        });
+        if (created) {
+          return { failures: initial.failures, lockedUntil: initial.lockedUntil };
+        }
+        continue;
+      }
+
+      const existing = meta.data;
+      let next: StoredThrottle;
+      if (existing.windowStartedAt < now - windowSeconds * 1000) {
+        next = {
+          failures: 1,
+          windowStartedAt: now,
+          lockedUntil: existing.lockedUntil && existing.lockedUntil > now ? existing.lockedUntil : null,
+        };
+      } else {
+        next = {
+          failures: existing.failures + 1,
+          windowStartedAt: existing.windowStartedAt,
+          lockedUntil: existing.lockedUntil,
+        };
+      }
+
+      if (next.failures >= maxFailures) {
+        next.lockedUntil = now + lockSeconds * 1000;
+      }
+
+      const saved = await firestoreSetDoc(
+        THROTTLES_COLLECTION,
+        docId,
+        next,
+        { failures: next.failures, lockedUntil: next.lockedUntil ?? 0 },
+        meta.updateTime
+      );
+      if (saved) {
+        return { failures: next.failures, lockedUntil: next.lockedUntil };
+      }
     }
 
-    if (next.failures >= maxFailures) {
-      next.lockedUntil = now + lockSeconds * 1000;
-    }
-
-    await firestoreSetDoc(THROTTLES_COLLECTION, docId, next, {
-      failures: next.failures,
-      lockedUntil: next.lockedUntil ?? 0,
-    });
-
-    return { failures: next.failures, lockedUntil: next.lockedUntil };
+    const fallbackLockedUntil = this.now() + lockSeconds * 1000;
+    return { failures: maxFailures, lockedUntil: fallbackLockedUntil };
   }
 
   async clearThrottle(key: string): Promise<void> {

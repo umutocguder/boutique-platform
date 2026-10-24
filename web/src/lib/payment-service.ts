@@ -162,5 +162,14 @@ export async function verifyPaytrCallbackHash(
   const signature = await crypto.subtle.sign("HMAC", cryptoKey, msgData);
   const calculatedHash = Buffer.from(signature).toString("base64");
 
-  return calculatedHash === receivedHash;
+  const calcBuf = Buffer.from(calculatedHash, "utf8");
+  const recvBuf = Buffer.from(String(receivedHash || ""), "utf8");
+  if (calcBuf.length !== recvBuf.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < calcBuf.length; i++) {
+    diff |= calcBuf[i] ^ recvBuf[i];
+  }
+  return diff === 0;
 }
