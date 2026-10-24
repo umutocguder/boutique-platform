@@ -4,6 +4,26 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-10-24 16:25] Kalıcı Bulut Hesap Altyapısı (Cloud Firestore), E-posta Kayıt Doğrulama, Şifre Sıfırlama ve Sanal POS / 3D Secure Hazırlığı
+- **Tamamlanan ve `https://missbetyy.com` canlı ortamında doğrulanan geliştirmeler**:
+  1. **Kalıcı Müşteri Hesapları, OTP ve Kilit Sayaçları (`web/src/lib/firestore-rest.ts`, `web/src/lib/auth/firestore-store.ts`, `web/src/lib/order-store.ts`)**:
+     - Müşteri hesapları (`misbetyy_customers`), e-posta tekillik indeksi (`misbetyy_customer_emails`), 6 haneli OTP kayıtları (`misbetyy_otps`), brute-force kilit sayaçları (`misbetyy_throttles`), tek kullanımlık CAPTCHA nonce kayıtları (`misbetyy_captchas`), güvenlik denetim kayıtları (`security_audit_logs`) ve siparişler (`misbetyy_orders`) artık `hopem-software-cloud` Cloud Firestore üzerinde kalıcı olarak tutulmaktadır.
+     - Vercel serverless kopyaları arasında hesapların veya kilit sayaçlarının sıfırlanması sorunu tamamen giderildi.
+  2. **E-posta + Şifre ile Kayıt Doğrulama (`POST /api/auth/register`, `POST /api/auth/verify-email`, `POST /api/auth/resend-code`)**:
+     - Kayıt ve giriş işlemleri yalnızca e-posta + şifre ile çalışır (kayıt/giriş sırasında telefon sorulmaz, SMS maliyeti oluşturmaz).
+     - Kayıt sırasında 6 haneli e-posta OTP doğrulaması zorunludur; e-posta doğrulanmadan oturum çerezi (`mb_customer_session`) verilmez.
+  3. **Şifre Sıfırlama Akışı (`POST /api/auth/forgot-password`, `POST /api/auth/reset-password`)**:
+     - Şifresini unutan veya 5 hatalı deneme sonrası 15 dakika kilitlenen hesaplar için 6 haneli e-posta doğrulama kodu + yeni şifre belirleme akışı tam olarak açıldı.
+     - Şifre sıfırlandığında mevcut oturum jetonları (`tokenVersion`) iptal edilir ve hesap kilidi otomatik kaldırılır.
+  4. **Siparişte Zorunlu Telefon + 3D Secure & Sanal POS Hazırlığı (`web/src/app/checkout/page.tsx`, `POST /api/payment/token`, `POST /api/payment/callback`)**:
+     - Telefon numarası yalnızca `/checkout` (sipariş/teslimat) adımında zorunlu olarak alınır.
+     - `ThreeDSecureModal` aktif tutuldu; ayrıca Sanal POS API anahtarları (`PAYTR_MERCHANT_ID`, `PAYTR_MERCHANT_KEY`, `PAYTR_MERCHANT_SALT`) eklendiğinde doğrudan devreye giren sunucu taraflı sepet doğrulamalı token üretimi (`/api/payment/token`) ve HMAC-SHA256 imzalı bildirim webhook'u (`/api/payment/callback`) hazırlandı.
+- **Doğrulama**:
+  - `npm --prefix web test`: **76/76 birim testi geçti.**
+  - `https://missbetyy.com` canlı uçtan uca doğrulama: Kayıt + 6 haneli OTP doğrulama, Cloud Firestore kalıcı oturum/adres, çıkışta token iptali, 5 hatalı girişte 429 kilitlenme, OTP ile şifre sıfırlama + kilit açma ve `/api/payment/token` doğrulandı.
+
+---
+
 ### [2026-10-23 16:25] Güvenlik Acil Yaması (canlıda doğrulandı) + Sıradaki Mimari Plan
 - **Kapatılan açıklar (missbetyy.com'da doğrulandı)**:
   - `GET/PATCH /api/orders` herkese açıktı (müşteri PII + "ödendi" yapma). Artık yalnızca imzalı yönetici çerezi ile erişilir (`isAdminRequest`, `crypto-auth.ts`); anonim istek 401.

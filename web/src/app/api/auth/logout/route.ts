@@ -4,22 +4,12 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { getAuthService, getRequestIp, getSessionTokenFromRequest, toNextResponse } from "@/lib/auth/runtime";
 
 export async function POST(request: NextRequest) {
-  const response = NextResponse.json({
-    success: true,
-    message: "Güvenli çıkış yapıldı.",
-  });
-
-  // Clear session cookie
-  response.cookies.set("mb_customer_session", "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 0,
-    path: "/",
-  });
-
-  return response;
+  const token = getSessionTokenFromRequest(request);
+  const ip = getRequestIp(request);
+  const result = await getAuthService().logout(token, ip);
+  return toNextResponse(result);
 }

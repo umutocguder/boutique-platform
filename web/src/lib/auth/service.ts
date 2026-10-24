@@ -1,0 +1,589 @@
+/**
+ * Created by 11Hopem
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11Hopem Proprietary License.
+ */
+
+import type { CustomerAddress, CustomerUser } from "../../types/index.ts";
+import { issueCaptcha, verifyCaptcha } from "./captcha.ts";
+import {
+  burnPasswordCheck,
+  deriveKey,
+  hashPassword,
+  hmacHex,
+  randomOtpCode,
+  safeEqualHex,
+  signSessionToken,
+  verifyPassword,
+  verifySessionToken,
+} from "./crypto.ts";
+import {
+  accountExistsEmail,
+  passwordChangedEmail,
+  resetPasswordEmail,
+  verificationEmail,
+} from "./email-templates.ts";
+import { EmailTakenError } from "./types.ts";
+import type { AuthResult, AuthStore, CustomerRecord, Mailer, OtpPurpose } from "./types.ts";
+
+export const AUTH_LIMITS = {
+  otpTtlMs: 10 * 60 * 1000,
+  otpMaxAttempts: 5,
+  otpResendCooldownMs: 60 * 1000,
+  sessionTtlMs: 60 * 60 * 1000,
+  loginMaxFailuresPerEmail: 5,
+  loginMaxFailuresPerIp: 20,
+  loginWindowSeconds: 15 * 60,
+  loginLockSeconds: 15 * 60,
+  verifyMaxFailures: 10,
+  verifyWindowSeconds: 15 * 60,
+  verifyLockSeconds: 15 * 60,
+  hitMax: 10,
+  loginHitMax: 60,
+  hitWindowSeconds: 60 * 60,
+  hitLockSeconds: 60 * 60,
+  mailMax: 5,
+  maxPasswordLength: 128,
+  minPasswordLength: 8,
+};
+
+export interface AuthServiceDeps {
+  store: AuthStore;
+  mailer: Mailer;
+  masterSecret: string;
+  now?: () => number;
+}
+
+export interface CaptchaInput {
+  captchaToken?: unknown;
+  captchaAnswer?: unknown;
+  website?: unknown;
+}
+
+export interface RegisterInput extends CaptchaInput {
+  fullName: unknown;
+  email: unknown;
+  password: unknown;
+  passwordConfirm: unknown;
+  ip: string;
+}
+
+export interface LoginInput extends CaptchaInput {
+  email: unknown;
+  password: unknown;
+  ip: string;
+}
+
+export interface VerifyEmailInput {
+  email: unknown;
+  code: unknown;
+  ip: string;
+}
+
+export interface EmailOnlyInput extends CaptchaInput {
+  email: unknown;
+  ip: string;
+}
+
+export interface ResetPasswordInput {
+  email: unknown;
+  code: unknown;
+  newPassword: unknown;
+  newPasswordConfirm: unknown;
+  ip: string;
+}
+
+const EMAIL_PATTERN = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
+
+export function normalizeEmail(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const value = raw.trim().toLowerCase();
+  if (value.length < 5 || value.length > 254 || !EMAIL_PATTERN.test(value)) return null;
+  return value;
+}
+
+export function validatePassword(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length === 0) return "Şifre alanı boş bırakılamaz.";
+  if (raw.length < AUTH_LIMITS.minPasswordLength) return "Şifreniz en az 8 karakter olmalıdır.";
+  if (raw.length > AUTH_LIMITS.maxPasswordLength) return "Şifreniz en fazla 128 karakter olabilir.";
+  if (!/[a-zA-ZğüşıöçĞÜŞİÖÇ]/.test(raw)) return "Şifreniz en az bir harf içermelidir.";
+  if (!/[0-9]/.test(raw)) return "Şifreniz en az bir rakam içermelidir.";
+  return null;
+}
+
+function cleanText(raw: unknown, maxLength: number): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, maxLength);
+}
+
+function toPublicUser(customer: CustomerRecord): CustomerUser {
+  return {
+    id: customer.id,
+    fullName: customer.fullName,
+    email: customer.email,
+    savedAddresses: customer.savedAddresses,
+    createdAt: customer.createdAt,
+  };
+}
+
+function fail(status: number, error: string, extra: Record<string, unknown> = {}): AuthResult {
+  return { status, body: { success: false, error, ...extra } };
+}
+
+export function createAuthService(deps: AuthServiceDeps) {
+  const { store, mailer } = deps;
+  const now = deps.now ?? Date.now;
+  const keys = {
+    session: deriveKey(deps.masterSecret, "session"),
+    otp: deriveKey(deps.masterSecret, "otp"),
+    captcha: deriveKey(deps.masterSecret, "captcha"),
+  };
+
+  async function audit(event: string, email: string | null, ip: string | null, meta: Record<string, unknown> = {}) {
+    try {
+      await store.writeAudit({ event, email, ip, meta });
+    } catch {
+      return;
+    }
+  }
+
+  function lockMinutes(lockedUntil: number): number {
+    return Math.max(1, Math.ceil((lockedUntil - now()) / 60000));
+  }
+
+  function lockedResult(lockedUntil: number): AuthResult {
+    const minutes = lockMinutes(lockedUntil);
+    return fail(
+      429,
+      `Çok fazla hatalı deneme yapıldı. Güvenliğiniz için erişim ${minutes} dakika süreyle kilitlendi.`,
+      { isLocked: true, remainingMinutes: minutes }
+    );
+  }
+
+  async function activeLock(throttleKeys: string[]): Promise<number | null> {
+    let latest: number | null = null;
+    for (const key of throttleKeys) {
+      const state = await store.getThrottle(key);
+      if (state && state.lockedUntil && state.lockedUntil > now()) {
+        latest = Math.max(latest ?? 0, state.lockedUntil);
+      }
+    }
+    return latest;
+  }
+
+  async function hit(scope: string, ip: string, max: number = AUTH_LIMITS.hitMax): Promise<AuthResult | null> {
+    const state = await store.registerFailure(
+      `hit:${scope}:${ip}`,
+      max,
+      AUTH_LIMITS.hitWindowSeconds,
+      AUTH_LIMITS.hitLockSeconds
+    );
+    if (state.lockedUntil && state.lockedUntil > now()) {
+      return fail(429, "Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyiniz.", { isLocked: true });
+    }
+    return null;
+  }
+
+  async function mailAllowed(scope: string, email: string): Promise<boolean> {
+    const state = await store.registerFailure(
+      `mail:${scope}:${email}`,
+      AUTH_LIMITS.mailMax,
+      AUTH_LIMITS.hitWindowSeconds,
+      AUTH_LIMITS.hitLockSeconds
+    );
+    return !(state.lockedUntil && state.lockedUntil > now());
+  }
+
+  async function passCaptcha(input: CaptchaInput): Promise<boolean> {
+    if (typeof input.website === "string" && input.website.length > 0) return false;
+    return verifyCaptcha(keys.captcha, store, now(), input.captchaToken, input.captchaAnswer);
+  }
+
+  const captchaFailure = () =>
+    fail(400, "Güvenlik sorusu doğrulanamadı. Lütfen yeni soruyu çözüp tekrar deneyin.", { captchaRequired: true });
+
+  function codeHash(email: string, purpose: OtpPurpose, code: string): string {
+    return hmacHex(keys.otp, `${email}:${purpose}:${code}`);
+  }
+
+  async function sendOtp(customer: CustomerRecord, purpose: OtpPurpose): Promise<"sent" | "cooldown"> {
+    const latest = await store.getLatestOtp(customer.email, purpose);
+    if (latest && now() - latest.createdAt < AUTH_LIMITS.otpResendCooldownMs) return "cooldown";
+
+    const code = randomOtpCode();
+    await store.createOtp({
+      email: customer.email,
+      purpose,
+      codeHash: codeHash(customer.email, purpose, code),
+      expiresAt: now() + AUTH_LIMITS.otpTtlMs,
+    });
+
+    const ttlMinutes = Math.round(AUTH_LIMITS.otpTtlMs / 60000);
+    const message =
+      purpose === "verify_email"
+        ? verificationEmail(customer.email, customer.fullName, code, ttlMinutes)
+        : resetPasswordEmail(customer.email, customer.fullName, code, ttlMinutes);
+    await mailer.send(message);
+    return "sent";
+  }
+
+  async function checkOtp(email: string, purpose: OtpPurpose, rawCode: unknown): Promise<boolean> {
+    const code = typeof rawCode === "string" ? rawCode.trim() : "";
+    if (!/^\d{6}$/.test(code)) return false;
+
+    const otp = await store.getLatestOtp(email, purpose);
+    if (!otp || otp.consumedAt || otp.expiresAt <= now()) return false;
+
+    const attempts = await store.bumpOtpAttempts(otp.id);
+    if (attempts > AUTH_LIMITS.otpMaxAttempts) {
+      await store.consumeOtp(otp.id);
+      return false;
+    }
+
+    if (!safeEqualHex(otp.codeHash, codeHash(email, purpose, code))) return false;
+    return store.consumeOtp(otp.id);
+  }
+
+  function openSession(customer: CustomerRecord): { token: string; maxAgeSeconds: number } {
+    const issuedAt = now();
+    const token = signSessionToken(keys.session, {
+      sub: customer.id,
+      v: customer.tokenVersion,
+      iat: issuedAt,
+      exp: issuedAt + AUTH_LIMITS.sessionTtlMs,
+    });
+    return { token, maxAgeSeconds: Math.floor(AUTH_LIMITS.sessionTtlMs / 1000) };
+  }
+
+  async function authenticate(token: string | undefined | null) {
+    if (!token) return null;
+    const claims = verifySessionToken(keys.session, token, now());
+    if (!claims) return null;
+    const customer = await store.findCustomerById(claims.sub);
+    if (!customer || !customer.emailVerifiedAt || customer.tokenVersion !== claims.v) return null;
+    return { customer, claims };
+  }
+
+  function genericSent(message: string): AuthResult {
+    return { status: 200, body: { success: true, message } };
+  }
+
+  return {
+    captcha() {
+      return issueCaptcha(keys.captcha, now());
+    },
+
+    async register(input: RegisterInput): Promise<AuthResult> {
+      const limited = await hit("register", input.ip);
+      if (limited) return limited;
+      if (!(await passCaptcha(input))) return captchaFailure();
+
+      const fullName = cleanText(input.fullName, 80);
+      if (fullName.length < 2) return fail(400, "Lütfen adınızı ve soyadınızı giriniz.");
+
+      const email = normalizeEmail(input.email);
+      if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
+
+      const passwordError = validatePassword(input.password);
+      if (passwordError) return fail(400, passwordError);
+      if (input.password !== input.passwordConfirm) return fail(400, "Girdiğiniz şifreler eşleşmiyor.");
+      const password = input.password as string;
+
+      const response = (): AuthResult => ({
+        status: 200,
+        body: {
+          success: true,
+          needsVerification: true,
+          email,
+          message: "Doğrulama kodu e-posta adresinize gönderildi.",
+        },
+      });
+
+      let customer = await store.findCustomerByEmail(email);
+
+      if (customer && customer.emailVerifiedAt) {
+        await burnPasswordCheck(password);
+        if (await mailAllowed("exists", email)) {
+          try {
+            await mailer.send(accountExistsEmail(email));
+          } catch {
+            await audit("mail_failed", email, input.ip, { template: "account_exists" });
+          }
+        }
+        await audit("register_existing_account", email, input.ip);
+        return response();
+      }
+
+      const { salt, hash } = await hashPassword(password);
+
+      if (customer) {
+        await store.updateCustomer(customer.id, { fullName, passwordHash: hash, passwordSalt: salt });
+        customer = { ...customer, fullName, passwordHash: hash, passwordSalt: salt };
+      } else {
+        try {
+          customer = await store.createCustomer({ email, fullName, passwordHash: hash, passwordSalt: salt });
+        } catch (error) {
+          if (error instanceof EmailTakenError) return response();
+          throw error;
+        }
+      }
+
+      try {
+        await sendOtp(customer, "verify_email");
+      } catch {
+        await audit("mail_failed", email, input.ip, { template: "verify_email" });
+        return fail(503, "Doğrulama e-postası gönderilemedi. Lütfen birkaç dakika sonra tekrar deneyiniz.");
+      }
+
+      await audit("register", email, input.ip);
+      return response();
+    },
+
+    async verifyEmail(input: VerifyEmailInput): Promise<AuthResult> {
+      const email = normalizeEmail(input.email);
+      if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
+
+      const emailKey = `verify:email:${email}`;
+      const ipKey = `verify:ip:${input.ip}`;
+      const locked = await activeLock([emailKey, ipKey]);
+      if (locked) return lockedResult(locked);
+
+      const customer = await store.findCustomerByEmail(email);
+      const valid = customer && !customer.emailVerifiedAt ? await checkOtp(email, "verify_email", input.code) : false;
+
+      if (!customer || !valid) {
+        await store.registerFailure(emailKey, AUTH_LIMITS.verifyMaxFailures, AUTH_LIMITS.verifyWindowSeconds, AUTH_LIMITS.verifyLockSeconds);
+        await store.registerFailure(ipKey, AUTH_LIMITS.verifyMaxFailures * 3, AUTH_LIMITS.verifyWindowSeconds, AUTH_LIMITS.verifyLockSeconds);
+        await audit("verify_email_failed", email, input.ip);
+        return fail(400, "Doğrulama kodu hatalı veya süresi dolmuş.");
+      }
+
+      const verifiedAt = new Date(now()).toISOString();
+      await store.updateCustomer(customer.id, { emailVerifiedAt: verifiedAt, lastLoginAt: verifiedAt });
+      await store.clearThrottle(emailKey);
+      await audit("email_verified", email, input.ip);
+
+      const verified = { ...customer, emailVerifiedAt: verifiedAt };
+      return {
+        status: 200,
+        body: { success: true, customer: toPublicUser(verified) },
+        session: openSession(verified),
+      };
+    },
+
+    async resendCode(input: EmailOnlyInput): Promise<AuthResult> {
+      const limited = await hit("resend", input.ip);
+      if (limited) return limited;
+      if (!(await passCaptcha(input))) return captchaFailure();
+
+      const email = normalizeEmail(input.email);
+      if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
+
+      const customer = await store.findCustomerByEmail(email);
+      if (customer && !customer.emailVerifiedAt && (await mailAllowed("verify", email))) {
+        try {
+          await sendOtp(customer, "verify_email");
+        } catch {
+          await audit("mail_failed", email, input.ip, { template: "verify_email" });
+          return fail(503, "Doğrulama e-postası gönderilemedi. Lütfen birkaç dakika sonra tekrar deneyiniz.");
+        }
+      }
+      return genericSent("Hesabınız doğrulanmamışsa yeni bir kod e-posta adresinize gönderildi.");
+    },
+
+    async login(input: LoginInput): Promise<AuthResult> {
+      const limited = await hit("login", input.ip, AUTH_LIMITS.loginHitMax);
+      if (limited) return limited;
+      if (!(await passCaptcha(input))) return captchaFailure();
+
+      const email = normalizeEmail(input.email);
+      if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
+      const password = typeof input.password === "string" ? input.password : "";
+
+      const emailKey = `login:email:${email}`;
+      const ipKey = `login:ip:${input.ip}`;
+      const locked = await activeLock([emailKey, ipKey]);
+      if (locked) {
+        await audit("login_blocked_locked", email, input.ip);
+        return lockedResult(locked);
+      }
+
+      const customer = await store.findCustomerByEmail(email);
+      let passwordOk = false;
+      if (customer && password.length > 0 && password.length <= AUTH_LIMITS.maxPasswordLength) {
+        passwordOk = await verifyPassword(password, customer.passwordSalt, customer.passwordHash);
+      } else {
+        await burnPasswordCheck(password.slice(0, AUTH_LIMITS.maxPasswordLength));
+      }
+
+      if (!customer || !passwordOk) {
+        const emailState = await store.registerFailure(
+          emailKey,
+          AUTH_LIMITS.loginMaxFailuresPerEmail,
+          AUTH_LIMITS.loginWindowSeconds,
+          AUTH_LIMITS.loginLockSeconds
+        );
+        await store.registerFailure(
+          ipKey,
+          AUTH_LIMITS.loginMaxFailuresPerIp,
+          AUTH_LIMITS.loginWindowSeconds,
+          AUTH_LIMITS.loginLockSeconds
+        );
+        await audit("login_failed", email, input.ip, { failures: emailState.failures });
+
+        if (emailState.lockedUntil && emailState.lockedUntil > now()) {
+          await audit("account_locked", email, input.ip);
+          return lockedResult(emailState.lockedUntil);
+        }
+        return fail(401, "E-posta adresi veya şifre hatalı.", {
+          remainingAttempts: Math.max(0, AUTH_LIMITS.loginMaxFailuresPerEmail - emailState.failures),
+        });
+      }
+
+      if (!customer.emailVerifiedAt) {
+        try {
+          if (await mailAllowed("verify", email)) await sendOtp(customer, "verify_email");
+        } catch {
+          await audit("mail_failed", email, input.ip, { template: "verify_email" });
+        }
+        return fail(403, "E-posta adresinizi doğrulamanız gerekiyor. Size yeni bir kod gönderdik.", {
+          needsVerification: true,
+          email,
+        });
+      }
+
+      await store.clearThrottle(emailKey);
+      await store.updateCustomer(customer.id, { lastLoginAt: new Date(now()).toISOString() });
+      await audit("login_success", email, input.ip);
+
+      return {
+        status: 200,
+        body: { success: true, customer: toPublicUser(customer) },
+        session: openSession(customer),
+      };
+    },
+
+    async forgotPassword(input: EmailOnlyInput): Promise<AuthResult> {
+      const limited = await hit("forgot", input.ip);
+      if (limited) return limited;
+      if (!(await passCaptcha(input))) return captchaFailure();
+
+      const email = normalizeEmail(input.email);
+      if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
+
+      const customer = await store.findCustomerByEmail(email);
+      if (customer && customer.emailVerifiedAt && (await mailAllowed("reset", email))) {
+        try {
+          await sendOtp(customer, "reset_password");
+        } catch {
+          await audit("mail_failed", email, input.ip, { template: "reset_password" });
+        }
+        await audit("password_reset_requested", email, input.ip);
+      }
+      return genericSent("Bu e-posta adresiyle kayıtlı bir hesap varsa şifre sıfırlama kodu gönderildi.");
+    },
+
+    async resetPassword(input: ResetPasswordInput): Promise<AuthResult> {
+      const email = normalizeEmail(input.email);
+      if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
+
+      const emailKey = `reset:email:${email}`;
+      const ipKey = `reset:ip:${input.ip}`;
+      const locked = await activeLock([emailKey, ipKey]);
+      if (locked) return lockedResult(locked);
+
+      const passwordError = validatePassword(input.newPassword);
+      if (passwordError) return fail(400, passwordError);
+      if (input.newPassword !== input.newPasswordConfirm) return fail(400, "Yeni şifreler eşleşmiyor.");
+      const newPassword = input.newPassword as string;
+
+      const customer = await store.findCustomerByEmail(email);
+      const valid = customer && customer.emailVerifiedAt ? await checkOtp(email, "reset_password", input.code) : false;
+
+      if (!customer || !valid) {
+        await store.registerFailure(emailKey, AUTH_LIMITS.verifyMaxFailures, AUTH_LIMITS.verifyWindowSeconds, AUTH_LIMITS.verifyLockSeconds);
+        await store.registerFailure(ipKey, AUTH_LIMITS.verifyMaxFailures * 3, AUTH_LIMITS.verifyWindowSeconds, AUTH_LIMITS.verifyLockSeconds);
+        await audit("password_reset_failed", email, input.ip);
+        return fail(400, "Doğrulama kodu hatalı veya süresi dolmuş.");
+      }
+
+      const { salt, hash } = await hashPassword(newPassword);
+      await store.updateCustomer(customer.id, { passwordHash: hash, passwordSalt: salt });
+      await store.bumpTokenVersion(customer.id);
+      await store.clearThrottle(emailKey);
+      await store.clearThrottle(`login:email:${email}`);
+      await audit("password_reset_completed", email, input.ip);
+
+      try {
+        await mailer.send(passwordChangedEmail(email, customer.fullName));
+      } catch {
+        await audit("mail_failed", email, input.ip, { template: "password_changed" });
+      }
+
+      return {
+        status: 200,
+        body: { success: true, message: "Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz." },
+        clearSession: true,
+      };
+    },
+
+    async me(token: string | undefined | null): Promise<AuthResult> {
+      const auth = await authenticate(token);
+      if (!auth) return { status: 401, body: { authenticated: false, customer: null }, clearSession: !!token };
+
+      const remaining = auth.claims.exp - now();
+      return {
+        status: 200,
+        body: { authenticated: true, customer: toPublicUser(auth.customer) },
+        session: remaining < AUTH_LIMITS.sessionTtlMs / 2 ? openSession(auth.customer) : null,
+      };
+    },
+
+    async logout(token: string | undefined | null, ip: string): Promise<AuthResult> {
+      const claims = token ? verifySessionToken(keys.session, token, now()) : null;
+      if (claims) {
+        const customer = await store.findCustomerById(claims.sub);
+        if (customer) {
+          await store.bumpTokenVersion(customer.id);
+          await audit("logout", customer.email, ip);
+        }
+      }
+      return { status: 200, body: { success: true }, clearSession: true };
+    },
+
+    async saveAddress(token: string | undefined | null, raw: Record<string, unknown>): Promise<AuthResult> {
+      const auth = await authenticate(token);
+      if (!auth) return { status: 401, body: { success: false, error: "Oturum açmanız gerekiyor." }, clearSession: !!token };
+
+      const phone = cleanText(raw.phone, 20);
+      const address: CustomerAddress = {
+        fullName: cleanText(raw.fullName, 80),
+        phone,
+        email: auth.customer.email,
+        city: cleanText(raw.city, 60),
+        district: cleanText(raw.district, 60),
+        address: cleanText(raw.address, 300),
+        postalCode: cleanText(raw.postalCode, 10),
+        orderNote: "",
+      };
+
+      if (!address.fullName || !address.city || !address.district || !address.address) {
+        return fail(400, "Adres bilgileri eksik.");
+      }
+      if (!/^[0-9+\s()-]{10,20}$/.test(phone)) return fail(400, "Geçerli bir telefon numarası giriniz.");
+
+      const existing = auth.customer.savedAddresses.filter(
+        (item) => !(item.address === address.address && item.district === address.district && item.city === address.city)
+      );
+      const savedAddresses = [address, ...existing].slice(0, 5);
+      await store.updateCustomer(auth.customer.id, { savedAddresses });
+
+      return {
+        status: 200,
+        body: { success: true, customer: toPublicUser({ ...auth.customer, savedAddresses }) },
+      };
+    },
+  };
+}
+
+export type AuthService = ReturnType<typeof createAuthService>;

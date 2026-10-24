@@ -96,7 +96,7 @@ export interface CustomerUser {
   id: string;
   fullName: string;
   email: string;
-  phone: string;
+  phone?: string;
   savedAddresses?: CustomerAddress[];
   createdAt: string;
 }

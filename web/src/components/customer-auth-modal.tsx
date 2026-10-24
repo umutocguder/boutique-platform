@@ -6,27 +6,24 @@
 
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   X,
   User,
-  Phone,
   Mail,
   CheckCircle2,
   ShieldCheck,
   ShieldAlert,
   LogIn,
   KeyRound,
-  Smartphone,
   Eye,
   EyeOff,
   Lock,
   RefreshCw,
   AlertTriangle,
 } from "lucide-react";
-import { useCustomerAuth } from "@/context/customer-auth-context";
+import { useCustomerAuth, CaptchaChallenge } from "@/context/customer-auth-context";
 
-// Helper to determine password strength
 function getPasswordStrength(pass: string): {
   score: number;
   label: string;
@@ -57,8 +54,12 @@ export default function CustomerAuthModal() {
   const {
     isAuthModalOpen,
     closeAuthModal,
+    fetchCaptcha,
     loginWithPassword,
     registerWithPassword,
+    verifyEmailCode,
+    resendVerificationCode,
+    requestPasswordReset,
     resetPasswordWithOtp,
   } = useCustomerAuth();
 
@@ -66,17 +67,17 @@ export default function CustomerAuthModal() {
   const [registerStep, setRegisterStep] = useState<"form" | "otp">("form");
   const [forgotStep, setForgotStep] = useState<"request" | "reset">("request");
 
-  // Input states
-  const [identifier, setIdentifier] = useState("");
-  const [phone, setPhone] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [demoReceivedCode, setDemoReceivedCode] = useState("");
+  const [websiteHoneypot, setWebsiteHoneypot] = useState("");
 
-  // UI state
+  const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState("");
+
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -86,43 +87,75 @@ export default function CustomerAuthModal() {
   const [lockoutMinutes, setLockoutMinutes] = useState<number | undefined>(undefined);
   const [remainingAttempts, setRemainingAttempts] = useState<number | undefined>(undefined);
 
+  const reloadCaptcha = useCallback(async () => {
+    setCaptchaAnswer("");
+    const challenge = await fetchCaptcha();
+    setCaptcha(challenge);
+  }, [fetchCaptcha]);
+
+  useEffect(() => {
+    if (isAuthModalOpen) {
+      reloadCaptcha();
+    }
+  }, [isAuthModalOpen, tab, registerStep, forgotStep, reloadCaptcha]);
+
   if (!isAuthModalOpen) return null;
 
-  const resetAllFields = () => {
+  const resetMessages = () => {
     setErrorMsg("");
     setSuccessMsg("");
-    setOtpCode("");
-    setDemoReceivedCode("");
     setIsLocked(false);
     setLockoutMinutes(undefined);
     setRemainingAttempts(undefined);
   };
 
   const handleTabChange = (newTab: "login" | "register" | "forgot") => {
-    resetAllFields();
+    resetMessages();
+    setOtpCode("");
+    setDemoReceivedCode("");
     setTab(newTab);
     setRegisterStep("form");
     setForgotStep("request");
   };
 
-  // 1. LOGIN SUBMIT
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    resetAllFields();
+    resetMessages();
 
-    if (!identifier.trim()) {
-      setErrorMsg("Lütfen telefon numaranızı veya e-posta adresinizi giriniz.");
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setErrorMsg("Lütfen geçerli bir e-posta adresi giriniz.");
       return;
     }
     if (!password) {
       setErrorMsg("Lütfen şifrenizi giriniz.");
       return;
     }
+    if (!captcha || !captchaAnswer.trim()) {
+      setErrorMsg("Lütfen güvenlik sorusunu yanıtlayınız.");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
-      const result = await loginWithPassword(identifier.trim(), password);
+      const result = await loginWithPassword({
+        email: cleanEmail,
+        password,
+        captchaToken: captcha.token,
+        captchaAnswer: captchaAnswer.trim(),
+        website: websiteHoneypot,
+      });
+
       if (!result.success) {
+        await reloadCaptcha();
+        if (result.needsVerification) {
+          setEmail(result.email || cleanEmail);
+          setDemoReceivedCode(result.demoCode || "");
+          setTab("register");
+          setRegisterStep("otp");
+          setErrorMsg(result.error || "Hesabınızı etkinleştirmek için e-posta doğrulama kodunu giriniz.");
+          return;
+        }
         setErrorMsg(result.error || "Giriş başarısız oldu.");
         if (result.isLocked) {
           setIsLocked(true);
@@ -130,30 +163,25 @@ export default function CustomerAuthModal() {
         } else if (result.remainingAttempts !== undefined) {
           setRemainingAttempts(result.remainingAttempts);
         }
-      } else {
-        closeAuthModal();
       }
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // 2. REGISTER STEP 1 -> SEND SMS OTP
   const handleRegisterSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    resetAllFields();
+    resetMessages();
 
-    if (!fullName.trim()) {
+    if (!fullName.trim() || fullName.trim().length < 2) {
       setErrorMsg("Lütfen adınızı ve soyadınızı giriniz.");
       return;
     }
-
-    const cleanPhone = phone.trim().replace(/\s+/g, "");
-    if (!cleanPhone || cleanPhone.length < 10) {
-      setErrorMsg("Lütfen geçerli bir telefon numarası giriniz (Örn: 0532 000 00 00).");
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setErrorMsg("Lütfen geçerli bir e-posta adresi giriniz.");
       return;
     }
-
     if (password.length < 8) {
       setErrorMsg("Şifreniz en az 8 karakter olmalıdır.");
       return;
@@ -166,35 +194,8 @@ export default function CustomerAuthModal() {
       setErrorMsg("Girdiğiniz şifreler birbiriyle eşleşmiyor.");
       return;
     }
-
-    setIsSubmitting(true);
-    try {
-      // E-mail verification is temporarily disabled until the e-mail provider is connected.
-      const result = await registerWithPassword({
-        fullName: fullName.trim(),
-        phone: phone.trim().replace(/\s+/g, ""),
-        email: email.trim(),
-        password,
-        passwordConfirm,
-      });
-
-      if (!result.success) {
-        setErrorMsg(result.error || "Kayıt tamamlanamadı.");
-      } else {
-        closeAuthModal();
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // 3. REGISTER STEP 2 -> COMPLETE REGISTRATION
-  const handleRegisterFinalize = async (e: React.FormEvent) => {
-    e.preventDefault();
-    resetAllFields();
-
-    if (otpCode.trim().length !== 6) {
-      setErrorMsg("Lütfen telefonunuza gelen 6 haneli doğrulama kodunu giriniz.");
+    if (!captcha || !captchaAnswer.trim()) {
+      setErrorMsg("Lütfen güvenlik sorusunu yanıtlayınız.");
       return;
     }
 
@@ -202,68 +203,137 @@ export default function CustomerAuthModal() {
     try {
       const result = await registerWithPassword({
         fullName: fullName.trim(),
-        phone: phone.trim().replace(/\s+/g, ""),
-        email: email.trim(),
+        email: cleanEmail,
         password,
         passwordConfirm,
-        otpCode: otpCode.trim(),
+        captchaToken: captcha.token,
+        captchaAnswer: captchaAnswer.trim(),
+        website: websiteHoneypot,
       });
 
       if (!result.success) {
-        setErrorMsg(result.error || "Kayıt tamamlanamadı.");
-      } else {
-        closeAuthModal();
+        await reloadCaptcha();
+        setErrorMsg(result.error || "Kayıt işlemi başlatılamadı.");
+        return;
+      }
+
+      setDemoReceivedCode(result.demoCode || "");
+      setOtpCode("");
+      setRegisterStep("otp");
+      setSuccessMsg("6 haneli doğrulama kodu e-posta adresinize gönderildi.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRegisterVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetMessages();
+
+    if (otpCode.trim().length !== 6) {
+      setErrorMsg("Lütfen e-posta adresinize gelen 6 haneli doğrulama kodunu giriniz.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const result = await verifyEmailCode({
+        email: email.trim().toLowerCase(),
+        code: otpCode.trim(),
+      });
+
+      if (!result.success) {
+        setErrorMsg(result.error || "Doğrulama kodu geçersiz veya süresi dolmuş.");
+        if (result.isLocked) {
+          setIsLocked(true);
+          setLockoutMinutes(result.remainingMinutes || 15);
+        }
       }
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // 4. FORGOT PASSWORD STEP 1 -> SEND OTP
+  const handleResendRegisterCode = async () => {
+    resetMessages();
+    const freshCaptcha = await fetchCaptcha();
+    if (!freshCaptcha) {
+      setErrorMsg("Güvenlik sorusu yüklenemedi. Lütfen tekrar deneyin.");
+      return;
+    }
+    setCaptcha(freshCaptcha);
+    if (!captchaAnswer.trim()) {
+      setErrorMsg("Yeni kod istemek için aşağıdaki güvenlik sorusunu yanıtlayıp tekrar tıklayınız.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const result = await resendVerificationCode({
+        email: email.trim().toLowerCase(),
+        captchaToken: captcha?.token || freshCaptcha.token,
+        captchaAnswer: captchaAnswer.trim(),
+        website: websiteHoneypot,
+      });
+      await reloadCaptcha();
+      if (!result.success) {
+        setErrorMsg(result.error || "Yeni kod gönderilemedi.");
+      } else {
+        if (result.demoCode) setDemoReceivedCode(result.demoCode);
+        setSuccessMsg(result.message || "Yeni doğrulama kodu e-posta adresinize gönderildi.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleForgotSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    resetAllFields();
+    resetMessages();
 
-    const cleanTarget = identifier.trim().replace(/\s+/g, "");
-    if (!cleanTarget) {
-      setErrorMsg("Lütfen kayıtlı telefon numaranızı veya e-posta adresinizi giriniz.");
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setErrorMsg("Lütfen kayıtlı e-posta adresinizi giriniz.");
+      return;
+    }
+    if (!captcha || !captchaAnswer.trim()) {
+      setErrorMsg("Lütfen güvenlik sorusunu yanıtlayınız.");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const isEmail = cleanTarget.includes("@");
-      const res = await fetch("/api/auth/otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "send",
-          type: isEmail ? "email" : "sms",
-          [isEmail ? "email" : "phone"]: cleanTarget,
-        }),
+      const result = await requestPasswordReset({
+        email: cleanEmail,
+        captchaToken: captcha.token,
+        captchaAnswer: captchaAnswer.trim(),
+        website: websiteHoneypot,
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Doğrulama kodu gönderilemedi.");
+      await reloadCaptcha();
+
+      if (!result.success) {
+        setErrorMsg(result.error || "Şifre sıfırlama kodu gönderilemedi.");
+        return;
       }
 
-      setDemoReceivedCode(data.demoCode || "");
+      setDemoReceivedCode(result.demoCode || "");
+      setOtpCode("");
+      setPassword("");
+      setPasswordConfirm("");
       setForgotStep("reset");
-    } catch (err: any) {
-      setErrorMsg(err.message || "Bağlantı hatası oluştu.");
+      setSuccessMsg(result.message || "E-posta adresinize 6 haneli şifre sıfırlama kodu gönderildi.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // 5. FORGOT PASSWORD STEP 2 -> CONFIRM NEW PASSWORD
   const handleForgotResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    resetAllFields();
+    resetMessages();
 
     if (otpCode.trim().length !== 6) {
-      setErrorMsg("Lütfen gelen 6 haneli kodu giriniz.");
+      setErrorMsg("Lütfen e-posta adresinize gelen 6 haneli kodu giriniz.");
       return;
     }
     if (password.length < 8) {
@@ -275,27 +345,35 @@ export default function CustomerAuthModal() {
       return;
     }
     if (password !== passwordConfirm) {
-      setErrorMsg("Yeni şifreler eşleşmiyor.");
+      setErrorMsg("Yeni şifreler birbiriyle eşleşmiyor.");
       return;
     }
 
     setIsSubmitting(true);
     try {
       const result = await resetPasswordWithOtp({
-        identifier: identifier.trim(),
-        otpCode: otpCode.trim(),
+        email: email.trim().toLowerCase(),
+        code: otpCode.trim(),
         newPassword: password,
         newPasswordConfirm: passwordConfirm,
       });
 
       if (!result.success) {
         setErrorMsg(result.error || "Şifre güncellenemedi.");
-      } else {
-        setSuccessMsg("Şifreniz başarıyla yenilendi! Yeni şifrenizle hemen giriş yapabilirsiniz.");
-        setTimeout(() => {
-          handleTabChange("login");
-        }, 1800);
+        if (result.isLocked) {
+          setIsLocked(true);
+          setLockoutMinutes(result.remainingMinutes || 15);
+        }
+        return;
       }
+
+      setDemoReceivedCode("");
+      setOtpCode("");
+      setPassword("");
+      setPasswordConfirm("");
+      setTab("login");
+      setForgotStep("request");
+      setSuccessMsg("Şifreniz başarıyla güncellendi ve hesap kilidiniz kaldırıldı. Yeni şifrenizle giriş yapabilirsiniz.");
     } finally {
       setIsSubmitting(false);
     }
@@ -303,17 +381,57 @@ export default function CustomerAuthModal() {
 
   const strength = getPasswordStrength(password);
 
+  const renderCaptchaField = () => (
+    <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
+      <div className="flex items-center justify-between">
+        <label className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+          <ShieldCheck className="w-3.5 h-3.5 text-[#701238]" />
+          <span>Güvenlik Doğrulaması</span>
+        </label>
+        <button
+          type="button"
+          onClick={reloadCaptcha}
+          className="text-[11px] text-stone-500 hover:text-[#701238] flex items-center gap-1 cursor-pointer"
+        >
+          <RefreshCw className="w-3 h-3" />
+          <span>Yenile</span>
+        </button>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="px-3 py-2 bg-white border border-stone-200 rounded-lg font-mono font-bold text-sm text-[#701238] select-none shrink-0">
+          {captcha ? `${captcha.question} = ?` : "..."}
+        </div>
+        <input
+          type="text"
+          inputMode="numeric"
+          required
+          value={captchaAnswer}
+          onChange={(e) => setCaptchaAnswer(e.target.value.replace(/[^0-9-]/g, ""))}
+          placeholder="Sonucu yazınız"
+          className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
+        />
+      </div>
+      <input
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        value={websiteHoneypot}
+        onChange={(e) => setWebsiteHoneypot(e.target.value)}
+        className="hidden"
+        aria-hidden="true"
+      />
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
       <div
         onClick={closeAuthModal}
         className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
       />
 
-      {/* Modal Dialog */}
-      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
-        {/* Top Header */}
+      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
         <div className="bg-[#701238] text-white p-6 relative">
           <button
             onClick={closeAuthModal}
@@ -330,17 +448,19 @@ export default function CustomerAuthModal() {
           <h3 className="text-xl font-bold font-serif tracking-tight">Miss Betyy Butik</h3>
           <p className="text-xs text-pink-200 mt-1">
             {tab === "login"
-              ? "Güvenli Üye Girişi & Hesap Koruması"
+              ? "E-posta ile Güvenli Üye Girişi"
               : tab === "register"
-              ? "Yeni Müşteri Hesabı Oluşturma"
-              : "Şifre Sıfırlama & Güvenlik Doğrulaması"}
+              ? registerStep === "otp"
+                ? "E-posta Adresi Doğrulama"
+                : "Yeni Müşteri Hesabı Oluşturma"
+              : "E-posta ile Şifre Sıfırlama"}
           </p>
         </div>
 
-        {/* Tab Switcher */}
         {tab !== "forgot" && (
           <div className="grid grid-cols-2 bg-stone-100 p-1 border-b border-stone-200 text-sm font-semibold">
             <button
+              type="button"
               onClick={() => handleTabChange("login")}
               className={`py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 tab === "login" ? "bg-white text-stone-900 shadow-xs" : "text-stone-500 hover:text-stone-800"
@@ -350,6 +470,7 @@ export default function CustomerAuthModal() {
               Giriş Yap
             </button>
             <button
+              type="button"
               onClick={() => handleTabChange("register")}
               className={`py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 tab === "register" ? "bg-white text-stone-900 shadow-xs" : "text-stone-500 hover:text-stone-800"
@@ -361,16 +482,14 @@ export default function CustomerAuthModal() {
           </div>
         )}
 
-        {/* Body Content */}
         <div className="p-6">
-          {/* Lockout / Attack Warning Box */}
           {isLocked && (
             <div className="mb-4 bg-rose-50 border border-rose-300 rounded-2xl p-4 text-rose-800 flex items-start gap-3">
               <ShieldAlert className="w-6 h-6 text-rose-600 shrink-0 mt-0.5" />
               <div className="text-xs space-y-1">
                 <p className="font-bold text-rose-900">Güvenlik Koruması Devrede (Hesap Kilitlendi)</p>
                 <p>
-                  5 kez art arda hatalı şifre girildiği için hesabınız{" "}
+                  5 kez art arda hatalı deneme yapıldığı için erişim{" "}
                   <strong>{lockoutMinutes || 15} dakika süreyle kilitlenmiştir</strong>.
                 </p>
                 <button
@@ -378,24 +497,22 @@ export default function CustomerAuthModal() {
                   onClick={() => handleTabChange("forgot")}
                   className="font-bold underline text-rose-700 hover:text-rose-900 mt-1 cursor-pointer block"
                 >
-                  Şifrenizi hemen SMS kodu ile sıfırlayın &rarr;
+                  Şifrenizi hemen e-posta kodu ile sıfırlayın &rarr;
                 </button>
               </div>
             </div>
           )}
 
-          {/* Remaining Attempts Warning */}
           {!isLocked && remainingAttempts !== undefined && remainingAttempts > 0 && remainingAttempts < 5 && (
             <div className="mb-4 bg-amber-50 border border-amber-300 rounded-2xl p-3 text-amber-900 flex items-center gap-2.5 text-xs">
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
               <span>
-                <strong>Dikkat:</strong> Hatalı şifre. Kalan deneme hakkınız: <strong>{remainingAttempts}</strong>. 5
+                <strong>Dikkat:</strong> Hatalı giriş denemesi. Kalan hakkınız: <strong>{remainingAttempts}</strong>. 5
                 hatalı denemede hesabınız 15 dakika kilitlenecektir.
               </span>
             </div>
           )}
 
-          {/* Error Message */}
           {errorMsg && !isLocked && (
             <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-rose-600 shrink-0" />
@@ -403,7 +520,6 @@ export default function CustomerAuthModal() {
             </div>
           )}
 
-          {/* Success Message */}
           {successMsg && (
             <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -411,44 +527,38 @@ export default function CustomerAuthModal() {
             </div>
           )}
 
-          {/* Demo OTP Banner */}
           {demoReceivedCode && (
             <div className="mb-4 bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-emerald-900 text-xs flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-emerald-600 shrink-0" />
+                <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
-                  SMS Doğrulama Kodu: <strong className="text-base tracking-widest">{demoReceivedCode}</strong>
+                  E-posta Doğrulama Kodu: <strong className="text-base tracking-widest font-mono">{demoReceivedCode}</strong>
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setOtpCode(demoReceivedCode)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer"
               >
                 Kodu Doldur
               </button>
             </div>
           )}
 
-          {/* ========================================================= */}
-          {/* TAB 1: LOGIN FORM */}
-          {/* ========================================================= */}
           {tab === "login" && (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                  Telefon Numarası veya E-posta
-                </label>
+                <label className="block text-xs font-bold text-stone-700 mb-1.5">E-posta Adresi</label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
-                    <User className="w-4 h-4" />
+                    <Mail className="w-4 h-4" />
                   </div>
                   <input
-                    type="text"
+                    type="email"
                     required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="0532 000 00 00 veya ornek@mail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="ornek@mail.com"
                     className="w-full pl-10 pr-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238] focus:border-transparent transition-all"
                   />
                 </div>
@@ -487,6 +597,8 @@ export default function CustomerAuthModal() {
                 </div>
               </div>
 
+              {renderCaptchaField()}
+
               <button
                 type="submit"
                 disabled={isSubmitting || isLocked}
@@ -518,9 +630,6 @@ export default function CustomerAuthModal() {
             </form>
           )}
 
-          {/* ========================================================= */}
-          {/* TAB 2: REGISTER FORM */}
-          {/* ========================================================= */}
           {tab === "register" && registerStep === "form" && (
             <form onSubmit={handleRegisterSendOtp} className="space-y-3.5">
               <div>
@@ -541,32 +650,14 @@ export default function CustomerAuthModal() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">Telefon Numarası</label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
-                    <Phone className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="0532 000 00 00"
-                    className="w-full pl-10 pr-4 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  E-posta Adresi <span className="text-stone-400 font-normal">(İsteğe bağlı)</span>
-                </label>
+                <label className="block text-xs font-bold text-stone-700 mb-1">E-posta Adresi</label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
                     <Mail className="w-4 h-4" />
                   </div>
                   <input
                     type="email"
+                    required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="ornek@mail.com"
@@ -575,7 +666,6 @@ export default function CustomerAuthModal() {
                 </div>
               </div>
 
-              {/* Password */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-bold text-stone-700">Şifre Oluştur</label>
@@ -603,7 +693,6 @@ export default function CustomerAuthModal() {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                {/* Strength Bar */}
                 {password && (
                   <div className="w-full bg-stone-200 h-1.5 rounded-full mt-1.5 overflow-hidden">
                     <div
@@ -614,7 +703,6 @@ export default function CustomerAuthModal() {
                 )}
               </div>
 
-              {/* Password Confirm */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-bold text-stone-700">Şifre Tekrarı</label>
@@ -650,6 +738,8 @@ export default function CustomerAuthModal() {
                 </div>
               </div>
 
+              {renderCaptchaField()}
+
               <button
                 type="submit"
                 disabled={isSubmitting}
@@ -658,105 +748,113 @@ export default function CustomerAuthModal() {
                 {isSubmitting ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Kod Gönderiliyor...</span>
+                    <span>Doğrulama Kodu Gönderiliyor...</span>
                   </>
                 ) : (
                   <>
-                    <Smartphone className="w-4 h-4" />
-                    <span>Hesap Oluştur</span>
+                    <Mail className="w-4 h-4" />
+                    <span>E-posta Doğrulama Kodu Gönder</span>
                   </>
                 )}
               </button>
             </form>
           )}
 
-          {/* REGISTER STEP 2: SMS OTP */}
           {tab === "register" && registerStep === "otp" && (
-            <form onSubmit={handleRegisterFinalize} className="space-y-4">
+            <form onSubmit={handleRegisterVerifyOtp} className="space-y-4">
               <div className="bg-stone-50 border border-stone-200 rounded-2xl p-4 text-center">
-                <Smartphone className="w-8 h-8 text-[#701238] mx-auto mb-2" />
+                <Mail className="w-8 h-8 text-[#701238] mx-auto mb-2" />
                 <p className="text-xs font-bold text-stone-800">
-                  {phone.trim()} numaralı telefonunuza 6 haneli güvenlik kodu gönderildi.
+                  {email.trim()} adresine 6 haneli doğrulama kodu gönderildi.
                 </p>
                 <p className="text-[11px] text-stone-500 mt-0.5">
-                  Hesabınızı güvenceye almak için lütfen gelen kodu giriniz.
+                  Hesabınızı etkinleştirmek için lütfen gelen 6 haneli kodu giriniz.
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1 text-center">
-                  6 Haneli Doğrulama Kodu
+                  6 Haneli E-posta Doğrulama Kodu
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   maxLength={6}
                   required
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                  placeholder="••••••"
+                  placeholder="000000"
                   className="w-full py-3 bg-stone-50 border border-stone-200 rounded-xl text-center text-xl tracking-widest font-mono font-bold text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
                 />
               </div>
 
-              <div className="flex gap-2">
+              {renderCaptchaField()}
+
+              <div className="flex items-center justify-between text-xs">
                 <button
                   type="button"
                   onClick={() => setRegisterStep("form")}
-                  className="w-1/3 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+                  className="text-stone-500 hover:text-stone-800 font-semibold cursor-pointer"
                 >
-                  Geri Dön
+                  &larr; Bilgileri Düzenle
                 </button>
                 <button
-                  type="submit"
-                  disabled={isSubmitting || otpCode.length !== 6}
-                  className="w-2/3 bg-[#701238] hover:bg-[#590e2c] disabled:opacity-50 text-white font-bold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  type="button"
+                  onClick={handleResendRegisterCode}
+                  disabled={isSubmitting}
+                  className="text-[#701238] hover:underline font-bold cursor-pointer"
                 >
-                  {isSubmitting ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Kaydediliyor...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Kaydı Tamamla</span>
-                    </>
-                  )}
+                  Tekrar Kod Gönder
                 </button>
               </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting || otpCode.length !== 6}
+                className="w-full bg-[#701238] hover:bg-[#590e2c] disabled:opacity-50 text-white font-bold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Doğrulanıyor...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>E-postayı Doğrula ve Hesabı Aç</span>
+                  </>
+                )}
+              </button>
             </form>
           )}
 
-          {/* ========================================================= */}
-          {/* TAB 3: FORGOT PASSWORD */}
-          {/* ========================================================= */}
           {tab === "forgot" && forgotStep === "request" && (
             <form onSubmit={handleForgotSendOtp} className="space-y-4">
               <div className="text-center mb-2">
                 <h4 className="font-bold text-stone-800 text-sm">Şifrenizi mi Unuttunuz?</h4>
                 <p className="text-xs text-stone-500 mt-1">
-                  Kayıtlı telefon numaranızı veya e-postanızı girin, size tek kullanımlık güvenlik kodu gönderelim.
+                  Kayıtlı e-posta adresinizi girin, size 6 haneli tek kullanımlık şifre sıfırlama kodu gönderelim.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Telefon Numarası veya E-posta
-                </label>
+                <label className="block text-xs font-bold text-stone-700 mb-1">Kayıtlı E-posta Adresi</label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
-                    <User className="w-4 h-4" />
+                    <Mail className="w-4 h-4" />
                   </div>
                   <input
-                    type="text"
+                    type="email"
                     required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="0532 000 00 00 veya ornek@mail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="ornek@mail.com"
                     className="w-full pl-10 pr-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
                   />
                 </div>
               </div>
+
+              {renderCaptchaField()}
 
               <div className="flex gap-2">
                 <button
@@ -778,8 +876,8 @@ export default function CustomerAuthModal() {
                     </>
                   ) : (
                     <>
-                      <Smartphone className="w-4 h-4" />
-                      <span>Kod Gönder</span>
+                      <Mail className="w-4 h-4" />
+                      <span>Sıfırlama Kodu Gönder</span>
                     </>
                   )}
                 </button>
@@ -791,48 +889,80 @@ export default function CustomerAuthModal() {
             <form onSubmit={handleForgotResetPassword} className="space-y-3.5">
               <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 text-center">
                 <p className="text-xs font-bold text-stone-800">
-                  {identifier} adresine güvenlik kodu iletildi.
+                  {email.trim()} adresine güvenlik kodu iletildi.
                 </p>
                 <p className="text-[11px] text-stone-500 mt-0.5">
-                  Kodu ve yeni şifrenizi girerek hesabınızı hemen kurtarın.
+                  6 haneli kodu ve yeni şifrenizi girerek hesabınızı hemen kurtarın.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">6 Haneli Doğrulama Kodu</label>
+                <label className="block text-xs font-bold text-stone-700 mb-1 text-center">
+                  6 Haneli Doğrulama Kodu
+                </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   maxLength={6}
                   required
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                  placeholder="••••••"
-                  className="w-full py-2 bg-stone-50 border border-stone-200 rounded-xl text-center text-lg tracking-widest font-mono font-bold text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
+                  placeholder="000000"
+                  className="w-full py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-center text-lg tracking-widest font-mono font-bold text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">Yeni Şifre</label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="En az 8 karakter, harf ve rakam"
-                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
-                />
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-stone-700">Yeni Şifre</label>
+                  {password && (
+                    <span className={`text-[10px] font-bold ${strength.color}`}>Güç: {strength.label}</span>
+                  )}
+                </div>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="En az 8 karakter, harf ve rakam"
+                    className="w-full pl-10 pr-10 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-stone-400 hover:text-stone-700 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">Yeni Şifre Tekrarı</label>
-                <input
-                  type="password"
-                  required
-                  value={passwordConfirm}
-                  onChange={(e) => setPasswordConfirm(e.target.value)}
-                  placeholder="Yeni şifrenizi tekrar giriniz"
-                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
-                />
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <input
+                    type={showPasswordConfirm ? "text" : "password"}
+                    required
+                    value={passwordConfirm}
+                    onChange={(e) => setPasswordConfirm(e.target.value)}
+                    placeholder="Yeni şifrenizi tekrar giriniz"
+                    className="w-full pl-10 pr-10 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordConfirm(!showPasswordConfirm)}
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-stone-400 hover:text-stone-700 cursor-pointer"
+                  >
+                    {showPasswordConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <div className="flex gap-2 pt-1">
@@ -845,7 +975,7 @@ export default function CustomerAuthModal() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || otpCode.length !== 6}
                   className="w-2/3 bg-[#701238] hover:bg-[#590e2c] disabled:opacity-50 text-white font-bold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {isSubmitting ? (
@@ -856,19 +986,21 @@ export default function CustomerAuthModal() {
                   ) : (
                     <>
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Şifreyi Yenile & Aç</span>
+                      <span>Şifreyi Güncelle</span>
                     </>
                   )}
                 </button>
               </div>
             </form>
           )}
+        </div>
 
-          {/* Security Assurance Badge */}
-          <div className="mt-5 pt-4 border-t border-stone-100 flex items-center justify-center gap-2 text-stone-500 text-[11px]">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>256-Bit SSL Şifreleme & Brute-Force Saldırı Koruması</span>
+        <div className="bg-stone-50 px-6 py-3 border-t border-stone-200 flex items-center justify-between text-[11px] text-stone-500">
+          <div className="flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <span>PBKDF2 Şifreleme & Brute-Force Koruması</span>
           </div>
+          <span className="font-semibold text-stone-600">256-Bit SSL</span>
         </div>
       </div>
     </div>

@@ -8,20 +8,19 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { 
-  ShieldCheck, 
-  ArrowLeft, 
-  ShoppingBag, 
-  Truck, 
-  Lock, 
-  CreditCard, 
-  CheckCircle2, 
-  User, 
-  Phone, 
-  Mail, 
-  MapPin, 
+import {
+  ShieldCheck,
+  ArrowLeft,
+  ShoppingBag,
+  Lock,
+  CreditCard,
+  CheckCircle2,
+  User,
+  Phone,
+  Mail,
+  MapPin,
   FileText,
-  AlertCircle
+  AlertCircle,
 } from "lucide-react";
 import { useCart } from "@/context/cart-context";
 import { useCustomerAuth } from "@/context/customer-auth-context";
@@ -33,7 +32,6 @@ export default function CheckoutPage() {
   const { customer, isAuthenticated, openAuthModal, saveAddress } = useCustomerAuth();
   const grandTotal = totalPrice + shippingFee;
 
-  // Checkout form state
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -43,52 +41,42 @@ export default function CheckoutPage() {
   const [orderNote, setOrderNote] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [authMode, setAuthMode] = useState<"guest" | "member">("guest");
-  
-  // Submission & status
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [orderSuccess, setOrderSuccess] = useState<any>(null);
 
-  // 3D Secure State
   const [is3DModalOpen, setIs3DModalOpen] = useState(false);
   const [pendingOrderPayload, setPendingOrderPayload] = useState<any>(null);
   const [tempOrderNumber, setTempOrderNumber] = useState("");
 
-  // Auto-fill from logged in customer
   useEffect(() => {
     if (customer) {
       if (customer.fullName) setFullName(customer.fullName);
-      if (customer.phone) setPhone(customer.phone);
       if (customer.email) setEmail(customer.email);
+      if (customer.phone) setPhone(customer.phone);
       if (customer.savedAddresses && customer.savedAddresses.length > 0) {
         const last = customer.savedAddresses[0];
+        if (last.phone) setPhone(last.phone);
         if (last.city) setCity(last.city);
         if (last.district) setDistrict(last.district);
         if (last.address) setAddress(last.address);
       }
-      return;
     }
-
-    try {
-      const savedUser = localStorage.getItem("misbetyy_customer");
-      if (savedUser) {
-        const parsed = JSON.parse(savedUser);
-        if (parsed.fullName) setFullName(parsed.fullName);
-        if (parsed.phone) setPhone(parsed.phone);
-        if (parsed.email) setEmail(parsed.email);
-        if (parsed.city) setCity(parsed.city);
-        if (parsed.district) setDistrict(parsed.district);
-        if (parsed.address) setAddress(parsed.address);
-      }
-    } catch {}
   }, [customer]);
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
 
-    if (!fullName.trim() || !phone.trim() || !address.trim()) {
-      setErrorMessage("Lütfen Ad Soyad, Telefon ve Teslimat Adresi alanlarını eksiksiz doldurunuz.");
+    const cleanPhone = phone.trim();
+    if (!fullName.trim() || !cleanPhone || !address.trim()) {
+      setErrorMessage("Lütfen Ad Soyad, Telefon Numarası ve Teslimat Adresi alanlarını eksiksiz doldurunuz.");
+      return;
+    }
+
+    if (!/^[0-9+\s()-]{10,20}$/.test(cleanPhone)) {
+      setErrorMessage("Lütfen sipariş ve kargo bilgilendirmesi için geçerli bir telefon numarası giriniz (Örn: 0532 000 00 00).");
       return;
     }
 
@@ -107,17 +95,38 @@ export default function CheckoutPage() {
     try {
       const customerData = {
         fullName: sanitizeInput(fullName),
-        phone: sanitizeInput(phone),
+        phone: sanitizeInput(cleanPhone),
         email: sanitizeInput(email),
         city: sanitizeInput(city),
         district: sanitizeInput(district),
         address: sanitizeInput(address),
       };
-      try {
-        localStorage.setItem("misbetyy_customer", JSON.stringify(customerData));
-      } catch {}
 
-      // Prepare payload and trigger 3D Secure Verification Gateway
+      const randOrderNo = `MB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      const cartItemsPayload = items.map((item) => ({
+        productId: item.productId,
+        title: item.title,
+        size: item.size,
+        color: item.color,
+        price: item.price,
+        quantity: item.quantity,
+      }));
+
+      const tokenRes = await fetch("/api/payment/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber: randOrderNo,
+          email: customerData.email,
+          items: cartItemsPayload,
+        }),
+      });
+
+      const tokenData = await tokenRes.json();
+      if (!tokenRes.ok || !tokenData.success) {
+        throw new Error(tokenData.error || "Sepet tutarı doğrulanamadı.");
+      }
+
       const payload = {
         boutiqueId: "b_misbetyy",
         customerName: customerData.fullName,
@@ -128,20 +137,12 @@ export default function CheckoutPage() {
         shippingDistrict: customerData.district,
         notes: sanitizeInput(orderNote),
         paymentMethod: "credit_card",
-        items: items.map(item => ({
-          productId: item.productId,
-          title: item.title,
-          size: item.size,
-          color: item.color,
-          price: item.price,
-          quantity: item.quantity,
-        })),
-        totalAmount: grandTotal,
-        shippingFee: shippingFee,
-        discountAmount: 0
+        items: cartItemsPayload,
+        totalAmount: tokenData.totalAmount ?? grandTotal,
+        shippingFee,
+        discountAmount: 0,
       };
 
-      const randOrderNo = `MB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
       setTempOrderNumber(randOrderNo);
       setPendingOrderPayload(payload);
       setIs3DModalOpen(true);
@@ -152,7 +153,6 @@ export default function CheckoutPage() {
     }
   };
 
-  // Called when 3D Secure bank OTP is verified
   const handle3DSuccess = async () => {
     if (!pendingOrderPayload) return;
     setIsSubmitting(true);
@@ -162,7 +162,7 @@ export default function CheckoutPage() {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pendingOrderPayload)
+        body: JSON.stringify(pendingOrderPayload),
       });
 
       const data = await response.json();
@@ -171,11 +171,11 @@ export default function CheckoutPage() {
       }
 
       setOrderSuccess(data.order);
-      if (customer && saveAddress) {
-        saveAddress({
+      if (customer) {
+        await saveAddress({
           fullName,
           phone,
-          email,
+          email: customer.email || email,
           city,
           district,
           address,
@@ -190,7 +190,6 @@ export default function CheckoutPage() {
     }
   };
 
-  // SUCCESS STATE
   if (orderSuccess) {
     return (
       <div className="min-h-screen bg-stone-50 text-stone-900 py-12 px-4 sm:px-6">
@@ -218,7 +217,9 @@ export default function CheckoutPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-stone-500">Teslimat Adresi:</span>
-              <span className="font-medium text-stone-800 text-right max-w-xs">{orderSuccess.shippingAddress}, {orderSuccess.shippingDistrict}/{orderSuccess.shippingCity}</span>
+              <span className="font-medium text-stone-800 text-right max-w-xs">
+                {orderSuccess.shippingAddress}, {orderSuccess.shippingDistrict}/{orderSuccess.shippingCity}
+              </span>
             </div>
             <div className="flex justify-between pt-2 border-t border-stone-200 text-sm font-extrabold text-[#d82b7d]">
               <span>Toplam Tutar:</span>
@@ -244,7 +245,6 @@ export default function CheckoutPage() {
     );
   }
 
-  // EMPTY CART STATE
   if (items.length === 0) {
     return (
       <div className="min-h-screen bg-stone-50 text-stone-900 flex items-center justify-center p-4">
@@ -271,7 +271,6 @@ export default function CheckoutPage() {
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto">
-        {/* Header */}
         <div className="flex items-center justify-between pb-6 border-b border-stone-200">
           <Link href="/" className="flex items-center gap-1.5 text-stone-600 hover:text-[#d82b7d] text-xs font-bold transition-colors">
             <ArrowLeft className="w-4 h-4" />
@@ -290,7 +289,6 @@ export default function CheckoutPage() {
           </div>
         </div>
 
-        {/* Error Alert */}
         {errorMessage && (
           <div className="mt-4 p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
@@ -298,11 +296,8 @@ export default function CheckoutPage() {
           </div>
         )}
 
-        {/* Content Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-6">
-          {/* Left Form: Customer Details */}
           <div className="lg:col-span-7 space-y-6">
-            {/* Guest / Member toggle */}
             <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-stone-900 flex items-center gap-2">
@@ -340,12 +335,6 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {authMode === "member" && (
-                <div className="bg-pink-50/60 border border-pink-200 rounded-2xl p-3 text-xs text-pink-900">
-                  Kayıtlı telefonunuza tek kullanımlık SMS onay kodu ile hızlıca giriş yapabilirsiniz.
-                </div>
-              )}
-
               <form onSubmit={handleSubmitOrder} id="checkout-form" className="space-y-4 pt-2">
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
@@ -365,7 +354,7 @@ export default function CheckoutPage() {
                   <div>
                     <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                       <Phone className="w-3.5 h-3.5 text-stone-400" />
-                      <span>Telefon Numarası *</span>
+                      <span>Telefon Numarası (Sipariş İçin Zorunlu) *</span>
                     </label>
                     <input
                       type="tel"
@@ -380,7 +369,7 @@ export default function CheckoutPage() {
                   <div>
                     <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                       <Mail className="w-3.5 h-3.5 text-stone-400" />
-                      <span>E-posta Adresi (İsteğe Bağlı)</span>
+                      <span>E-posta Adresi</span>
                     </label>
                     <input
                       type="email"
@@ -449,7 +438,6 @@ export default function CheckoutPage() {
                   />
                 </div>
 
-                {/* Legal compliance checkboxes */}
                 <div className="pt-2">
                   <label className="flex items-start gap-2.5 cursor-pointer text-xs text-stone-600">
                     <input
@@ -460,14 +448,13 @@ export default function CheckoutPage() {
                     />
                     <span>
                       <strong className="underline text-stone-800">Ön Bilgilendirme Formu</strong> ve{" "}
-                      <strong className="underline text-stone-800">Mesafeli Satış Sözleşmesi</strong>'ni okudum, kabul ediyorum.
+                      <strong className="underline text-stone-800">Mesafeli Satış Sözleşmesi</strong>&apos;ni okudum, kabul ediyorum.
                     </span>
                   </label>
                 </div>
               </form>
             </div>
 
-            {/* Payment Info Note */}
             <div className="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-xs flex items-start gap-3">
               <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
                 <CreditCard className="w-4 h-4" />
@@ -481,7 +468,6 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          {/* Right Summary: Cart Items & Pay Button */}
           <div className="lg:col-span-5 space-y-4">
             <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-4 sticky top-6">
               <h2 className="text-sm font-bold text-stone-900 flex items-center justify-between pb-3 border-b border-stone-100">
@@ -489,7 +475,6 @@ export default function CheckoutPage() {
                 <span className="text-xs text-stone-500 font-normal">{items.length} çeşit ürün</span>
               </h2>
 
-              {/* Items List */}
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {items.map((item) => (
                   <div key={item.id} className="flex items-center gap-3 text-xs">
@@ -513,7 +498,6 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
-              {/* Totals */}
               <div className="pt-3 border-t border-stone-100 space-y-2 text-xs">
                 <div className="flex justify-between text-stone-600">
                   <span>Ara Toplam:</span>
@@ -535,7 +519,6 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {/* Pay Action Button */}
               <button
                 type="submit"
                 form="checkout-form"
@@ -561,7 +544,6 @@ export default function CheckoutPage() {
         </div>
       </div>
 
-      {/* Bank 3D Secure Simulation Gateway */}
       <ThreeDSecureModal
         isOpen={is3DModalOpen}
         onClose={() => setIs3DModalOpen(false)}

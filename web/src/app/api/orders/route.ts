@@ -9,41 +9,12 @@ import { Order, OrderItem } from "@/types";
 import { verifyCartPrices } from "@/lib/payment-service";
 import { DEFAULT_STORE_PRODUCTS, StoreProduct } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/crypto-auth";
+import { findOrderByNumber, loadAllOrders, saveOrderRecord } from "@/lib/order-store";
 import fs from "fs";
 import path from "path";
 import os from "os";
 
-// Persistent order backup files
 const DATA_DIR = path.join(process.cwd(), ".data");
-const ORDERS_FILE = path.join(DATA_DIR, "orders.json");
-const TMP_ORDERS_FILE = path.join(os.tmpdir(), "misbetyy_orders.json");
-
-function readStoredOrders(): Order[] {
-  for (const filePath of [ORDERS_FILE, TMP_ORDERS_FILE]) {
-    try {
-      if (fs.existsSync(filePath)) {
-        const content = fs.readFileSync(filePath, "utf-8");
-        const parsed = JSON.parse(content);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {}
-  }
-  return [];
-}
-
-function writeStoredOrders(orders: Order[]): void {
-  const payload = JSON.stringify(orders, null, 2);
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(ORDERS_FILE, payload, "utf-8");
-  } catch {}
-
-  try {
-    fs.writeFileSync(TMP_ORDERS_FILE, payload, "utf-8");
-  } catch {}
-}
 
 function readCurrentCatalog(): StoreProduct[] {
   const prodFile = path.join(DATA_DIR, "products.json");
@@ -62,13 +33,9 @@ function readCurrentCatalog(): StoreProduct[] {
   return DEFAULT_STORE_PRODUCTS;
 }
 
-let IN_MEMORY_ORDERS: Order[] = readStoredOrders();
-
-const UNAUTHORIZED_RESPONSE = () =>
-  NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+const UNAUTHORIZED_RESPONSE = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 export async function GET(request: NextRequest) {
-  // Orders contain customer PII (name, phone, address): admin only.
   if (!(await isAdminRequest(request))) {
     return UNAUTHORIZED_RESPONSE();
   }
@@ -77,14 +44,15 @@ export async function GET(request: NextRequest) {
   const orderNumber = searchParams.get("orderNumber");
 
   if (orderNumber) {
-    const order = IN_MEMORY_ORDERS.find((o) => o.orderNumber === orderNumber);
+    const order = await findOrderByNumber(orderNumber);
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
     return NextResponse.json({ order });
   }
 
-  return NextResponse.json({ orders: IN_MEMORY_ORDERS });
+  const orders = await loadAllOrders();
+  return NextResponse.json({ orders });
 }
 
 export async function POST(request: NextRequest) {
@@ -101,7 +69,7 @@ export async function POST(request: NextRequest) {
       shippingPostalCode,
       notes,
       paymentMethod,
-      items
+      items,
     } = body;
 
     if (!customerName || !customerPhone || !shippingAddress || !items || items.length === 0) {
@@ -111,8 +79,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 🔴 SECURITY RULE #1: STRICT SERVER-SIDE CART & PRICE VALIDATION
-    // Any price tampered by the client is completely overridden by server catalog
+    const cleanPhone = String(customerPhone).trim();
+    if (!/^[0-9+\s()-]{10,20}$/.test(cleanPhone)) {
+      return NextResponse.json(
+        { error: "Lütfen geçerli bir telefon numarası giriniz (Örn: 0532 000 00 00)." },
+        { status: 400 }
+      );
+    }
+
     const currentCatalog = readCurrentCatalog();
     const cartValidation = verifyCartPrices(items, currentCatalog);
 
@@ -137,7 +111,7 @@ export async function POST(request: NextRequest) {
       color: item.color,
       unitPrice: item.unitPrice,
       quantity: item.quantity,
-      subtotal: item.subtotal
+      subtotal: item.subtotal,
     }));
 
     const newOrder: Order = {
@@ -146,30 +120,28 @@ export async function POST(request: NextRequest) {
       boutiqueId: boutiqueId || "b_misbetyy",
       customerName: String(customerName).trim(),
       customerEmail: customerEmail ? String(customerEmail).trim() : "",
-      customerPhone: String(customerPhone).trim(),
+      customerPhone: cleanPhone,
       shippingAddress: String(shippingAddress).trim(),
       shippingCity: shippingCity ? String(shippingCity).trim() : "Konya",
       shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : "Karatay",
       shippingPostalCode: shippingPostalCode ? String(shippingPostalCode).trim() : "",
       notes: notes ? String(notes).trim() : "",
       paymentMethod: paymentMethod || "credit_card",
-      // Never trust the client: an order is only "paid" after a verified payment-provider callback.
       paymentStatus: "pending",
       orderStatus: "received",
-      totalAmount: summary.totalAmount, // STRICTLY from server-side verification!
+      totalAmount: summary.totalAmount,
       shippingFee: summary.shippingFee,
       discountAmount: 0,
       items: orderItems,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     };
 
-    IN_MEMORY_ORDERS.unshift(newOrder);
-    writeStoredOrders(IN_MEMORY_ORDERS);
+    await saveOrderRecord(newOrder);
 
     return NextResponse.json({
       success: true,
       message: "Order placed successfully",
-      order: newOrder
+      order: newOrder,
     });
   } catch (error) {
     console.error("Order creation error:", error);
@@ -181,7 +153,6 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  // Only an authenticated admin may change order or payment status.
   if (!(await isAdminRequest(request))) {
     return UNAUTHORIZED_RESPONSE();
   }
@@ -190,25 +161,29 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const { orderNumber, orderStatus, paymentStatus, trackingNumber } = body;
 
-    const orderIndex = IN_MEMORY_ORDERS.findIndex((o) => o.orderNumber === orderNumber);
-    if (orderIndex === -1) {
+    if (!orderNumber || typeof orderNumber !== "string") {
+      return NextResponse.json({ error: "Order number is required" }, { status: 400 });
+    }
+
+    const existing = await findOrderByNumber(orderNumber);
+    if (!existing) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    if (orderStatus) IN_MEMORY_ORDERS[orderIndex].orderStatus = orderStatus;
-    if (paymentStatus) IN_MEMORY_ORDERS[orderIndex].paymentStatus = paymentStatus;
-    if (trackingNumber) IN_MEMORY_ORDERS[orderIndex].trackingNumber = trackingNumber;
+    const updated: Order = {
+      ...existing,
+      orderStatus: orderStatus ?? existing.orderStatus,
+      paymentStatus: paymentStatus ?? existing.paymentStatus,
+      trackingNumber: trackingNumber ?? existing.trackingNumber,
+    };
 
-    writeStoredOrders(IN_MEMORY_ORDERS);
+    await saveOrderRecord(updated);
 
     return NextResponse.json({
       success: true,
-      order: IN_MEMORY_ORDERS[orderIndex]
+      order: updated,
     });
-  } catch (error) {
-    return NextResponse.json(
-      { error: "Failed to update order" },
-      { status: 500 }
-    );
+  } catch {
+    return NextResponse.json({ error: "Failed to update order" }, { status: 500 });
   }
 }

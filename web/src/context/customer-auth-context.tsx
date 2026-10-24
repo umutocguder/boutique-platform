@@ -9,109 +9,133 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { CustomerUser, CustomerAddress } from "@/types";
 
+export interface CaptchaChallenge {
+  token: string;
+  question: string;
+}
+
+export interface AuthActionResponse {
+  success: boolean;
+  error?: string;
+  message?: string;
+  isLocked?: boolean;
+  remainingAttempts?: number;
+  remainingMinutes?: number;
+  needsVerification?: boolean;
+  email?: string;
+  captchaRequired?: boolean;
+  demoCode?: string;
+}
+
 interface CustomerAuthContextType {
   customer: CustomerUser | null;
   isAuthenticated: boolean;
   isAuthModalOpen: boolean;
   openAuthModal: () => void;
   closeAuthModal: () => void;
-  loginWithPassword: (
-    identifier: string,
-    password: string
-  ) => Promise<{
-    success: boolean;
-    error?: string;
-    isLocked?: boolean;
-    remainingAttempts?: number;
-    remainingMinutes?: number;
-  }>;
-  registerWithPassword: (data: {
+  fetchCaptcha: () => Promise<CaptchaChallenge | null>;
+  loginWithPassword: (input: {
+    email: string;
+    password: string;
+    captchaToken: string;
+    captchaAnswer: string;
+    website?: string;
+  }) => Promise<AuthActionResponse>;
+  registerWithPassword: (input: {
     fullName: string;
-    phone: string;
-    email?: string;
+    email: string;
     password: string;
     passwordConfirm: string;
-    otpCode?: string;
-  }) => Promise<{ success: boolean; error?: string }>;
-  resetPasswordWithOtp: (data: {
-    identifier: string;
-    otpCode: string;
+    captchaToken: string;
+    captchaAnswer: string;
+    website?: string;
+  }) => Promise<AuthActionResponse>;
+  verifyEmailCode: (input: { email: string; code: string }) => Promise<AuthActionResponse>;
+  resendVerificationCode: (input: {
+    email: string;
+    captchaToken: string;
+    captchaAnswer: string;
+    website?: string;
+  }) => Promise<AuthActionResponse>;
+  requestPasswordReset: (input: {
+    email: string;
+    captchaToken: string;
+    captchaAnswer: string;
+    website?: string;
+  }) => Promise<AuthActionResponse>;
+  resetPasswordWithOtp: (input: {
+    email: string;
+    code: string;
     newPassword: string;
     newPasswordConfirm: string;
-  }) => Promise<{ success: boolean; error?: string }>;
-  loginWithPhone: (phone: string, fullName?: string) => Promise<{ success: boolean; error?: string }>;
-  registerCustomer: (fullName: string, phone: string, email?: string) => Promise<{ success: boolean; error?: string }>;
+  }) => Promise<AuthActionResponse>;
   logout: () => Promise<void>;
-  saveAddress: (address: CustomerAddress) => void;
+  saveAddress: (address: CustomerAddress) => Promise<void>;
   refreshCustomer: () => Promise<void>;
 }
 
 const CustomerAuthContext = createContext<CustomerAuthContextType | undefined>(undefined);
 
-const STORAGE_KEY = "misbetyy_logged_customer";
-const TOKEN_KEY = "misbetyy_customer_token";
-
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
   const [customer, setCustomer] = useState<CustomerUser | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isHydrated, setIsHydrated] = useState(false);
 
   const refreshCustomer = useCallback(async () => {
     try {
-      const storedToken = localStorage.getItem(TOKEN_KEY);
-      const headers: Record<string, string> = {};
-      if (storedToken) {
-        headers["Authorization"] = `Bearer ${storedToken}`;
-      }
-
-      const res = await fetch("/api/auth/me", { headers });
+      const res = await fetch("/api/auth/me", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.authenticated && data.customer) {
           setCustomer(data.customer);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(data.customer));
           return;
         }
       }
-    } catch {}
-
-    // Fallback to local storage if network fails
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        setCustomer(JSON.parse(stored));
-      }
-    } catch {}
+      setCustomer(null);
+    } catch {
+      setCustomer(null);
+    }
   }, []);
 
   useEffect(() => {
-    refreshCustomer().finally(() => setIsHydrated(true));
+    refreshCustomer();
   }, [refreshCustomer]);
 
-  useEffect(() => {
-    if (!isHydrated) return;
+  const fetchCaptcha = useCallback(async (): Promise<CaptchaChallenge | null> => {
     try {
-      if (customer) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(customer));
-      } else {
-        localStorage.removeItem(STORAGE_KEY);
+      const res = await fetch("/api/auth/captcha", {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (typeof data.token === "string" && typeof data.question === "string") {
+        return { token: data.token, question: data.question };
       }
-    } catch {}
-  }, [customer, isHydrated]);
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
 
-  /**
-   * Secure Login using Password with Brute-Force & Lockout Protection
-   */
-  const loginWithPassword = async (identifier: string, password: string) => {
+  const loginWithPassword = async (input: {
+    email: string;
+    password: string;
+    captchaToken: string;
+    captchaAnswer: string;
+    website?: string;
+  }): Promise<AuthActionResponse> => {
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password }),
+        credentials: "include",
+        body: JSON.stringify(input),
       });
-
       const data = await res.json();
-
       if (!res.ok || !data.success) {
         return {
           success: false,
@@ -119,128 +143,200 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           isLocked: data.isLocked || false,
           remainingAttempts: data.remainingAttempts,
           remainingMinutes: data.remainingMinutes,
+          needsVerification: data.needsVerification || false,
+          email: data.email || input.email,
+          captchaRequired: data.captchaRequired || false,
+          demoCode: data.demoCode,
         };
-      }
-
-      // Success
-      if (data.token) {
-        try {
-          localStorage.setItem(TOKEN_KEY, data.token);
-        } catch {}
       }
       setCustomer(data.customer);
       setIsAuthModalOpen(false);
       return { success: true };
-    } catch (err: any) {
+    } catch {
       return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
     }
   };
 
-  /**
-   * Secure Register with Password and optional SMS OTP
-   */
-  const registerWithPassword = async (data: {
+  const registerWithPassword = async (input: {
     fullName: string;
-    phone: string;
-    email?: string;
+    email: string;
     password: string;
     passwordConfirm: string;
-    otpCode?: string;
-  }) => {
+    captchaToken: string;
+    captchaAnswer: string;
+    website?: string;
+  }): Promise<AuthActionResponse> => {
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        credentials: "include",
+        body: JSON.stringify(input),
       });
-
-      const resData = await res.json();
-      if (!res.ok || !resData.success) {
-        return { success: false, error: resData.error || "Kayıt işlemi başarısız oldu." };
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || "Kayıt işlemi başarısız oldu.",
+          isLocked: data.isLocked || false,
+          captchaRequired: data.captchaRequired || false,
+        };
       }
-
-      if (resData.token) {
-        try {
-          localStorage.setItem(TOKEN_KEY, resData.token);
-        } catch {}
-      }
-      setCustomer(resData.customer);
-      setIsAuthModalOpen(false);
-      return { success: true };
-    } catch (err: any) {
+      return {
+        success: true,
+        needsVerification: data.needsVerification !== false,
+        email: data.email || input.email,
+        message: data.message,
+        demoCode: data.demoCode,
+      };
+    } catch {
       return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
     }
   };
 
-  /**
-   * Password Reset with Verified SMS OTP
-   */
-  const resetPasswordWithOtp = async (data: {
-    identifier: string;
-    otpCode: string;
+  const verifyEmailCode = async (input: { email: string; code: string }): Promise<AuthActionResponse> => {
+    try {
+      const res = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || "Doğrulama kodu geçersiz.",
+          isLocked: data.isLocked || false,
+          remainingMinutes: data.remainingMinutes,
+        };
+      }
+      setCustomer(data.customer);
+      setIsAuthModalOpen(false);
+      return { success: true };
+    } catch {
+      return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
+    }
+  };
+
+  const resendVerificationCode = async (input: {
+    email: string;
+    captchaToken: string;
+    captchaAnswer: string;
+    website?: string;
+  }): Promise<AuthActionResponse> => {
+    try {
+      const res = await fetch("/api/auth/resend-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || "Doğrulama kodu gönderilemedi.",
+          captchaRequired: data.captchaRequired || false,
+        };
+      }
+      return {
+        success: true,
+        message: data.message || "Yeni doğrulama kodu gönderildi.",
+        demoCode: data.demoCode,
+      };
+    } catch {
+      return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
+    }
+  };
+
+  const requestPasswordReset = async (input: {
+    email: string;
+    captchaToken: string;
+    captchaAnswer: string;
+    website?: string;
+  }): Promise<AuthActionResponse> => {
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || "Şifre sıfırlama kodu gönderilemedi.",
+          captchaRequired: data.captchaRequired || false,
+        };
+      }
+      return {
+        success: true,
+        message: data.message || "Şifre sıfırlama kodu e-posta adresinize gönderildi.",
+        demoCode: data.demoCode,
+      };
+    } catch {
+      return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
+    }
+  };
+
+  const resetPasswordWithOtp = async (input: {
+    email: string;
+    code: string;
     newPassword: string;
     newPasswordConfirm: string;
-  }) => {
+  }): Promise<AuthActionResponse> => {
     try {
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        credentials: "include",
+        body: JSON.stringify(input),
       });
-
-      const resData = await res.json();
-      if (!res.ok || !resData.success) {
-        return { success: false, error: resData.error || "Şifre sıfırlanamadı." };
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || "Şifre sıfırlanamadı.",
+          isLocked: data.isLocked || false,
+          remainingMinutes: data.remainingMinutes,
+        };
       }
-
-      return { success: true };
-    } catch (err: any) {
+      return {
+        success: true,
+        message: data.message || "Şifreniz güncellendi.",
+      };
+    } catch {
       return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
     }
   };
 
-  /**
-   * Backwards-compatible quick phone login
-   */
-  const loginWithPhone = async (phone: string, fullName?: string) => {
-    return loginWithPassword(phone, "defaultPass123");
-  };
-
-  /**
-   * Backwards-compatible quick register
-   */
-  const registerCustomer = async (fullName: string, phone: string, email = "") => {
-    return registerWithPassword({
-      fullName,
-      phone,
-      email,
-      password: "defaultPass123",
-      passwordConfirm: "defaultPass123",
-    });
-  };
-
-  /**
-   * Secure Logout: calls backend endpoint, deletes cookies and local storage
-   */
   const logout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch {}
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(STORAGE_KEY);
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
     } catch {}
     setCustomer(null);
   };
 
-  const saveAddress = (addr: CustomerAddress) => {
-    if (!customer) return;
-    const currentAddresses = customer.savedAddresses || [];
-    const updated = {
-      ...customer,
-      savedAddresses: [addr, ...currentAddresses.slice(0, 4)],
-    };
-    setCustomer(updated);
+  const saveAddress = async (addr: CustomerAddress) => {
+    try {
+      const res = await fetch("/api/auth/address", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(addr),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.customer) {
+          setCustomer(data.customer);
+        }
+      }
+    } catch {}
   };
 
   return (
@@ -251,11 +347,13 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         isAuthModalOpen,
         openAuthModal: () => setIsAuthModalOpen(true),
         closeAuthModal: () => setIsAuthModalOpen(false),
+        fetchCaptcha,
         loginWithPassword,
         registerWithPassword,
+        verifyEmailCode,
+        resendVerificationCode,
+        requestPasswordReset,
         resetPasswordWithOtp,
-        loginWithPhone,
-        registerCustomer,
         logout,
         saveAddress,
         refreshCustomer,
