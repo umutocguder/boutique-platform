@@ -865,3 +865,14 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/public/robots.txt](file:///Users/umut/mycodespaces/boutique-platform/web/public/robots.txt)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
 - **Mevcut Durum**: 44/44 test başarılı. Vercel üzerinde `missbetyy.com` aliased & hazır. GoDaddy DNS kayıtları bekleniyor.
+
+---
+
+## 2026-10-28 20:09 - Awesome-Skills CI/CD & Monorepo Test Standard
+- **Görev ve Amaç**: Awesome-skills audit doğrultusunda kök dizin `package.json` proxy test konfigürasyonu ve `.github/workflows/ci-cd.yml` eklenmesi.
+- **Teknik Kararlar**:
+  - Kök `package.json` üzerinden `npm test` scripti `npm --prefix web test` komutuna bağlandı.
+  - `.github/workflows/ci-cd.yml` eklendi.
+  - 76/76 test %100 Passed.
+- **Mevcut Durum**: Testler başarılı, origin dev ve master senkronize edildi.
+
