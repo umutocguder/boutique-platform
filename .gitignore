@@ -53,5 +53,9 @@ secrets.plist
 id_rsa*
 id_ed25519*
 
+# Rules Pointers
+.clinerules
+.cursorrules
+
 # graphify generated knowledge graph
 graphify-out/

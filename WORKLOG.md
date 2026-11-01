@@ -4,6 +4,25 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-01 10:40] Canlı Ortam Güvenlik ve Bütünlük Denetimi, Kök Proxy Düzeltmesi ve Canlı Doğrulama
+- **Tamamlanan Kontroller ve İyileştirmeler**:
+  1. **Kök `package.json` Proxy Betikleri Düzeltildi**:
+     - `"build": "npm --prefix web build"` ve `"dev": "npm --prefix web dev"` komutları Next.js App Router standartlarına uygun olarak `"build": "npm --prefix web run build"` ve `"dev": "npm --prefix web run dev"` şeklinde düzeltildi.
+     - Kök dizinden `npm run build` ve `npm test` sorunsuz çalıştırıldı.
+  2. **Birim Testleri & Veri Güvenliği**:
+     - `npm test`: **76/76 test %100 başarıyla geçti** (Auth politikaları, e-posta OTP güvenliği, brute-force kilitleme, sepet fiyat doğrulama, XSS sanitization, timing-safe fonksiyonlar).
+  3. **Canlı Ortam Doğrulaması (`https://missbetyy.com`)**:
+     - Ana sayfa HTTP 200 OK ve güvenlik başlıkları (HSTS, nosniff, frame-options).
+     - `/admin` anonim istekte HTTP 307 ile ana sayfaya yönlendiriliyor.
+     - `POST /api/products`, `POST /api/settings`, `GET /api/orders` yetkisiz isteklerde anında `401 Unauthorized` dönüyor.
+     - `POST /api/payment/token` istemciden gelen sahte fiyatları ezerek doğrudan katalog fiyatını (4000 TL) uyguluyor ve Sanal POS anahtarları girilene kadar güvenli simülasyon modunda çalışıyor.
+     - E-posta doğrulama OTP kodu yanıtlarda sızdırılmıyor; SMTP/Resend kimlik bilgileri girilene kadar fail-closed (503) modunda bekliyor.
+  4. **Git ve Kural Temizliği**:
+     - `.clinerules` ve `.cursorrules` dosyaları `.gitignore`'a eklendi ve deponun temiz kalması sağlandı. `AGENTS.md` tek ve bağlayıcı kural dosyası olarak korundu.
+     - `dev` dalındaki değişiklikler commit edilip `master` ile eşitlendi.
+
+---
+
 ### [2026-10-24 16:25] Kalıcı Bulut Hesap Altyapısı (Cloud Firestore), E-posta Kayıt Doğrulama, Şifre Sıfırlama ve Sanal POS / 3D Secure Hazırlığı
 - **Tamamlanan ve `https://missbetyy.com` canlı ortamında doğrulanan geliştirmeler**:
   1. **Kalıcı Müşteri Hesapları, OTP ve Kilit Sayaçları (`web/src/lib/firestore-rest.ts`, `web/src/lib/auth/firestore-store.ts`, `web/src/lib/order-store.ts`)**:

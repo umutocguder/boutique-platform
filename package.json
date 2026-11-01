@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "test": "npm --prefix web test",
-    "dev": "npm --prefix web dev",
-    "build": "npm --prefix web build"
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web run build"
   }
 }
