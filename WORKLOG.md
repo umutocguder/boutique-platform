@@ -4,6 +4,35 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-07 16:55] iyzico Altyapı Uyumluluğu, Zorunlu Hukuki Sözleşmeler, Künye, Footer ve Ödeme Revizyonu
+- **Tamamlanan Geliştirmeler ve iyzico Kriterleri**:
+  1. **Zorunlu Hukuki Sayfalar ve Sözleşme Rotaları**:
+     - `web/src/app/sozlesmeler/mesafeli-satis-sozlesmesi/page.tsx`: 6502 sayılı Kanun ve iyzico uyumlu Mesafeli Satış Sözleşmesi.
+     - `web/src/app/sozlesmeler/on-bilgilendirme-formu/page.tsx`: Cayma hakkı (14 gün) ve teslimat koşullarını içeren Ön Bilgilendirme Formu.
+     - `web/src/app/sozlesmeler/iade-ve-iptal-kosullari/page.tsx`: Sipariş iptali, iade süreci, kargo ve iyzico geri ödeme prosedürü.
+     - `web/src/app/sozlesmeler/gizlilik-ve-guvenlik-politikasi/page.tsx`: 256-bit SSL, PCI-DSS sıfır kart saklama kalkanı ve veri güvenliği.
+     - `web/src/app/sozlesmeler/kvkk-ve-cerez-politikasi/page.tsx`: 6698 sayılı KVKK Aydınlatma Metni ve Çerez Politikası.
+     - `web/src/app/hakkimizda/page.tsx` & `web/src/app/iletisim/page.tsx`: İşletme künyesi, açık adres, telefon, e-posta ve Google Maps konumu.
+  2. **Footer (Alt Bilgi) 4 Kolonlu Kurumsal Revizyon (`web/src/components/storefront-view.tsx`)**:
+     - iyzico ile Güvenli Öde kartı, Visa, Mastercard, Troy, 256-Bit SSL rozetleri eklendi.
+     - 4 sütun: Marka Bilgisi, Koleksiyonlar, Yasal & Sözleşmeler, Kurumsal & iyzico Güvenlik Künyesi.
+  3. **Ödeme Sayfası (`web/src/app/checkout/page.tsx`) & Sözleşme Modalı (`web/src/components/legal-modal.tsx`)**:
+     - T.C. Kimlik Numarası (TCKN) alanı eklendi (e-fatura ve iyzico buyer gereksinimi).
+     - "Fatura adresim teslimat adresim ile aynıdır" toggle'ı ve ayrı fatura adresi formu eklendi.
+     - "Ön Bilgilendirme Formu" ve "Mesafeli Satış Sözleşmesi" tıklanabilir hale getirildi; siparişten kopmadan modal içinde tam metin okunabiliyor.
+     - iyzico Checkout Form script ve iframe modal entegrasyonu (`web/src/components/iyzico-checkout-modal.tsx`) hazırlandı.
+  4. **iyzico API Servisi ve Entegrasyon Motoru (`web/src/lib/iyzico-service.ts`)**:
+     - `generateIyzicoAuthHeader`: Sıfır harici bağımlılıkla modern `IYZWSv2` HMAC-SHA256 Base64 imzalama.
+     - `initializeIyzicoCheckoutForm`: iyzico Checkout Form başlatma (buyer, basketItems, shipping/billing address).
+     - `retrieveIyzicoPaymentDetail`: iyzico callback sonrası token ile ödeme doğrulama.
+     - `/api/payment/token` ve `/api/payment/callback`: iyzico anahtarları girildiğinde doğrudan canlı iyzico formuna geçiş, anahtarlar yokken 3D simülasyon modunda kesintisiz çalışma.
+  5. **Birim Testleri ve Canlı Doğrulama**:
+     - `npm test`: **81/81 birim testi %100 başarılı** (iyzico header imzalama, GSM normalizasyonu, TCKN validasyonu eklendi).
+     - `npm run build`: 32/32 statik ve dinamik sayfa hatasız derlendi.
+     - `https://missbetyy.com`: Tüm sözleşme, künye ve checkout sayfaları canlıda HTTP 200 OK ile doğrulandı.
+
+---
+
 ### [2026-11-01 10:40] Canlı Ortam Güvenlik ve Bütünlük Denetimi, Kök Proxy Düzeltmesi ve Canlı Doğrulama
 - **Tamamlanan Kontroller ve İyileştirmeler**:
   1. **Kök `package.json` Proxy Betikleri Düzeltildi**:
