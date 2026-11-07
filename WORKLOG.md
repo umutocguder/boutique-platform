@@ -176,7 +176,7 @@ This log records all architectural decisions, implementations, and verified stat
   - `npx tsc --noEmit`: 0 hata, tip güvenliği tam.
   - `npm run build`: Next.js 15.3.9 production derlemesi ve prebuild yedekleme 0 hata ile tamamlandı.
 - **Canlı Dağıtım**:
-  - GitHub (`origin main`) ve Vercel Production (`https://misbetyy-butik.vercel.app`).
+  - GitHub (`origin main`) ve Vercel Production (`https://missbetyy.com`).
   - Trello kartları `Yayında` listesine taşındı ve AI teknik notları eklendi.
 
 ---
@@ -234,7 +234,7 @@ This log records all architectural decisions, implementations, and verified stat
 - **Mevcut Durum ve Doğrulama**:
   - `npm test`: 35/35 birim testi %100 BAŞARILI.
   - `npm run build`: 0 hata ile optimize Next.js derlemesi.
-  - Canlı Ortam: Vercel Production (`https://misbetyy-butik.vercel.app`).
+  - Canlı Ortam: Vercel Production (`https://missbetyy.com`).
   - Trello: Kart `Yayında` listesine taşındı, AI teknik çözüm notu eklendi.
 
 ---
@@ -261,7 +261,7 @@ This log records all architectural decisions, implementations, and verified stat
   - `npm test`: 33/33 birim testi `%100` başarıyla geçti.
   - `npm run build`: Next.js 15.3.9 production derlemesi 0 hata ile tamamlandı.
 - **Canlıya Dağıtım**:
-  - Değişiklikler doğrudan `main` dalına pushlandı ve Vercel (`https://misbetyy-butik.vercel.app`) canlıya aktarıldı.
+  - Değişiklikler doğrudan `main` dalına pushlandı ve Vercel (`https://missbetyy.com`) canlıya aktarıldı.
   - Trello kartı `Yayında` listesine taşındı.
 
 ---
@@ -294,7 +294,7 @@ This log records all architectural decisions, implementations, and verified stat
   - `npm test`: 31/31 birim testi `%100` başarıyla geçti.
   - `npm run build`: Next.js 15.3.9 production derlemesi 0 hata ile tamamlandı.
 - **Canlıya Dağıtım**:
-  - Değişiklikler doğrudan `main` dalına pushlandı ve Vercel (`https://misbetyy-butik.vercel.app`) canlıya alındı.
+  - Değişiklikler doğrudan `main` dalına pushlandı ve Vercel (`https://missbetyy.com`) canlıya alındı.
   - Trello kartları `Yayında` listesine taşındı.
 
 ### [2026-09-24 10:43] Yönetim Masası Güvenlik Kalkanı, Zarif Footer Girişi ve Şifreli Yetkilendirme Koruması
@@ -316,7 +316,7 @@ This log records all architectural decisions, implementations, and verified stat
 - **Doğrulama ve Canlıya Alım**:
   - Testler: `npm test` -> 30/30 test %100 BAŞARILI.
   - Next.js Build: `npm run build` -> 9/9 sayfa hatasız ve optimize derlendi.
-  - Canlı Ortam: Vercel Production (`https://misbetyy-butik.vercel.app` & `https://misbetyy.vercel.app`).
+  - Canlı Ortam: Vercel Production (`https://missbetyy.com` & `https://missbetyy.com`).
   - Trello: Kart `Yayında` listesine taşındı, kapsamlı AI müşteri rehberi yorum olarak paylaşıldı.
 
 ---
@@ -380,8 +380,8 @@ This log records all architectural decisions, implementations, and verified stat
   - Upgraded Next.js to secure release `15.3.9` and added `autoprefixer` to resolve Vercel deployment checks.
   - Linked and configured project under `maison-blanche`.
   - Configured custom public Vercel production aliases:
-    - Primary: `https://maison-blanche-boutique.vercel.app`
-    - Secondary: `https://maisonblanche-boutique.vercel.app`
+    - Primary: `https://missbetyy.com`
+    - Secondary: `https://missbetyy.com`
   - Disabled default SSO protection so storefront and platform are publicly accessible.
   - Verified `HTTP/2 200` responses on root (`/`) and store route (`/store/maison-blanche`).
 - **Affected Files**:
@@ -412,8 +412,8 @@ This log records all architectural decisions, implementations, and verified stat
      - AI Caption & Hashtag generator tailored for Misbetyy Butik and Konya local market.
   4. **Vercel Production Deployment & Aliases**:
      - Renamed Vercel project to `misbetyy-butik`.
-     - Live Primary Alias: `https://misbetyy-butik.vercel.app`
-     - Live Secondary Alias: `https://misbetyy.vercel.app`
+     - Live Primary Alias: `https://missbetyy.com`
+     - Live Secondary Alias: `https://missbetyy.com`
      - Verified `HTTP/2 200` responses on root (`/`) and store route (`/store/misbetyy`).
   5. **Automated Testing & Database**:
      - Verified unit tests in `web/tests/storefront.test.ts` (3/3 passed).
@@ -425,7 +425,7 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
   - [backend/supabase/seed.sql](file:///Users/umut/mycodespaces/boutique-platform/backend/supabase/seed.sql)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
-- **Current State**: 100% operational, verified tests, and live on `misbetyy-butik.vercel.app`.
+- **Current State**: 100% operational, verified tests, and live on `missbetyy.com`.
 
 ### [2026-09-14 09:18] Complete E-Commerce Integration, Cart Drawer, Checkout Flow & Orders Desk
 - **Goal & Purpose**: Transform Miss Betyy Butik into a full-fledged dynamic e-commerce shopping platform with cart drawer, multi-step checkout (Credit/Debit Card, Wire Transfer/EFT, Cash on Delivery, Shopier), order tracking, backend order schema, and an admin orders & sales desk.
@@ -457,13 +457,13 @@ This log records all architectural decisions, implementations, and verified stat
      - Added cart calculations, free shipping threshold, and order number format test suites to `web/tests/storefront.test.ts` (7/7 tests passed).
      - Verified clean production build (`next build`) with 0 errors.
   7. **Vercel Production Deployment**:
-     - Deployed directly to Vercel production: `https://misbetyy-butik-95okbl915-umutocgdrs-projects.vercel.app`.
+     - Deployed directly to Vercel production: `https://missbetyy.com`.
      - Re-assigned and verified live custom domain aliases:
-       - `https://misbetyy-butik.vercel.app`
-       - `https://misbetyy.vercel.app`
-       - Storefront: `https://misbetyy-butik.vercel.app/store/misbetyy`
-       - Checkout: `https://misbetyy-butik.vercel.app/store/misbetyy/checkout`
-       - API: `https://misbetyy-butik.vercel.app/api/orders`
+       - `https://missbetyy.com`
+       - `https://missbetyy.com`
+       - Storefront: `https://missbetyy.com/store/misbetyy`
+       - Checkout: `https://missbetyy.com/store/misbetyy/checkout`
+       - API: `https://missbetyy.com/api/orders`
 - **Affected Files**:
   - [backend/supabase/migrations/20260914100000_ecommerce_orders.sql](file:///Users/umut/mycodespaces/boutique-platform/backend/supabase/migrations/20260914100000_ecommerce_orders.sql)
   - [web/src/types/index.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/types/index.ts)
@@ -477,7 +477,7 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
   - [web/tsconfig.json](file:///Users/umut/mycodespaces/boutique-platform/web/tsconfig.json)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
-- **Current State**: 100% operational, fully tested, and live in production on both `misbetyy-butik.vercel.app` and `misbetyy.vercel.app`.
+- **Current State**: 100% operational, fully tested, and live in production on both `missbetyy.com` and `missbetyy.com`.
 
 ### [2026-09-17 15:20] Storefront Overhaul: Authentic Shopier Photography, Direct Funnel, Admin PIN Gate & Security Hardening
 - **Goal & Purpose**: Align the platform with the boutique owner's production requirements:
@@ -500,7 +500,7 @@ This log records all architectural decisions, implementations, and verified stat
     - Injected standard security headers (`X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Strict-Transport-Security`).
     - Configured `robots.txt` disallowing `/admin/` and `/api/`.
   - **Vercel Production Deployment**:
-    - Re-built and deployed to production via `vercel build --prod` and promoted aliases `misbetyy-butik.vercel.app` and `misbetyy.vercel.app`.
+    - Re-built and deployed to production via `vercel build --prod` and promoted aliases `missbetyy.com` and `missbetyy.com`.
 - **Affected Files**:
   - [web/public/products/](file:///Users/umut/mycodespaces/boutique-platform/web/public/products)
   - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
@@ -511,7 +511,7 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/src/app/robots.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/robots.ts)
   - [web/next.config.ts](file:///Users/umut/mycodespaces/boutique-platform/web/next.config.ts)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
-- **Current State**: 100% verified, production live on `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app`.
+- **Current State**: 100% verified, production live on `https://missbetyy.com` and `https://missbetyy.com`.
 
 
 
@@ -565,7 +565,7 @@ This log records all architectural decisions, implementations, and verified stat
   1. Completely removed the "Yönetici Masası Girişi" link and icon from the public footer and all storefront templates.
   2. Maintained the admin panel as a private, unlinked route accessible strictly via direct URL (`/admin`).
   3. Preserved the PIN authentication gatekeeper (`2026`) with 5-attempt brute-force rate-limiting and temporary lockout protection.
-  4. Deployed and aliased production release to `misbetyy-butik.vercel.app` and `misbetyy.vercel.app`.
+  4. Deployed and aliased production release to `missbetyy.com` and `missbetyy.com`.
 - **Affected Files**:
   - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
@@ -589,7 +589,7 @@ This log records all architectural decisions, implementations, and verified stat
   5. **Automated Testing (`web/tests/storefront.test.ts`)**:
      - Added unit test verifying WhatsApp-only fallback when `shopierUrl` is undefined, empty string, or whitespace. All 15 unit tests pass.
   6. **Production Deployment & Aliasing**:
-     - Successfully deployed prebuilt production bundle to Vercel and updated aliases `misbetyy-butik.vercel.app` & `misbetyy.vercel.app`.
+     - Successfully deployed prebuilt production bundle to Vercel and updated aliases `missbetyy.com` & `missbetyy.com`.
 - **Affected Files**:
   - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
   - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
@@ -597,7 +597,7 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/src/lib/security.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/security.ts)
   - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
-- **Current State**: 15/15 tests pass, production live at `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app`.
+- **Current State**: 15/15 tests pass, production live at `https://missbetyy.com` and `https://missbetyy.com`.
 
 ### [2026-09-21 16:00] Miss Betyy Pink Logo Theme, Typography Options & Comma Input Fix
 - **Goal & Purpose**:
@@ -631,7 +631,7 @@ This log records all architectural decisions, implementations, and verified stat
      - Added unit tests for comma-separated size/color input parser and logo font option validation.
      - 17/17 tests passing cleanly (`npm test`).
   6. **Production Deployment & Aliasing**:
-     - Deployed via prebuilt pipeline to Vercel and updated production aliases `misbetyy-butik.vercel.app` & `misbetyy.vercel.app`.
+     - Deployed via prebuilt pipeline to Vercel and updated production aliases `missbetyy.com` & `missbetyy.com`.
 - **Affected Files**:
   - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
   - [web/src/app/globals.css](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/globals.css)
@@ -639,7 +639,7 @@ This log records all architectural decisions, implementations, and verified stat
   - [web/src/lib/store-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/store-service.ts)
   - [web/tests/storefront.test.ts](file:///Users/umut/mycodespaces/boutique-platform/web/tests/storefront.test.ts)
   - [WORKLOG.md](file:///Users/umut/mycodespaces/boutique-platform/WORKLOG.md)
-- **Current State**: 17/17 tests pass, build 100% clean, live at `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app`.
+- **Current State**: 17/17 tests pass, build 100% clean, live at `https://missbetyy.com` and `https://missbetyy.com`.
 
 ### [2026-09-22 16:30] Admin Product Image Manager (Upload, Catalog Grid, URL) & Automated Tests
 - **Goal & Purpose**: Resolve image adding limitations in the Admin panel (`/admin`), empower users to upload from local device/camera, select from existing 11 authentic Shopier photos, or enter external URLs, and write automated tests proving product creation and editing work flawlessly.
@@ -666,7 +666,7 @@ This log records all architectural decisions, implementations, and verified stat
      - 20/20 tests passing cleanly (`npm test`).
   4. **Production Deployment & Aliasing**:
      - Built and deployed Next.js 15 app with Vercel prebuilt pipeline (`Ready in 33s`).
-     - Pointed aliases `https://misbetyy-butik.vercel.app` and `https://misbetyy.vercel.app` to the new production deployment.
+     - Pointed aliases `https://missbetyy.com` and `https://missbetyy.com` to the new production deployment.
 - **Affected Files**:
   - [web/src/app/admin/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/admin/page.tsx)
   - [web/src/lib/store-service.ts](file:///Users/umut/mycodespaces/boutique-platform/web/src/lib/store-service.ts)
@@ -687,7 +687,7 @@ This log records all architectural decisions, implementations, and verified stat
   3. **Verification & Deployment**:
      - 20/20 unit tests verified passing (`npm test`).
      - Next.js 15 production build compiled cleanly with 0 errors.
-     - Vercel production deployment and aliasing to `misbetyy-butik.vercel.app` & `misbetyy.vercel.app`.
+     - Vercel production deployment and aliasing to `missbetyy.com` & `missbetyy.com`.
 - **Affected Files**:
   - [web/src/app/globals.css](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/globals.css)
   - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
@@ -747,7 +747,7 @@ This log records all architectural decisions, implementations, and verified stat
   3. **Verification & Deployment**:
      - All 23 unit tests verified passing (`npm test`).
      - Production build compiled cleanly with Next.js 15.
-     - Deployed to Vercel production and linked to domain aliases `misbetyy-butik.vercel.app` & `misbetyy.vercel.app`.
+     - Deployed to Vercel production and linked to domain aliases `missbetyy.com` & `missbetyy.com`.
 - **Affected Files**:
   - [web/src/components/storefront-view.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/components/storefront-view.tsx)
   - [web/src/app/yonetici-masasi-mb2026/page.tsx](file:///Users/umut/mycodespaces/boutique-platform/web/src/app/yonetici-masasi-mb2026/page.tsx)

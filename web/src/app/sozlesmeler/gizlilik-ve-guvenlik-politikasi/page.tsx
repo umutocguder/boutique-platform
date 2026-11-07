@@ -1,0 +1,77 @@
+/**
+ * Created by 11Hopem
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11Hopem Proprietary License.
+ */
+
+import React from "react";
+import LegalPageLayout from "@/components/legal-page-layout";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Gizlilik ve Güvenlik Politikası | Miss Betyy Butik",
+  description: "Miss Betyy Butik 256-bit SSL güvenlik kalkanı, PCI-DSS uyumluluğu, iyzico güvenli ödeme ve veri koruma standartları.",
+};
+
+export default function GizlilikVeGuvenlikPolitikasiPage() {
+  return (
+    <LegalPageLayout
+      title="Gizlilik ve Güvenlik Politikası"
+      subtitle="Sitemiz, en üst düzey şifreleme ve bankacılık güvenlik standartlarıyla korunmaktadır."
+    >
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-stone-900 border-b pb-1">1. GÜVENLİ ÖDEME VE KART BİLGİSİ GÜVENLİĞİ (PCI-DSS)</h2>
+        <p>
+          Miss Betyy Butik (https://missbetyy.com), müşterilerinin kredi kartı ve banka kartı güvenliğini en üst seviyede tutmayı ilke edinmiştir.
+        </p>
+        <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-xl text-xs sm:text-sm text-emerald-950 space-y-2">
+          <p className="font-bold">Sıfır Kart Saklama Prensibi (Zero Cardholder Data):</p>
+          <p>
+            Sitemiz üzerinden yapacağınız ödemelerde kredi kartı veya banka kartı numaranız, kart son kullanma tarihiniz ve CVV güvenlik kodunuz
+            sunucularımızda <strong>asla saklanmaz, kaydedilmez ve sistem yöneticileri dahil hiç kimse tarafından görülemez</strong>.
+          </p>
+          <p>
+            Tüm kart işlemleri, Türkiye Cumhuriyet Merkez Bankası (TCMB) ve BDDK lisanslı <strong>iyzico Sanal POS</strong> sistemleri üzerinden
+            256-bit SSL şifrelemeli tüneller aracılığıyla doğrudan ilgili bankanın güvenli 3D Secure onay ekranına iletilir.
+          </p>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-stone-900 border-b pb-1">2. 256-BİT SSL VERİ ŞİFRELEMESİ VE GÜVENLİK PROTOKOLLERİ</h2>
+        <p>
+          Sitemizin tamamında ve ödeme adımlarında uluslararası standartlarda <strong>256-bit SSL (Secure Sockets Layer)</strong> güvenlik sertifikası kullanılmaktadır.
+          Girdiğiniz tüm kişisel veriler (ad, soyad, adres, telefon, e-posta) şifrelenerek iletilir ve üçüncü şahısların erişimine karşı tam koruma altındadır.
+        </p>
+        <p>
+          Adres çubuğundaki kilit simgesi ve <code>https://</code> ibaresi, verilerinizin doğrudan şifreli bağlantı ile korunduğunu teyit eder.
+        </p>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-stone-900 border-b pb-1">3. KULLANICI BİLGİLERİNİN KORUNMASI</h2>
+        <p>
+          Sipariş oluştururken veya hesap açarken paylaştığınız kişisel verileriniz, yalnızca siparişlerinizin teslimatı, faturalandırılması ve yasal
+          gerekliliklerin yerine getirilmesi amacıyla kullanılır. Bilgileriniz yasal zorunluluklar (mahkeme, savcılık vb. resmi merciler) haricinde
+          kesinlikle üçüncü şahıs veya kurumlarla ticari amaçla paylaşılmaz, satılmaz.
+        </p>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-stone-900 border-b pb-1">4. HESAP GÜVENLİĞİ VE BRUTE-FORCE KORUMASI</h2>
+        <p>
+          Müşteri ve yönetici hesaplarının güvenliği için endüstri standardı PBKDF2 tuzlama (salt) ve HMAC-SHA256 kriptografik şifreleme uygulanmaktadır.
+          Arka arkaya 5 hatalı şifre denemesinde hesap ve IP adresi 15 dakika süreyle otomatik olarak kilitlenir ve brute-force saldırılarına karşı korunur.
+        </p>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-stone-900 border-b pb-1">5. BİZE ULAŞIN</h2>
+        <p>
+          Güvenlik politikamız veya kişisel verilerinizin korunmasıyla ilgili her türlü soru, görüş ve talebiniz için
+          <strong> missbetyy42@gmail.com</strong> adresine e-posta gönderebilir veya <strong>0532 053 20 85</strong> numaralı müşteri hizmetlerimizle iletişime geçebilirsiniz.
+        </p>
+      </section>
+    </LegalPageLayout>
+  );
+}

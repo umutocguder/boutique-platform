@@ -6,8 +6,9 @@
 
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ShieldCheck,
   ArrowLeft,
@@ -21,20 +22,27 @@ import {
   MapPin,
   FileText,
   AlertCircle,
+  Building,
+  HelpCircle,
 } from "lucide-react";
 import { useCart } from "@/context/cart-context";
 import { useCustomerAuth } from "@/context/customer-auth-context";
 import { sanitizeInput } from "@/lib/security";
 import ThreeDSecureModal from "@/components/three-d-secure-modal";
+import IyzicoCheckoutModal from "@/components/iyzico-checkout-modal";
+import LegalModal, { LegalModalType } from "@/components/legal-modal";
 
-export default function CheckoutPage() {
+function CheckoutContent() {
+  const searchParams = useSearchParams();
   const { items, totalPrice, shippingFee, clearCart } = useCart();
   const { customer, isAuthenticated, openAuthModal, saveAddress } = useCustomerAuth();
   const grandTotal = totalPrice + shippingFee;
 
+  // Form Fields
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [identityNumber, setIdentityNumber] = useState("");
   const [city, setCity] = useState("Konya");
   const [district, setDistrict] = useState("Karatay");
   const [address, setAddress] = useState("");
@@ -42,13 +50,50 @@ export default function CheckoutPage() {
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [authMode, setAuthMode] = useState<"guest" | "member">("guest");
 
+  // Separate Billing Address
+  const [sameBillingAddress, setSameBillingAddress] = useState(true);
+  const [billingContactName, setBillingContactName] = useState("");
+  const [billingCity, setBillingCity] = useState("Konya");
+  const [billingDistrict, setBillingDistrict] = useState("Karatay");
+  const [billingAddress, setBillingAddress] = useState("");
+
+  // UI States
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [orderSuccess, setOrderSuccess] = useState<any>(null);
 
+  // Modals
   const [is3DModalOpen, setIs3DModalOpen] = useState(false);
   const [pendingOrderPayload, setPendingOrderPayload] = useState<any>(null);
   const [tempOrderNumber, setTempOrderNumber] = useState("");
+
+  const [legalModalType, setLegalModalType] = useState<LegalModalType>(null);
+
+  // iyzico Modal
+  const [isIyzicoModalOpen, setIsIyzicoModalOpen] = useState(false);
+  const [iyzicoFormContent, setIyzicoFormContent] = useState("");
+  const [iyzicoPaymentUrl, setIyzicoPaymentUrl] = useState("");
+
+  // Handle Return from iyzico Callback
+  useEffect(() => {
+    const callbackOrderNo = searchParams.get("orderNumber");
+    const callbackPaymentStatus = searchParams.get("paymentStatus");
+    const callbackError = searchParams.get("error");
+
+    if (callbackPaymentStatus === "paid" && callbackOrderNo) {
+      setOrderSuccess({
+        orderNumber: callbackOrderNo,
+        customerName: fullName || "Değerli Müşterimiz",
+        customerPhone: phone || "0532 053 20 85",
+        shippingAddress: address || "Teslimat Adresi",
+        totalAmount: grandTotal,
+        paymentStatus: "paid",
+      });
+      clearCart();
+    } else if (callbackPaymentStatus === "failed") {
+      setErrorMessage(callbackError ? decodeURIComponent(callbackError) : "Ödeme onaylanamadı. Lütfen tekrar deneyiniz.");
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (customer) {
@@ -80,6 +125,11 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (!sameBillingAddress && (!billingContactName.trim() || !billingAddress.trim())) {
+      setErrorMessage("Fatura adresi alanlarını eksiksiz doldurunuz veya 'Fatura adresim teslimat adresim ile aynıdır' seçeneğini işaretleyiniz.");
+      return;
+    }
+
     if (!termsAccepted) {
       setErrorMessage("Lütfen Mesafeli Satış Sözleşmesi ve Ön Bilgilendirme Formunu onaylayınız.");
       return;
@@ -97,6 +147,7 @@ export default function CheckoutPage() {
         fullName: sanitizeInput(fullName),
         phone: sanitizeInput(cleanPhone),
         email: sanitizeInput(email),
+        identityNumber: sanitizeInput(identityNumber),
         city: sanitizeInput(city),
         district: sanitizeInput(district),
         address: sanitizeInput(address),
@@ -112,12 +163,34 @@ export default function CheckoutPage() {
         quantity: item.quantity,
       }));
 
+      const billingPayload = sameBillingAddress
+        ? {
+            contactName: customerData.fullName,
+            city: customerData.city,
+            district: customerData.district,
+            address: customerData.address,
+          }
+        : {
+            contactName: sanitizeInput(billingContactName),
+            city: sanitizeInput(billingCity),
+            district: sanitizeInput(billingDistrict),
+            address: sanitizeInput(billingAddress),
+          };
+
+      // 1. Initiate Payment Session (Server-side price verification + iyzico/pos router)
       const tokenRes = await fetch("/api/payment/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orderNumber: randOrderNo,
           email: customerData.email,
+          fullName: customerData.fullName,
+          phone: customerData.phone,
+          identityNumber: customerData.identityNumber,
+          address: customerData.address,
+          city: customerData.city,
+          district: customerData.district,
+          billingAddress: billingPayload,
           items: cartItemsPayload,
         }),
       });
@@ -132,19 +205,41 @@ export default function CheckoutPage() {
         customerName: customerData.fullName,
         customerEmail: customerData.email,
         customerPhone: customerData.phone,
+        identityNumber: customerData.identityNumber || "11111111111",
         shippingAddress: customerData.address,
         shippingCity: customerData.city,
         shippingDistrict: customerData.district,
+        billingAddress: billingPayload.address,
+        billingCity: billingPayload.city,
+        billingDistrict: billingPayload.district,
         notes: sanitizeInput(orderNote),
         paymentMethod: "credit_card",
         items: cartItemsPayload,
         totalAmount: tokenData.totalAmount ?? grandTotal,
         shippingFee,
         discountAmount: 0,
+        paymentStatus: "pending",
       };
 
       setTempOrderNumber(randOrderNo);
       setPendingOrderPayload(payload);
+
+      // Handle iyzico Checkout Form response
+      if (tokenData.mode === "iyzico_checkout" && (tokenData.checkoutFormContent || tokenData.paymentPageUrl)) {
+        // Pre-create pending order
+        await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        setIyzicoFormContent(tokenData.checkoutFormContent || "");
+        setIyzicoPaymentUrl(tokenData.paymentPageUrl || "");
+        setIsIyzicoModalOpen(true);
+        return;
+      }
+
+      // Default 3D Secure simulation modal
       setIs3DModalOpen(true);
     } catch (err: any) {
       setErrorMessage(err.message || "Ödeme başlatılırken bir bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
@@ -192,7 +287,7 @@ export default function CheckoutPage() {
 
   if (orderSuccess) {
     return (
-      <div className="min-h-screen bg-stone-50 text-stone-900 py-12 px-4 sm:px-6">
+      <div className="min-h-screen bg-stone-50 text-stone-900 py-12 px-4 sm:px-6 font-sans">
         <div className="max-w-xl mx-auto bg-white rounded-3xl p-8 border border-stone-200 shadow-xl text-center space-y-6">
           <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center">
             <CheckCircle2 className="w-10 h-10" />
@@ -217,26 +312,30 @@ export default function CheckoutPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-stone-500">Teslimat Adresi:</span>
-              <span className="font-medium text-stone-800 text-right max-w-xs">
-                {orderSuccess.shippingAddress}, {orderSuccess.shippingDistrict}/{orderSuccess.shippingCity}
-              </span>
+              <span className="font-medium text-stone-800 text-right max-w-xs">{orderSuccess.shippingAddress}</span>
             </div>
-            <div className="flex justify-between pt-2 border-t border-stone-200 text-sm font-extrabold text-[#d82b7d]">
-              <span>Toplam Tutar:</span>
-              <span>{orderSuccess.totalAmount} ₺</span>
+            <div className="flex justify-between pt-2 border-t border-stone-200">
+              <span className="text-stone-500">Ödenen Tutar:</span>
+              <span className="font-bold text-[#d82b7d] text-sm">{orderSuccess.totalAmount} ₺</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-stone-500">Ödeme Durumu:</span>
+              <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                iyzico 3D Secure ile Ödendi
+              </span>
             </div>
           </div>
 
-          <p className="text-xs text-stone-500">
-            Siparişiniz mağazamız tarafından özenle hazırlanıp kargoya teslim edilecektir. Bilgiler WhatsApp hattımız üzerinden de teyit edilmektedir.
-          </p>
+          <div className="text-xs text-stone-500 space-y-2">
+            <p>Sipariş detaylarınız kayıt altına alınmıştır. Kargoya verildiğinde SMS ve WhatsApp üzerinden bilgilendirileceksiniz.</p>
+            <p>Konya Karatay Sarıyakup mağazamızdan sevgilerle.</p>
+          </div>
 
           <div className="pt-2">
             <Link
               href="/"
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white text-xs font-bold rounded-xl shadow-md transition-all"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white text-xs font-bold rounded-xl transition-all shadow-md"
             >
-              <ArrowLeft className="w-4 h-4" />
               <span>Alışverişe Devam Et</span>
             </Link>
           </div>
@@ -245,97 +344,87 @@ export default function CheckoutPage() {
     );
   }
 
-  if (items.length === 0) {
-    return (
-      <div className="min-h-screen bg-stone-50 text-stone-900 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-stone-200 shadow-xl text-center space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-pink-100 text-[#d82b7d] mx-auto flex items-center justify-center">
-            <ShoppingBag className="w-8 h-8" />
-          </div>
-          <h2 className="text-xl font-bold font-serif text-stone-900">Alışveriş Sepetiniz Boş</h2>
-          <p className="text-xs text-stone-500">
-            Sipariş verebilmek için vitrinden beğendiğiniz parçaları sepetinize ekleyiniz.
-          </p>
+  return (
+    <div className="min-h-screen bg-stone-50 text-stone-800 flex flex-col font-sans">
+      {/* Top Banner */}
+      <div className="bg-[#701238] text-white text-xs py-2 px-4 text-center font-medium">
+        Miss Betyy Butik • iyzico Lisanslı 256-Bit SSL 3D Secure Güvenli Ödeme
+      </div>
+
+      {/* Header */}
+      <header className="bg-white border-b border-stone-200 sticky top-0 z-20 shadow-xs">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
           <Link
             href="/"
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#d82b7d] text-white text-xs font-bold rounded-xl shadow-xs hover:bg-[#c2256b] transition-all"
+            className="inline-flex items-center gap-2 text-xs font-bold text-stone-600 hover:text-[#d82b7d] transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Koleksiyonu İncele</span>
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 py-8 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-5xl mx-auto">
-        <div className="flex items-center justify-between pb-6 border-b border-stone-200">
-          <Link href="/" className="flex items-center gap-1.5 text-stone-600 hover:text-[#d82b7d] text-xs font-bold transition-colors">
             <ArrowLeft className="w-4 h-4" />
-            <span>Mağazaya Dön</span>
+            <span>Alışverişe Dön</span>
           </Link>
 
-          <div className="text-center">
-            <h1 className="text-xl font-serif font-black text-stone-900 tracking-tight">
-              miss betyy <span className="text-[10px] bg-pink-100 text-[#d82b7d] px-1.5 py-0.5 rounded font-sans">GÜVENLİ ÖDEME</span>
-            </h1>
-          </div>
+          <Link href="/" className="flex items-center gap-1.5 text-xl font-bold tracking-tight text-stone-900">
+            <span className="text-[#d82b7d]">miss betyy</span>
+            <span className="text-[10px] bg-pink-100 text-[#d82b7d] font-bold px-1.5 py-0.5 rounded">BUTİK</span>
+          </Link>
 
-          <div className="flex items-center gap-1.5 text-emerald-700 text-xs font-semibold">
-            <ShieldCheck className="w-4 h-4" />
-            <span className="hidden sm:inline">256-Bit SSL Koruma</span>
+          <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>256-Bit SSL</span>
           </div>
         </div>
+      </header>
 
-        {errorMessage && (
-          <div className="mt-4 p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-6">
+      {/* Main Form Content */}
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Left: Customer & Address Form */}
           <div className="lg:col-span-7 space-y-6">
-            <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-stone-900 flex items-center gap-2">
-                  <User className="w-4 h-4 text-[#d82b7d]" />
-                  <span>İletişim & Teslimat Bilgileri</span>
-                </h2>
-
-                <div className="flex items-center gap-2 text-xs">
-                  {isAuthenticated && customer ? (
-                    <div className="flex items-center gap-1.5 text-xs text-stone-700 bg-pink-50 border border-pink-200 px-3 py-1 rounded-full font-bold">
-                      <span className="text-[#d82b7d]">Üye: {customer.fullName}</span>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setAuthMode("guest")}
-                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                          authMode === "guest"
-                            ? "bg-[#d82b7d] text-white shadow-xs"
-                            : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                        }`}
-                      >
-                        Hızlı Sipariş (Misafir)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={openAuthModal}
-                        className="px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-stone-900 text-white hover:bg-stone-800"
-                      >
-                        Giriş Yap / Üye Ol
-                      </button>
-                    </>
-                  )}
+            {/* Customer Authentication Notice */}
+            {!isAuthenticated ? (
+              <div className="bg-white rounded-3xl p-5 border border-stone-200 shadow-xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <User className="w-4 h-4 text-[#d82b7d]" />
+                    <span className="text-xs font-bold text-stone-900">Müşteri Hesabı</span>
+                  </div>
+                  <button
+                    onClick={() => openAuthModal()}
+                    className="text-xs font-bold text-[#d82b7d] hover:underline cursor-pointer"
+                  >
+                    Giriş Yap
+                  </button>
                 </div>
+                <p className="text-xs text-stone-500">
+                  Dilerseniz üye girişi yapabilir veya <strong>hızlı misafir</strong> olarak siparişinizi hemen tamamlayabilirsiniz.
+                </p>
               </div>
+            ) : (
+              <div className="bg-pink-50/60 rounded-3xl p-4 border border-pink-100 flex items-center justify-between text-xs">
+                <div>
+                  <span className="font-bold text-stone-900">{customer?.fullName}</span>
+                  <span className="text-stone-500 block text-[11px]">{customer?.email}</span>
+                </div>
+                <span className="text-[11px] bg-white px-2 py-0.5 rounded-full text-[#d82b7d] font-bold border border-pink-200">
+                  Oturum Açık
+                </span>
+              </div>
+            )}
 
-              <form onSubmit={handleSubmitOrder} id="checkout-form" className="space-y-4 pt-2">
+            {/* Checkout Form */}
+            <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-4">
+              <h2 className="text-sm font-bold text-stone-900 flex items-center gap-2 pb-3 border-b border-stone-100">
+                <MapPin className="w-4 h-4 text-[#d82b7d]" />
+                <span>Teslimat ve Fatura Bilgileri</span>
+              </h2>
+
+              {errorMessage && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2 text-xs text-red-700">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+
+              <form id="checkout-form" onSubmit={handleSubmitOrder} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
                     Ad Soyad *
@@ -354,7 +443,7 @@ export default function CheckoutPage() {
                   <div>
                     <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                       <Phone className="w-3.5 h-3.5 text-stone-400" />
-                      <span>Telefon Numarası (Sipariş İçin Zorunlu) *</span>
+                      <span>Telefon Numarası *</span>
                     </label>
                     <input
                       type="tel"
@@ -379,6 +468,25 @@ export default function CheckoutPage() {
                       className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
                     />
                   </div>
+                </div>
+
+                {/* TCKN Field (iyzico & E-Invoice Compliance) */}
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
+                    <FileText className="w-3.5 h-3.5 text-stone-400" />
+                    <span>T.C. Kimlik Numarası (E-Fatura & Yasal Zorunluluk)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={11}
+                    value={identityNumber}
+                    onChange={(e) => setIdentityNumber(e.target.value.replace(/[^0-9]/g, ""))}
+                    placeholder="11 haneli T.C. Kimlik No (Opsiyonel / Bireysel)"
+                    className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900 font-mono"
+                  />
+                  <p className="text-[10px] text-stone-400 mt-1">
+                    Boş bırakılması durumunda Tüketici Mevzuatı kapsamında nihai tüketici olarak faturalandırılır.
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -424,6 +532,68 @@ export default function CheckoutPage() {
                   />
                 </div>
 
+                {/* Separate Billing Address Toggle */}
+                <div className="pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs text-stone-700 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={sameBillingAddress}
+                      onChange={(e) => setSameBillingAddress(e.target.checked)}
+                      className="rounded text-[#d82b7d] focus:ring-[#d82b7d]"
+                    />
+                    <span>Fatura adresim teslimat adresim ile aynıdır</span>
+                  </label>
+
+                  {!sameBillingAddress && (
+                    <div className="mt-3 p-4 bg-stone-50 rounded-2xl border border-stone-200 space-y-3 animate-in fade-in">
+                      <h3 className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                        <Building className="w-3.5 h-3.5 text-[#d82b7d]" />
+                        <span>Fatura Adresi Bilgileri</span>
+                      </h3>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura Edilecek Kişi / Kurum *</label>
+                        <input
+                          type="text"
+                          value={billingContactName}
+                          onChange={(e) => setBillingContactName(e.target.value)}
+                          placeholder="Fatura unvanı veya ad soyad"
+                          className="w-full px-3 py-2 text-xs bg-white border border-stone-200 rounded-xl outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura İli *</label>
+                          <input
+                            type="text"
+                            value={billingCity}
+                            onChange={(e) => setBillingCity(e.target.value)}
+                            className="w-full px-3 py-2 text-xs bg-white border border-stone-200 rounded-xl outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura İlçesi *</label>
+                          <input
+                            type="text"
+                            value={billingDistrict}
+                            onChange={(e) => setBillingDistrict(e.target.value)}
+                            className="w-full px-3 py-2 text-xs bg-white border border-stone-200 rounded-xl outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-700 mb-1">Açık Fatura Adresi *</label>
+                        <textarea
+                          rows={2}
+                          value={billingAddress}
+                          onChange={(e) => setBillingAddress(e.target.value)}
+                          placeholder="Açık fatura adresi"
+                          className="w-full px-3 py-2 text-xs bg-white border border-stone-200 rounded-xl outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                     <FileText className="w-3.5 h-3.5 text-stone-400" />
@@ -438,7 +608,8 @@ export default function CheckoutPage() {
                   />
                 </div>
 
-                <div className="pt-2">
+                {/* Mandatory Agreements Checkbox with Clickable Modals */}
+                <div className="pt-2 border-t border-stone-100">
                   <label className="flex items-start gap-2.5 cursor-pointer text-xs text-stone-600">
                     <input
                       type="checkbox"
@@ -447,27 +618,47 @@ export default function CheckoutPage() {
                       className="mt-0.5 rounded text-[#d82b7d] focus:ring-[#d82b7d]"
                     />
                     <span>
-                      <strong className="underline text-stone-800">Ön Bilgilendirme Formu</strong> ve{" "}
-                      <strong className="underline text-stone-800">Mesafeli Satış Sözleşmesi</strong>&apos;ni okudum, kabul ediyorum.
+                      <button
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); setLegalModalType("pre_information"); }}
+                        className="underline text-stone-900 font-bold hover:text-[#d82b7d] cursor-pointer"
+                      >
+                        Ön Bilgilendirme Formu
+                      </button>{" "}
+                      ve{" "}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); setLegalModalType("distance_selling"); }}
+                        className="underline text-stone-900 font-bold hover:text-[#d82b7d] cursor-pointer"
+                      >
+                        Mesafeli Satış Sözleşmesi
+                      </button>
+                      &apos;ni okudum, onaylıyorum.
                     </span>
                   </label>
                 </div>
               </form>
             </div>
 
-            <div className="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-xs flex items-start gap-3">
-              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
-                <CreditCard className="w-4 h-4" />
+            {/* iyzico Trust & PCI-DSS Badge Card */}
+            <div className="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-xs flex items-start gap-3.5">
+              <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#0057ff] flex items-center justify-center shrink-0 mt-0.5 border border-blue-100 font-black text-sm">
+                iyzico
               </div>
-              <div className="text-xs text-stone-600 leading-relaxed">
-                <h3 className="font-bold text-stone-900">TCMB / BDDK Lisanslı Sanal POS Güvencesi</h3>
-                <p className="mt-0.5">
-                  Kart bilgileriniz sitemizde <strong>asla saklanmaz</strong>. Ödeme butonuna bastığınızda lisanslı 3D Secure banka onay ekranı üzerinden işleminiz güvenle tamamlanır.
+              <div className="text-xs text-stone-600 leading-relaxed space-y-1">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-stone-900">TCMB ve BDDK Lisanslı iyzico Güvencesi</h3>
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">256-BIT SSL</span>
+                </div>
+                <p>
+                  Kart bilgileriniz sistemlerimizde <strong>asla saklanmaz</strong> (PCI-DSS Sıfır Kart Saklama).
+                  Ödeme adımı 3D Secure onay ekranı ile bankanız üzerinden güvenle tamamlanır.
                 </p>
               </div>
             </div>
           </div>
 
+          {/* Right: Order Summary */}
           <div className="lg:col-span-5 space-y-4">
             <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-4 sticky top-6">
               <h2 className="text-sm font-bold text-stone-900 flex items-center justify-between pb-3 border-b border-stone-100">
@@ -478,22 +669,29 @@ export default function CheckoutPage() {
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {items.map((item) => (
                   <div key={item.id} className="flex items-center gap-3 text-xs">
-                    <div className="w-12 h-14 bg-stone-100 rounded-lg overflow-hidden shrink-0 border border-stone-200 flex items-center justify-center">
-                      {item.imageUrl ? (
-                        <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
-                      ) : (
-                        <ShoppingBag className="w-5 h-5 opacity-30 text-stone-600" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h4 className="font-bold text-stone-900 truncate">{item.title}</h4>
-                      <div className="text-[11px] text-stone-500">
-                        {item.size} • {item.color} • {item.quantity} adet
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        className="w-12 h-14 object-cover rounded-lg border border-stone-100 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-14 bg-stone-100 rounded-lg flex items-center justify-center shrink-0 text-stone-400">
+                        <ShoppingBag className="w-4 h-4" />
                       </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-semibold text-stone-900 truncate">{item.title}</h4>
+                      <p className="text-[11px] text-stone-500">
+                        {item.size} / {item.color}
+                      </p>
+                      <p className="text-stone-500 mt-0.5">
+                        {item.quantity} adet × <span className="font-bold text-stone-900">{item.price} ₺</span>
+                      </p>
                     </div>
-                    <span className="font-extrabold text-stone-950">
+                    <div className="font-bold text-stone-900 shrink-0">
                       {item.price * item.quantity} ₺
-                    </span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -526,17 +724,17 @@ export default function CheckoutPage() {
                 className="w-full py-3.5 bg-[#d82b7d] hover:bg-[#c2256b] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting ? (
-                  <span>Sipariş Hazırlanıyor...</span>
+                  <span>Ödeme Hazırlanıyor...</span>
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    <span>Güvenli Ödeme Yap ({grandTotal} ₺)</span>
+                    <span>iyzico ile Güvenli Öde ({grandTotal} ₺)</span>
                   </>
                 )}
               </button>
 
               <div className="text-[10px] text-stone-400 text-center flex items-center justify-center gap-1">
-                <Lock className="w-3 h-3" />
+                <Lock className="w-3 h-3 text-emerald-600" />
                 <span>256-Bit SSL sertifikası ile korunan güvenli alışveriş</span>
               </div>
             </div>
@@ -544,6 +742,7 @@ export default function CheckoutPage() {
         </div>
       </div>
 
+      {/* 3D Secure Simulation Modal */}
       <ThreeDSecureModal
         isOpen={is3DModalOpen}
         onClose={() => setIs3DModalOpen(false)}
@@ -552,6 +751,34 @@ export default function CheckoutPage() {
         totalAmount={grandTotal}
         phone={phone}
       />
+
+      {/* iyzico Responsive Checkout Modal */}
+      <IyzicoCheckoutModal
+        isOpen={isIyzicoModalOpen}
+        onClose={() => setIsIyzicoModalOpen(false)}
+        checkoutFormContent={iyzicoFormContent}
+        paymentPageUrl={iyzicoPaymentUrl}
+      />
+
+      {/* Legal Agreements Modal */}
+      <LegalModal
+        type={legalModalType}
+        onClose={() => setLegalModalType(null)}
+        orderSummary={{
+          customerName: fullName,
+          totalAmount: grandTotal,
+          shippingFee,
+          itemsCount: items.length,
+        }}
+      />
     </div>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-stone-50 flex items-center justify-center text-xs text-stone-500">Yükleniyor...</div>}>
+      <CheckoutContent />
+    </Suspense>
   );
 }

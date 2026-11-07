@@ -1612,57 +1612,191 @@ export default function StorefrontView() {
         </div>
       )}
 
-      {/* 10. FOOTER WITH 11HOPEM BRAND SIGNATURE */}
-      <footer className="mt-20 border-t border-stone-200 bg-stone-50/70 pt-12 pb-12 text-stone-600">
+      {/* 10. FOOTER WITH IYZICO COMPLIANCE, LEGAL AGREEMENTS & 11HOPEM SIGNATURE */}
+      <footer className="mt-20 border-t border-stone-200 bg-white pt-16 pb-12 text-stone-600 font-sans">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-8 border-b border-stone-200/80">
-            {/* Left: Brand Identity */}
-            <div className="text-center md:text-left">
-              <div className="text-xl font-bold text-stone-900 tracking-tight flex items-center justify-center md:justify-start gap-1.5">
+          {/* Main 4-Column Footer Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 pb-12 border-b border-stone-200">
+            {/* Col 1: Brand & Contact Info */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-1.5 text-xl font-black tracking-tight text-stone-900">
                 <span className="text-[#d82b7d]">miss betyy</span>
                 <span className="text-[10px] bg-pink-100 text-[#d82b7d] font-bold px-1.5 py-0.5 rounded">BUTİK</span>
               </div>
-              <p className="text-xs text-stone-500 mt-1 max-w-md">
-                Konya Karatay Sarıyakup'ta özel tasarım elbiseler, şık ikili ve üçlü takımlar, ipek kupra gömlekler.
+              <p className="text-xs text-stone-500 leading-relaxed">
+                Konya Karatay Sarıyakup&apos;ta özel tasarım elbiseler, şık ikili ve üçlü takımlar, ipek kupra gömlekler.
+                Zarafet ve kalitenin güvenilir adresi.
               </p>
+              <div className="text-xs text-stone-600 space-y-2 pt-1">
+                <p className="flex items-start gap-2">
+                  <MapPin className="w-3.5 h-3.5 text-[#d82b7d] shrink-0 mt-0.5" />
+                  <span>Sarıyakup Mah. Karaman Cad. Karatay / KONYA</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <a href="tel:05320532085" className="hover:text-emerald-700 font-semibold">0532 053 20 85</a>
+                </p>
+                <p className="flex items-center gap-2">
+                  <Instagram className="w-3.5 h-3.5 text-pink-600 shrink-0" />
+                  <a
+                    href={`https://instagram.com/${settings.instagramHandle}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-pink-600"
+                  >
+                    @{settings.instagramHandle}
+                  </a>
+                </p>
+              </div>
             </div>
 
-            {/* Center / Right: Quick Access */}
-            <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-stone-600">
-              <button
-                onClick={() => setIsCartOpen(true)}
-                className="hover:text-[#d82b7d] transition-colors cursor-pointer font-bold flex items-center gap-1"
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Alışveriş Sepeti ({totalItems})</span>
-              </button>
-              <span className="text-stone-300">•</span>
-              <a
-                href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, "")}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-emerald-600 transition-colors"
-              >
-                WhatsApp Canlı Destek
-              </a>
-              <span className="text-stone-300">•</span>
-              <a
-                href={`https://instagram.com/${settings.instagramHandle}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-pink-600 transition-colors"
-              >
-                Instagram: @{settings.instagramHandle}
-              </a>
+            {/* Col 2: Categories & Quick Links */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900">Koleksiyonlar</h3>
+              <ul className="text-xs text-stone-600 space-y-2">
+                <li>
+                  <button
+                    onClick={() => { setSelectedCategory("Tümü"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
+                  >
+                    Tüm Ürünler
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => { setSelectedCategory("Elbise"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
+                  >
+                    Elbise Modelleri
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => { setSelectedCategory("Takım"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
+                  >
+                    İkili & Üçlü Takımlar
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => { setSelectedCategory("Gömlek"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
+                  >
+                    İpek Kupra Gömlek & Tunik
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => { setSelectedCategory("İndirimdekiler"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    className="text-[#d82b7d] font-bold hover:underline cursor-pointer text-left flex items-center gap-1"
+                  >
+                    <span>Fırsat & İndirimler</span>
+                    <span className="text-[10px] bg-pink-100 px-1 rounded">-%</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Col 3: Legal Agreements & Policies (Mandatory for iyzico) */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900">Yasal & Sözleşmeler</h3>
+              <ul className="text-xs text-stone-600 space-y-2">
+                <li>
+                  <Link href="/sozlesmeler/mesafeli-satis-sozlesmesi" className="hover:text-[#d82b7d] transition-colors">
+                    Mesafeli Satış Sözleşmesi
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/sozlesmeler/on-bilgilendirme-formu" className="hover:text-[#d82b7d] transition-colors">
+                    Ön Bilgilendirme Formu
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/sozlesmeler/iade-ve-iptal-kosullari" className="hover:text-[#d82b7d] transition-colors">
+                    İptal ve İade Koşulları
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/sozlesmeler/gizlilik-ve-guvenlik-politikasi" className="hover:text-[#d82b7d] transition-colors">
+                    Gizlilik ve Güvenlik Politikası
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/sozlesmeler/kvkk-ve-cerez-politikasi" className="hover:text-[#d82b7d] transition-colors">
+                    KVKK ve Çerez Politikası
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Col 4: Corporate & iyzico Safe Payment Badges */}
+            <div className="space-y-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900">Kurumsal & Güvenlik</h3>
+              <ul className="text-xs text-stone-600 space-y-1.5">
+                <li>
+                  <Link href="/hakkimizda" className="hover:text-[#d82b7d] transition-colors font-medium">
+                    Hakkımızda
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/iletisim" className="hover:text-[#d82b7d] transition-colors font-medium">
+                    İletişim ve Ticari Künye
+                  </Link>
+                </li>
+              </ul>
+
+              {/* iyzico Safe Payment Badge Box */}
+              <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 font-black text-stone-900 text-xs tracking-tight">
+                    <span className="text-[#0057ff]">iyzico</span>
+                    <span className="text-[10px] font-bold text-stone-500">ile güvenli öde</span>
+                  </div>
+                  <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">3D SECURE</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {/* Visa Badge */}
+                  <span className="px-2 py-1 bg-white border border-stone-200 rounded text-[10px] font-black italic tracking-wider text-blue-900 shadow-2xs">
+                    VISA
+                  </span>
+                  {/* Mastercard Badge */}
+                  <span className="px-2 py-1 bg-white border border-stone-200 rounded text-[10px] font-black text-amber-700 shadow-2xs flex items-center gap-0.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block opacity-90 -mr-1" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block opacity-90" />
+                  </span>
+                  {/* Troy Badge */}
+                  <span className="px-2 py-1 bg-white border border-stone-200 rounded text-[10px] font-black text-teal-800 shadow-2xs">
+                    TROY
+                  </span>
+                  {/* SSL Badge */}
+                  <span className="px-2 py-1 bg-white border border-stone-200 rounded text-[10px] font-bold text-stone-700 shadow-2xs flex items-center gap-1">
+                    <Lock className="w-2.5 h-2.5 text-emerald-600" />
+                    <span>256-BIT</span>
+                  </span>
+                </div>
+
+                <p className="text-[10px] text-stone-500 leading-tight">
+                  Tüm ödemeleriniz TCMB & BDDK lisanslı <strong>iyzico</strong> Sanal POS güvencesiyle 256-bit SSL şifrelemeli olarak korunur.
+                </p>
+              </div>
             </div>
           </div>
 
           {/* Bottom Bar: Copyright & 11Hopem Signature */}
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
-            <div className="flex items-center gap-3">
+          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
               <p className="text-center sm:text-left">
                 © {new Date().getFullYear()} <span className="font-semibold text-stone-700">{settings.name}</span>. Tüm hakları saklıdır.
               </p>
+              <span className="text-stone-300">•</span>
+              <Link
+                href="/sozlesmeler/mesafeli-satis-sozlesmesi"
+                className="hover:text-[#d82b7d] transition-colors"
+              >
+                Sözleşmeler
+              </Link>
               <span className="text-stone-300">•</span>
               <Link
                 href="/yonetici-masasi-mb2026"
