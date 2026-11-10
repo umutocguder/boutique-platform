@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Mesafeli Satış Sözleşmesi | Miss Betyy Butik",
-  description: "Miss Betyy Butik Mesafeli Satış Sözleşmesi. 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve iyzico uyumlu tüketici hakları.",
+  description: "Miss Betyy Butik Mesafeli Satış Sözleşmesi. 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve PayTR uyumlu tüketici hakları.",
 };
 
 export default function MesafeliSatisSozlesmesiPage() {
@@ -54,7 +54,7 @@ export default function MesafeliSatisSozlesmesiPage() {
           bilgilerinde yer aldığı gibidir. Tüm fiyatlar Türk Lirası (₺) cinsinden olup, yasal tüm vergiler (KDV) dahildir.
         </p>
         <p>
-          Ödemeler, BDDK / TCMB lisanslı <strong>iyzico Sanal POS</strong> altyapısı üzerinden 256-bit SSL şifrelemeli 3D Secure güvenli ödeme
+          Ödemeler, BDDK / TCMB lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) altyapısı üzerinden 256-bit SSL şifrelemeli 3D Secure güvenli ödeme
           yoluyla kredi kartı veya banka kartı ile tahsil edilir. ALICI&apos;nın kart bilgileri SATICI sunucularında asla tutulmaz ve işlenmez.
         </p>
       </section>
@@ -81,7 +81,7 @@ export default function MesafeliSatisSozlesmesiPage() {
           üzerinden yazılı bildirimde bulunulması ve ürünün kullanılmamış, etiketleri sökülmemiş, tekrar satılabilirlik özelliğini kaybetmemiş olması şarttır.
         </p>
         <p>
-          Cayma hakkı bildirimi ulaştıktan sonra SATICI, 14 gün içinde tahsil edilen tüm bedeli iyzico Sanal POS üzerinden ALICI&apos;nın kartına kesintisiz olarak iade eder.
+          Cayma hakkı bildirimi ulaştıktan sonra SATICI, 14 gün içinde tahsil edilen tüm bedeli PayTR Sanal POS üzerinden ALICI&apos;nın kartına kesintisiz olarak iade eder.
         </p>
       </section>
 

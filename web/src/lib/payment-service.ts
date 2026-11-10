@@ -27,6 +27,91 @@ export interface VerifiedCartSummary {
 export const FREE_SHIPPING_THRESHOLD = 1000;
 export const STANDARD_SHIPPING_FEE = 75;
 
+export interface PaytrConfig {
+  merchantId: string;
+  merchantKey: string;
+  merchantSalt: string;
+  testMode: number;
+}
+
+/**
+ * Checks whether live/sandbox PayTR Virtual POS credentials are configured.
+ */
+export function isPaytrConfigured(): boolean {
+  const merchantId = process.env.PAYTR_MERCHANT_ID?.trim();
+  const merchantKey = process.env.PAYTR_MERCHANT_KEY?.trim();
+  const merchantSalt = process.env.PAYTR_MERCHANT_SALT?.trim();
+  return Boolean(merchantId && merchantKey && merchantSalt);
+}
+
+/**
+ * Returns active PayTR configuration from environment variables.
+ */
+export function getPaytrConfig(): PaytrConfig {
+  return {
+    merchantId: (process.env.PAYTR_MERCHANT_ID || "").trim(),
+    merchantKey: (process.env.PAYTR_MERCHANT_KEY || "").trim(),
+    merchantSalt: (process.env.PAYTR_MERCHANT_SALT || "").trim(),
+    testMode: process.env.PAYTR_TEST_MODE === "1" ? 1 : 0,
+  };
+}
+
+/**
+ * PayTR requires strictly alphanumeric merchant_oid (max 64 chars, no special characters like '-').
+ */
+export function formatPaytrMerchantOid(orderNumber: string): string {
+  const cleaned = String(orderNumber || "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 64);
+  return cleaned || `MB${Date.now()}`;
+}
+
+/**
+ * PayTR requires ASCII-compliant email addresses (no Turkish characters, max 100 chars).
+ */
+export function sanitizePaytrEmail(email: string): string {
+  const map: Record<string, string> = {
+    ç: "c",
+    Ç: "C",
+    ğ: "g",
+    Ğ: "G",
+    ı: "i",
+    İ: "I",
+    ö: "o",
+    Ö: "O",
+    ş: "s",
+    Ş: "S",
+    ü: "u",
+    Ü: "U",
+  };
+  return String(email || "")
+    .trim()
+    .replace(/[çÇğĞıİöÖşŞüÜ]/g, (ch) => map[ch] || ch)
+    .slice(0, 100);
+}
+
+/**
+ * Encodes verified cart items and shipping fee into PayTR's required Base64 JSON array format:
+ * [[itemName, unitPriceStr, quantity], ...]
+ */
+export function buildPaytrBasketBase64(summary: VerifiedCartSummary): string {
+  const basketRows: Array<[string, string, number]> = summary.items.map((item) => [
+    `${item.title} (${item.size}/${item.color})`.slice(0, 100),
+    item.unitPrice.toFixed(2),
+    item.quantity,
+  ]);
+
+  if (summary.shippingFee > 0) {
+    basketRows.push([
+      "Standart Kargo Ücreti",
+      summary.shippingFee.toFixed(2),
+      1,
+    ]);
+  }
+
+  return Buffer.from(JSON.stringify(basketRows), "utf8").toString("base64");
+}
+
 /**
  * Validates a cart and strictly calculates totals from server products catalog.
  * Any client price tampering is completely overridden with genuine database/catalog prices.
@@ -102,6 +187,7 @@ export function verifyCartPrices(
 
 /**
  * Creates PayTR token signature hash (HMAC-SHA256 Base64) for secure checkout.
+ * Formula: base64(hmac_sha256(merchant_id + user_ip + merchant_oid + email + payment_amount + user_basket + no_installment + max_installment + currency + test_mode + merchant_salt, merchant_key))
  */
 export async function createPaytrTokenHash(params: {
   merchantId: string;
@@ -136,7 +222,8 @@ export async function createPaytrTokenHash(params: {
 }
 
 /**
- * Verifies incoming PayTR post-callback webhook signature.
+ * Verifies incoming PayTR Step 2 Bildirim URL (post-callback webhook) signature.
+ * Formula: base64(hmac_sha256(merchant_oid + merchant_salt + status + total_amount, merchant_key))
  */
 export async function verifyPaytrCallbackHash(
   merchantOid: string,
@@ -172,4 +259,126 @@ export async function verifyPaytrCallbackHash(
     diff |= calcBuf[i] ^ recvBuf[i];
   }
   return diff === 0;
+}
+
+export interface PaytrIframeTokenRequest {
+  orderNumber: string;
+  userIp: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  customerAddress: string;
+  summary: VerifiedCartSummary;
+  merchantOkUrl: string;
+  merchantFailUrl: string;
+  noInstallment?: number;
+  maxInstallment?: number;
+  currency?: "TL" | "EUR" | "USD" | "GBP" | "RUB";
+}
+
+export interface PaytrIframeTokenResult {
+  success: boolean;
+  token?: string;
+  iframeUrl?: string;
+  merchantOid?: string;
+  error?: string;
+}
+
+/**
+ * Calls PayTR's official iFrame API Step 1 endpoint (https://www.paytr.com/odeme/api/get-token)
+ * and returns the one-time iFrame token for embedding `https://www.paytr.com/odeme/guvenli/{token}`.
+ */
+export async function requestPaytrIframeToken(
+  req: PaytrIframeTokenRequest
+): Promise<PaytrIframeTokenResult> {
+  const config = getPaytrConfig();
+  if (!config.merchantId || !config.merchantKey || !config.merchantSalt) {
+    return {
+      success: false,
+      error: "PayTR API credentials are not configured.",
+    };
+  }
+
+  const merchantOid = formatPaytrMerchantOid(req.orderNumber);
+  const email = sanitizePaytrEmail(req.customerEmail);
+  const userIp = String(req.userIp || "127.0.0.1").trim().slice(0, 39);
+  const paymentAmount = Math.round(req.summary.totalAmount * 100);
+  const userBasketBase64 = buildPaytrBasketBase64(req.summary);
+  const noInstallment = req.noInstallment ?? 0;
+  const maxInstallment = req.maxInstallment ?? 12;
+  const currency = req.currency || "TL";
+
+  const paytrToken = await createPaytrTokenHash({
+    merchantId: config.merchantId,
+    userIp,
+    merchantOid,
+    email,
+    paymentAmount,
+    userBasketBase64,
+    noInstallment,
+    maxInstallment,
+    currency,
+    testMode: config.testMode,
+    merchantSalt: config.merchantSalt,
+    merchantKey: config.merchantKey,
+  });
+
+  const formData = new URLSearchParams({
+    merchant_id: config.merchantId,
+    user_ip: userIp,
+    merchant_oid: merchantOid,
+    email,
+    payment_amount: String(paymentAmount),
+    paytr_token: paytrToken,
+    user_basket: userBasketBase64,
+    debug_on: "1",
+    no_installment: String(noInstallment),
+    max_installment: String(maxInstallment),
+    user_name: String(req.customerName || "Musteri").trim().slice(0, 60),
+    user_address: String(req.customerAddress || "Turkiye").trim().slice(0, 400),
+    user_phone: String(req.customerPhone || "05000000000").trim().slice(0, 20),
+    merchant_ok_url: req.merchantOkUrl,
+    merchant_fail_url: req.merchantFailUrl,
+    timeout_limit: "30",
+    currency,
+    test_mode: String(config.testMode),
+    lang: "tr",
+  });
+
+  try {
+    const response = await fetch("https://www.paytr.com/odeme/api/get-token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: formData.toString(),
+    });
+
+    const data = (await response.json()) as {
+      status?: string;
+      token?: string;
+      reason?: string;
+    };
+
+    if (data.status === "success" && data.token) {
+      return {
+        success: true,
+        token: data.token,
+        iframeUrl: `https://www.paytr.com/odeme/guvenli/${data.token}`,
+        merchantOid,
+      };
+    }
+
+    return {
+      success: false,
+      error: data.reason || "PayTR token generation failed.",
+      merchantOid,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || "PayTR service connection error.",
+      merchantOid,
+    };
+  }
 }

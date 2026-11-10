@@ -4,6 +4,28 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-10 11:30] PayTR Sanal POS Resmi iFrame API Entegrasyonu, Sözleşmeler ve Kurumsal Altyapı Revizyonu
+- **Tamamlanan Geliştirmeler ve PayTR Resmi Kriterleri (`dev.paytr.com`)**:
+  1. **PayTR Resmi iFrame API (1. Adım `get-token` & 2. Adım `Bildirim URL` Callback)**:
+     - `web/src/lib/payment-service.ts`:
+       - `isPaytrConfigured` & `getPaytrConfig`: `PAYTR_MERCHANT_ID`, `PAYTR_MERCHANT_KEY`, `PAYTR_MERCHANT_SALT`, `PAYTR_TEST_MODE` kontrolü.
+       - `formatPaytrMerchantOid`: PayTR'nin zorunlu kıldığı yalnızca alfanümerik (özel karaktersiz, maks 64 karakter) `merchant_oid` üretimi (`MB-2026-XXXX` -> `MB2026XXXX`).
+       - `sanitizePaytrEmail`: Türkçe karakterleri ASCII karşılıklarına dönüştüren PayTR uyumlu e-posta temizleyici.
+       - `buildPaytrBasketBase64`: Sepet ürünlerini ve varsa kargo ücretini PayTR formatında (`[[ürünAdı, birimFiyatStr, adet], ...]`) JSON Base64 dizisine çevirir.
+       - `requestPaytrIframeToken`: `https://www.paytr.com/odeme/api/get-token` uç noktasına HMAC-SHA256 `paytr_token` imzasıyla istek atıp iFrame token alır.
+     - `web/src/app/api/payment/token/route.ts`: PayTR API anahtarları tanımlandığında doğrudan `paytr_iframe` modunda resmi PayTR token ve URL döner; anahtarlar henüz girilmemişken `3d_simulation` modunda çalışır.
+     - `web/src/app/api/payment/callback/route.ts`: PayTR 2. Adım Bildirim URL (`POST /api/payment/callback`). HMAC-SHA256 imzasını doğrular, vade farklı taksitli ödemelerde `total_amount >= expectedKurus` ve `payment_amount === expectedKurus` kontrolünü yapar, siparişi Firestore'da `paid` olarak günceller ve düz metin `OK` döner.
+     - `web/src/lib/order-store.ts` & `web/src/app/api/orders/route.ts`: Sipariş numaralarını hem tireli (`MB-2026-XXXX`) hem PayTR alfanümerik (`MB2026XXXX`) formatta eşleştiren normalizasyon eklendi.
+  2. **PayTR Resmi iFrame Modalı (`web/src/components/paytr-checkout-modal.tsx`)**:
+     - `https://www.paytr.com/js/iframeResizer.min.js` ve `https://www.paytr.com/odeme/guvenli/{token}` resmi iFrame bileşeni oluşturuldu.
+  3. **Sözleşmeler, Künye, Footer ve Checkout Sayfasının PayTR'ye Dönüştürülmesi**:
+     - Sitedeki tüm `iyzico` referansları kaldırıldı (`0` referans kaldı); tüm sözleşmeler (`/sozlesmeler/*`), iletişim künyesi (`/iletisim`), footer güvenlik rozetleri (`storefront-view.tsx`), sözleşme modalı (`legal-modal.tsx`) ve ödeme sayfası (`/checkout`) **PayTR Sanal POS (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.)** kriterlerine göre güncellendi.
+  4. **Test ve Derleme**:
+     - `npm test`: **79/79 birim testi %100 başarılı**.
+     - `npm run build`: **32/32 sayfa ve API rotası hatasız derlendi**.
+
+---
+
 ### [2026-11-07 16:55] iyzico Altyapı Uyumluluğu, Zorunlu Hukuki Sözleşmeler, Künye, Footer ve Ödeme Revizyonu
 - **Tamamlanan Geliştirmeler ve iyzico Kriterleri**:
   1. **Zorunlu Hukuki Sayfalar ve Sözleşme Rotaları**:

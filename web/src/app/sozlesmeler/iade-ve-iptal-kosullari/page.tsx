@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "İptal ve İade Koşulları | Miss Betyy Butik",
-  description: "Miss Betyy Butik sipariş iptali, ürün iadesi, değişim prosedürü ve iyzico geri ödeme süreçleri.",
+  description: "Miss Betyy Butik sipariş iptali, ürün iadesi, değişim prosedürü ve PayTR geri ödeme süreçleri.",
 };
 
 export default function IadeVeIptalKosullariPage() {
@@ -59,9 +59,9 @@ export default function IadeVeIptalKosullariPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-bold text-stone-900 border-b pb-1">4. İADE ÜCRETİNİN HESABA YANSIMASI (İYZİCO GERİ ÖDEME)</h2>
+        <h2 className="text-base font-bold text-stone-900 border-b pb-1">4. İADE ÜCRETİNİN HESABA YANSIMASI (PAYTR GERİ ÖDEME)</h2>
         <p>
-          İadesi onaylanan siparişlerin tutarı, ödemenin yapıldığı kredi kartına veya banka kartına <strong>iyzico Sanal POS altyapısı</strong> üzerinden derhal iade edilir.
+          İadesi onaylanan siparişlerin tutarı, ödemenin yapıldığı kredi kartına veya banka kartına <strong>PayTR Sanal POS altyapısı</strong> üzerinden derhal iade edilir.
         </p>
         <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm">
           <li>Kredi kartı ile yapılan ödemelerde tutar, bankanızın süreçlerine bağlı olarak 1-3 iş günü içinde kart ekstrenize yansır.</li>

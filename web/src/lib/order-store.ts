@@ -112,12 +112,30 @@ export async function saveOrderRecord(order: Order): Promise<void> {
   }
 }
 
+function normalizeOrderRef(value: string): string {
+  return String(value || "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+}
+
 export async function findOrderByNumber(orderNumber: string): Promise<Order | null> {
+  const targetNorm = normalizeOrderRef(orderNumber);
   if (isFirestoreConfigured()) {
     try {
       const found = await firestoreGetDoc<Order>(ORDERS_COLLECTION, orderNumber);
       if (found) return found;
+      const allCloud = await firestoreListDocs<Order>(ORDERS_COLLECTION, 200);
+      const matchedCloud = allCloud.find(
+        (item) =>
+          item.orderNumber === orderNumber ||
+          normalizeOrderRef(item.orderNumber) === targetNorm
+      );
+      if (matchedCloud) return matchedCloud;
     } catch {}
   }
-  return IN_MEMORY_ORDERS.find((item) => item.orderNumber === orderNumber) ?? null;
+  return (
+    IN_MEMORY_ORDERS.find(
+      (item) =>
+        item.orderNumber === orderNumber ||
+        normalizeOrderRef(item.orderNumber) === targetNorm
+    ) ?? null
+  );
 }

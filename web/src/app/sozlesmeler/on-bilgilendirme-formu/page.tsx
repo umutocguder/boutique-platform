@@ -49,7 +49,7 @@ export default function OnBilgilendirmeFormuPage() {
       <section className="space-y-3">
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">4. ÖDEME VE GÜVENLİK ALTYAPISI</h2>
         <p>
-          Ödemeler, BDDK ve TCMB lisanslı <strong>iyzico Sanal POS</strong> güvencesiyle 256-bit SSL şifrelemeli 3D Secure onay ekranı üzerinden gerçekleştirilir.
+          Ödemeler, BDDK ve TCMB lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) güvencesiyle 256-bit SSL şifrelemeli 3D Secure onay ekranı üzerinden gerçekleştirilir.
           Kredi kartı / banka kartı numaranız, son kullanma tarihi ve CVV güvenlik kodunuz sistemlerimizde <strong>kesinlikle saklanmaz</strong>.
         </p>
       </section>
@@ -69,7 +69,7 @@ export default function OnBilgilendirmeFormuPage() {
           Cayma hakkı bildirimi SATICI&apos;ya e-posta veya WhatsApp üzerinden iletilmelidir. İade edilen ürünler orijinal ambalajında, denenmiş ancak yıpranmamış ve etiketli olmalıdır.
         </p>
         <p>
-          İade onaylandığında, ürün bedeli 14 gün içinde ödemenin yapıldığı kart hesabına iyzico üzerinden aynen iade edilir.
+          İade onaylandığında, ürün bedeli 14 gün içinde ödemenin yapıldığı kart hesabına PayTR üzerinden aynen iade edilir.
         </p>
       </section>
 

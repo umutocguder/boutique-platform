@@ -6,7 +6,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { verifyCartPrices, createPaytrTokenHash, verifyPaytrCallbackHash, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '../src/lib/payment-service.ts';
+import {
+  verifyCartPrices,
+  createPaytrTokenHash,
+  verifyPaytrCallbackHash,
+  formatPaytrMerchantOid,
+  sanitizePaytrEmail,
+  buildPaytrBasketBase64,
+  isPaytrConfigured,
+  FREE_SHIPPING_THRESHOLD,
+  STANDARD_SHIPPING_FEE,
+} from '../src/lib/payment-service.ts';
 import type { CartItem } from '../src/types/index.ts';
 
 const MOCK_CATALOG = [
@@ -92,6 +102,42 @@ test('Payment Security: verifyCartPrices calculates shipping fee under free thre
   assert.strictEqual(result.summary?.totalAmount, 800 + STANDARD_SHIPPING_FEE);
 });
 
+test('PayTR Specification: formatPaytrMerchantOid strips non-alphanumeric chars and sanitizePaytrEmail converts Turkish chars', () => {
+  assert.strictEqual(formatPaytrMerchantOid("MB-2026-4812"), "MB20264812");
+  assert.strictEqual(sanitizePaytrEmail("çağrı.öztürk@şirket.com"), "cagri.ozturk@sirket.com");
+});
+
+test('PayTR Specification: buildPaytrBasketBase64 includes shipping fee row when shippingFee > 0', () => {
+  const smallCart: CartItem[] = [
+    {
+      id: "prod-02-std-std",
+      productId: "prod-02",
+      title: "İpek Gömlek",
+      slug: "ipek-gomlek",
+      price: 800,
+      size: "38",
+      color: "Beyaz",
+      quantity: 1
+    }
+  ];
+  const result = verifyCartPrices(smallCart, MOCK_CATALOG);
+  assert.ok(result.summary);
+  const base64 = buildPaytrBasketBase64(result.summary);
+  const decoded = JSON.parse(Buffer.from(base64, "base64").toString("utf8"));
+  assert.strictEqual(Array.isArray(decoded), true);
+  assert.strictEqual(decoded.length, 2); // 1 product + 1 shipping fee row
+  assert.strictEqual(decoded[0][1], "800.00");
+  assert.strictEqual(decoded[1][0], "Standart Kargo Ücreti");
+  assert.strictEqual(decoded[1][1], "75.00");
+});
+
+test('PayTR Specification: isPaytrConfigured returns false when env vars are missing', () => {
+  const prevId = process.env.PAYTR_MERCHANT_ID;
+  delete process.env.PAYTR_MERCHANT_ID;
+  assert.strictEqual(isPaytrConfigured(), false);
+  if (prevId) process.env.PAYTR_MERCHANT_ID = prevId;
+});
+
 test('Payment Security: HMAC token hash and callback verification', async () => {
   const merchantSalt = "test_salt_secret";
   const merchantKey = "test_key_secret";
@@ -99,10 +145,10 @@ test('Payment Security: HMAC token hash and callback verification', async () => 
   const tokenHash = await createPaytrTokenHash({
     merchantId: "123456",
     userIp: "127.0.0.1",
-    merchantOid: "MB-2026-1001",
+    merchantOid: "MB20261001",
     email: "test@example.com",
     paymentAmount: 400000,
-    userBasketBase64: "W1sidGVzdCIsMSwxXV0=",
+    userBasketBase64: "W1sidGVzdCIsIjQwMDAuMDAiLDFdXQ==",
     noInstallment: 0,
     maxInstallment: 0,
     currency: "TL",
@@ -114,7 +160,7 @@ test('Payment Security: HMAC token hash and callback verification', async () => 
   assert.ok(tokenHash.length > 20);
 
   // Generate valid callback hash
-  const hashStr = `MB-2026-1001${merchantSalt}success400000`;
+  const hashStr = `MB20261001${merchantSalt}success400000`;
   const encoder = new TextEncoder();
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
@@ -127,7 +173,7 @@ test('Payment Security: HMAC token hash and callback verification', async () => 
   const validCallbackHash = Buffer.from(sig).toString("base64");
 
   const isVerified = await verifyPaytrCallbackHash(
-    "MB-2026-1001",
+    "MB20261001",
     "success",
     "400000",
     merchantSalt,
@@ -138,7 +184,7 @@ test('Payment Security: HMAC token hash and callback verification', async () => 
   assert.strictEqual(isVerified, true);
 
   const isFakeVerified = await verifyPaytrCallbackHash(
-    "MB-2026-1001",
+    "MB20261001",
     "success",
     "400000",
     merchantSalt,

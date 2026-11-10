@@ -55,7 +55,7 @@ export default function LegalPageLayout({ title, subtitle, children }: LegalPage
           <div className="border-b border-stone-200/80 pb-6 mb-8">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-50 text-[#d82b7d] text-xs font-semibold mb-3">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>iyzico & E-Ticaret Mevzuatı Uyumlu</span>
+              <span>PayTR &amp; E-Ticaret Mevzuatı Uyumlu</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
               {title}

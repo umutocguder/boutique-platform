@@ -41,7 +41,7 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
                 {type === "returns" && "İptal ve İade Koşulları"}
                 {type === "privacy" && "Gizlilik ve Güvenlik Politikası"}
               </h3>
-              <p className="text-[11px] text-stone-500">Miss Betyy Butik • 6502 Sayılı Tüketici Kanunu & iyzico Uyumlu</p>
+              <p className="text-[11px] text-stone-500">Miss Betyy Butik • 6502 Sayılı Tüketici Kanunu &amp; PayTR Uyumlu</p>
             </div>
           </div>
           <button
@@ -74,14 +74,14 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
 
               <h4 className="font-bold text-stone-900 pt-1">MADDE 2 – ÖDEME VE GÜVENLİK</h4>
               <p>
-                Ödemeler, TCMB/BDDK lisanslı <strong>iyzico Sanal POS</strong> 256-bit SSL şifrelemeli 3D Secure onay ekranı üzerinden gerçekleştirilir.
+                Ödemeler, TCMB/BDDK lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) 256-bit SSL şifrelemeli 3D Secure onay ekranı üzerinden gerçekleştirilir.
                 Alıcının kart bilgileri satıcı sunucularında asla tutulmaz.
               </p>
 
               <h4 className="font-bold text-stone-900 pt-1">MADDE 3 – CAYMA HAKKI (14 GÜN)</h4>
               <p>
                 Alıcı, mal tesliminden itibaren <strong>14 gün içinde</strong> hiçbir gerekçe göstermeksizin cayma hakkını kullanabilir.
-                Cayma bildirimi satıcıya ulaştıktan sonra 14 gün içinde ürün bedeli iyzico üzerinden karta aynen iade edilir.
+                Cayma bildirimi satıcıya ulaştıktan sonra 14 gün içinde ürün bedeli PayTR üzerinden karta aynen iade edilir.
               </p>
 
               <h4 className="font-bold text-stone-900 pt-1">MADDE 4 – UYUŞMAZLIKLARIN ÇÖZÜMÜ</h4>
@@ -107,7 +107,7 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
               <h4 className="font-bold text-stone-900 pt-1">3. CAYMA HAKKI VE İADE USULÜ</h4>
               <p>
                 Tüketici, teslimattan itibaren 14 gün içinde ambalajı ve etiketleri zarar görmemiş ürünleri iade edebilir.
-                İade edilen ürün satıcıya ulaştığında ücret iyzico aracılığıyla kartınıza aktarılır.
+                İade edilen ürün satıcıya ulaştığında ücret PayTR aracılığıyla kartınıza aktarılır.
               </p>
             </>
           )}
@@ -117,7 +117,7 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
               <p>
                 Siparişinizi kargoya verilmeden önce 0532 053 20 85 destek hattımızdan aynı gün ücretsiz iptal edebilirsiniz.
                 Teslimat sonrası 14 gün içerisinde etiketli, yıpranmamış ürünler anlaşmalı kargo kodu ile iade edilebilir.
-                Geri ödemeniz iyzico Sanal POS üzerinden bankanızın kurallarına göre 1-3 iş gününde kartınıza yansır.
+                Geri ödemeniz PayTR Sanal POS üzerinden bankanızın kurallarına göre 1-3 iş gününde kartınıza yansır.
               </p>
             </>
           )}
@@ -126,8 +126,8 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
             <>
               <p>
                 Sitemiz 256-bit SSL güvenlik sertifikası ve PCI-DSS kart saklamama protokolleri ile korunmaktadır.
-                Kişisel verileriniz KVKK&apos;ya uygun olarak korunur, kart bilgileriniz ise yalnızca lisanslı iyzico 3D Secure
-                ekranında işlenerek bankanıza iletilir.
+                Kişisel verileriniz KVKK&apos;ya uygun olarak korunur, kart bilgileriniz ise yalnızca lisanslı PayTR 3D Secure
+                iFrame ekranında işlenerek bankanıza iletilir.
               </p>
             </>
           )}
@@ -137,7 +137,7 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
         <div className="p-4 border-t border-stone-200/80 bg-stone-50 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs text-stone-500">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>256-Bit SSL • TCMB/BDDK Lisanslı iyzico Güvencesi</span>
+            <span>256-Bit SSL • TCMB/BDDK Lisanslı PayTR Güvencesi</span>
           </div>
           <button
             onClick={onClose}

@@ -81,7 +81,11 @@ export async function POST(request: NextRequest) {
 
     const { summary } = cartValidation;
     const randomDigits = Math.floor(1000 + Math.random() * 9000);
-    const orderNumber = `MB-2026-${randomDigits}`;
+    const requestedOrderNumber =
+      typeof body.orderNumber === "string" && /^[a-zA-Z0-9-]{4,64}$/.test(body.orderNumber.trim())
+        ? body.orderNumber.trim()
+        : null;
+    const orderNumber = requestedOrderNumber || `MB-2026-${randomDigits}`;
     const orderId = `ord-${Date.now()}-${randomDigits}`;
 
     const orderItems: OrderItem[] = summary.items.map((item, idx) => ({

@@ -1612,7 +1612,7 @@ export default function StorefrontView() {
         </div>
       )}
 
-      {/* 10. FOOTER WITH IYZICO COMPLIANCE, LEGAL AGREEMENTS & 11HOPEM SIGNATURE */}
+      {/* 10. FOOTER WITH PAYTR COMPLIANCE, LEGAL AGREEMENTS & 11HOPEM SIGNATURE */}
       <footer className="mt-20 border-t border-stone-200 bg-white pt-16 pb-12 text-stone-600 font-sans">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Main 4-Column Footer Grid */}
@@ -1698,7 +1698,7 @@ export default function StorefrontView() {
               </ul>
             </div>
 
-            {/* Col 3: Legal Agreements & Policies (Mandatory for iyzico) */}
+            {/* Col 3: Legal Agreements & Policies (Mandatory for PayTR) */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900">Yasal & Sözleşmeler</h3>
               <ul className="text-xs text-stone-600 space-y-2">
@@ -1730,7 +1730,7 @@ export default function StorefrontView() {
               </ul>
             </div>
 
-            {/* Col 4: Corporate & iyzico Safe Payment Badges */}
+            {/* Col 4: Corporate & PayTR Safe Payment Badges */}
             <div className="space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900">Kurumsal & Güvenlik</h3>
               <ul className="text-xs text-stone-600 space-y-1.5">
@@ -1746,11 +1746,11 @@ export default function StorefrontView() {
                 </li>
               </ul>
 
-              {/* iyzico Safe Payment Badge Box */}
+              {/* PayTR Safe Payment Badge Box */}
               <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-black text-stone-900 text-xs tracking-tight">
-                    <span className="text-[#0057ff]">iyzico</span>
+                    <span className="text-[#0f2b5b]">PayTR</span>
                     <span className="text-[10px] font-bold text-stone-500">ile güvenli öde</span>
                   </div>
                   <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">3D SECURE</span>
@@ -1778,7 +1778,7 @@ export default function StorefrontView() {
                 </div>
 
                 <p className="text-[10px] text-stone-500 leading-tight">
-                  Tüm ödemeleriniz TCMB & BDDK lisanslı <strong>iyzico</strong> Sanal POS güvencesiyle 256-bit SSL şifrelemeli olarak korunur.
+                  Tüm ödemeleriniz TCMB &amp; BDDK lisanslı <strong>PayTR</strong> Sanal POS güvencesiyle 256-bit SSL şifrelemeli olarak korunur.
                 </p>
               </div>
             </div>

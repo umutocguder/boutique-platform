@@ -96,7 +96,7 @@ export default function IletisimPage() {
               <p><strong>Yetkili / Temsilci:</strong> Miss Betyy Butik İşletmesi</p>
               <p><strong>Vergi Dairesi:</strong> Mevlana Vergi Dairesi</p>
               <p><strong>Sektör:</strong> Kadın Dış Giyim ve Yaşam Tarzı Perakende Ticareti</p>
-              <p><strong>Ödeme Altyapısı:</strong> iyzico Sanal POS (TCMB / BDDK Lisanslı)</p>
+              <p><strong>Ödeme Altyapısı:</strong> PayTR Sanal POS (TCMB / BDDK Lisanslı)</p>
               <p><strong>Güvenlik Standardı:</strong> 256-Bit SSL, 3D Secure, PCI-DSS Uyumlu</p>
             </div>
           </div>

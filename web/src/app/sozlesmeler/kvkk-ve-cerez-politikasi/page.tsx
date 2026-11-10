@@ -38,7 +38,7 @@ export default function KvkkVeCerezPolitikasiPage() {
         </ul>
         <p className="mt-2">
           Bu veriler; siparişlerin teslim edilmesi, mesafeli satış sözleşmesinin ifası, e-fatura/e-arşiv düzenlenmesi,
-          iyzico üzerinden güvenli ödeme tahsilatı yapılması ve yasal yükümlülüklerin karşılanması amacıyla işlenmektedir.
+          PayTR üzerinden güvenli ödeme tahsilatı yapılması ve yasal yükümlülüklerin karşılanması amacıyla işlenmektedir.
         </p>
       </section>
 
@@ -46,7 +46,7 @@ export default function KvkkVeCerezPolitikasiPage() {
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">3. KİŞİSEL VERİLERİN AKTARILMASI</h2>
         <p>
           Kişisel verileriniz, yalnızca siparişin yerine getirilmesi amacıyla sınırlı olmak üzere anlaşmalı kargo firmalarına,
-          yasal faturalandırma için mali müşavir ve e-fatura entegratörlerine, ödemenin tahsili için <strong>iyzico Ödeme Hizmetleri A.Ş.</strong>&apos;ye
+          yasal faturalandırma için mali müşavir ve e-fatura entegratörlerine, ödemenin tahsili için <strong>PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.</strong>&apos;ye
           ve mevzuatın zorunlu kıldığı durumlarda yetkili kamu kurum ve kuruluşlarına aktarılmaktadır.
         </p>
       </section>

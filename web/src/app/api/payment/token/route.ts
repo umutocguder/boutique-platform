@@ -5,8 +5,13 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createPaytrTokenHash, verifyCartPrices } from "@/lib/payment-service";
-import { isIyzicoConfigured, initializeIyzicoCheckoutForm } from "@/lib/iyzico-service";
+import {
+  buildPaytrBasketBase64,
+  formatPaytrMerchantOid,
+  isPaytrConfigured,
+  requestPaytrIframeToken,
+  verifyCartPrices,
+} from "@/lib/payment-service";
 import { loadCurrentProductsCatalog } from "@/lib/order-store";
 import { getRequestIp } from "@/lib/auth/runtime";
 
@@ -19,11 +24,9 @@ export async function POST(request: NextRequest) {
       orderNumber,
       fullName,
       phone,
-      identityNumber,
       address,
       city,
       district,
-      billingAddress,
     } = body;
 
     const catalog = await loadCurrentProductsCatalog();
@@ -35,118 +38,74 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const safeOrderNumber = String(orderNumber || `MB2026${Date.now()}`).replace(/[^a-zA-Z0-9]/g, "");
+    const displayOrderNumber = String(orderNumber || `MB-2026-${Math.floor(1000 + Math.random() * 9000)}`).trim();
+    const safeMerchantOid = formatPaytrMerchantOid(displayOrderNumber);
     const userIp = getRequestIp(request);
-    const customerEmail = typeof email === "string" && email.includes("@") ? email.trim() : "musteri@missbetyy.com";
-    const [firstName = "Misafir", ...restName] = (fullName || "Misafir Müşteri").trim().split(" ");
-    const lastName = restName.join(" ") || "Müşteri";
+    const customerEmail =
+      typeof email === "string" && email.includes("@")
+        ? email.trim()
+        : "musteri@missbetyy.com";
 
-    // 1. PRIORITY: iyzico Checkout Form (if configured)
-    if (isIyzicoConfigured()) {
-      const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://missbetyy.com";
-      const callbackUrl = `${baseUrl.replace(/\/+$/, "")}/api/payment/callback`;
+    const paymentAmountKurus = Math.round(validation.summary.totalAmount * 100);
+    const userBasketBase64 = buildPaytrBasketBase64(validation.summary);
 
-      const iyzicoResult = await initializeIyzicoCheckoutForm({
-        orderNumber: safeOrderNumber,
+    // 1. LIVE / SANDBOX PAYTR IFRAME API (Step 1: get-token)
+    if (isPaytrConfigured()) {
+      const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://missbetyy.com").replace(/\/+$/, "");
+      const merchantOkUrl = `${baseUrl}/checkout?orderNumber=${encodeURIComponent(displayOrderNumber)}&paymentStatus=paid`;
+      const merchantFailUrl = `${baseUrl}/checkout?orderNumber=${encodeURIComponent(displayOrderNumber)}&paymentStatus=failed`;
+
+      const fullAddress = [address, district, city].filter(Boolean).join(", ") || "Karatay, Konya";
+
+      const paytrResult = await requestPaytrIframeToken({
+        orderNumber: displayOrderNumber,
+        userIp,
+        customerName: fullName || "Misafir Müşteri",
+        customerEmail,
+        customerPhone: phone || "05320532085",
+        customerAddress: fullAddress,
         summary: validation.summary,
-        buyer: {
-          id: `cust-${safeOrderNumber}`,
-          name: firstName,
-          surname: lastName,
-          gsmNumber: phone || "+905320532085",
-          email: customerEmail,
-          identityNumber: identityNumber || "11111111111",
-          registrationAddress: address || "Sarıyakup Karaman Cd. Karatay Konya",
-          ip: userIp,
-          city: city || "Konya",
-          district: district || "Karatay",
-        },
-        shippingAddress: {
-          contactName: fullName || "Müşteri",
-          city: city || "Konya",
-          address: address || "Sarıyakup Karaman Cd. Karatay Konya",
-        },
-        billingAddress: {
-          contactName: billingAddress?.contactName || fullName || "Müşteri",
-          city: billingAddress?.city || city || "Konya",
-          address: billingAddress?.address || address || "Sarıyakup Karaman Cd. Karatay Konya",
-        },
-        callbackUrl,
+        merchantOkUrl,
+        merchantFailUrl,
+        noInstallment: 0,
+        maxInstallment: 12,
+        currency: "TL",
       });
 
-      if (iyzicoResult.success) {
+      if (paytrResult.success && paytrResult.token) {
         return NextResponse.json({
           success: true,
-          mode: "iyzico_checkout",
-          token: iyzicoResult.token,
-          checkoutFormContent: iyzicoResult.checkoutFormContent,
-          paymentPageUrl: iyzicoResult.paymentPageUrl,
-          merchantOid: safeOrderNumber,
+          mode: "paytr_iframe",
+          token: paytrResult.token,
+          iframeUrl: paytrResult.iframeUrl,
+          merchantOid: paytrResult.merchantOid || safeMerchantOid,
+          paymentAmountKurus,
           totalAmount: validation.summary.totalAmount,
+          userBasketBase64,
         });
       }
 
-      // If iyzico returns an error, surface it
       return NextResponse.json(
-        { success: false, error: `iyzico hatası: ${iyzicoResult.error}` },
+        {
+          success: false,
+          error: `PayTR ödeme oturumu başlatılamadı: ${paytrResult.error || "Bilinmeyen hata"}`,
+        },
         { status: 502 }
       );
     }
 
-    // 2. ALTERNATIVE: PayTR (if configured)
-    const merchantId = process.env.PAYTR_MERCHANT_ID?.trim();
-    const merchantKey = process.env.PAYTR_MERCHANT_KEY?.trim();
-    const merchantSalt = process.env.PAYTR_MERCHANT_SALT?.trim();
-
-    const paymentAmountKurus = Math.round(validation.summary.totalAmount * 100);
-    const basketPayload = validation.summary.items.map((item) => [
-      `${item.title} (${item.size} / ${item.color})`,
-      String(item.unitPrice.toFixed(2)),
-      item.quantity,
-    ]);
-    const userBasketBase64 = Buffer.from(JSON.stringify(basketPayload), "utf8").toString("base64");
-
-    if (merchantId && merchantKey && merchantSalt) {
-      const testMode = process.env.PAYTR_TEST_MODE === "1" ? 1 : 0;
-      const paytrToken = await createPaytrTokenHash({
-        merchantId,
-        userIp,
-        merchantOid: safeOrderNumber,
-        email: customerEmail,
-        paymentAmount: paymentAmountKurus,
-        userBasketBase64,
-        noInstallment: 0,
-        maxInstallment: 12,
-        currency: "TL",
-        testMode,
-        merchantSalt,
-        merchantKey,
-      });
-
-      return NextResponse.json({
-        success: true,
-        mode: "live_pos",
-        merchantId,
-        merchantOid: safeOrderNumber,
-        paymentAmountKurus,
-        totalAmount: validation.summary.totalAmount,
-        userBasketBase64,
-        paytrToken,
-      });
-    }
-
-    // 3. SECURE FALLBACK: 3D Secure Simulation
+    // 2. PRE-CREDENTIALS FALLBACK: PayTR 3D Secure Demo Simulation
     return NextResponse.json({
       success: true,
       mode: "3d_simulation",
-      merchantOid: safeOrderNumber,
+      merchantOid: safeMerchantOid,
       paymentAmountKurus,
       totalAmount: validation.summary.totalAmount,
       userBasketBase64,
     });
   } catch {
     return NextResponse.json(
-      { success: false, error: "Ödeme oturumu başlatılamadı." },
+      { success: false, error: "PayTR ödeme oturumu başlatılamadı." },
       { status: 500 }
     );
   }

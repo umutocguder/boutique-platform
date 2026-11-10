@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Gizlilik ve Güvenlik Politikası | Miss Betyy Butik",
-  description: "Miss Betyy Butik 256-bit SSL güvenlik kalkanı, PCI-DSS uyumluluğu, iyzico güvenli ödeme ve veri koruma standartları.",
+  description: "Miss Betyy Butik 256-bit SSL güvenlik kalkanı, PCI-DSS uyumluluğu, PayTR güvenli ödeme ve veri koruma standartları.",
 };
 
 export default function GizlilikVeGuvenlikPolitikasiPage() {
@@ -31,7 +31,7 @@ export default function GizlilikVeGuvenlikPolitikasiPage() {
             sunucularımızda <strong>asla saklanmaz, kaydedilmez ve sistem yöneticileri dahil hiç kimse tarafından görülemez</strong>.
           </p>
           <p>
-            Tüm kart işlemleri, Türkiye Cumhuriyet Merkez Bankası (TCMB) ve BDDK lisanslı <strong>iyzico Sanal POS</strong> sistemleri üzerinden
+            Tüm kart işlemleri, Türkiye Cumhuriyet Merkez Bankası (TCMB) ve BDDK lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) sistemleri üzerinden
             256-bit SSL şifrelemeli tüneller aracılığıyla doğrudan ilgili bankanın güvenli 3D Secure onay ekranına iletilir.
           </p>
         </div>

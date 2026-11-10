@@ -1,5 +1,23 @@
 [
   {
+    "timestamp": "2026-11-10T08:30:25.566Z",
+    "productsCount": 11,
+    "boutiqueName": "Miss Betyy Butik",
+    "sha256": "76701343599a9271754104bf867486e8a7d8c9be8070c2d0c12ecf01ba5fc855",
+    "fileSize": 13797,
+    "backupFile": "boutique_backup_2026-11-10T08-30-25-566Z.json",
+    "latestBackupFile": "boutique_latest_backup.json"
+  },
+  {
+    "timestamp": "2026-11-10T08:30:23.136Z",
+    "productsCount": 11,
+    "boutiqueName": "Miss Betyy Butik",
+    "sha256": "7774e958f48721f8e9c891e5eed6ccf90eaa99267ebd52e4169562d1a82366ac",
+    "fileSize": 13797,
+    "backupFile": "boutique_backup_2026-11-10T08-30-23-135Z.json",
+    "latestBackupFile": "boutique_latest_backup.json"
+  },
+  {
     "timestamp": "2026-11-07T13:53:42.326Z",
     "productsCount": 11,
     "boutiqueName": "Miss Betyy Butik",
@@ -249,24 +267,6 @@
     "sha256": "9428188bad5d38930e068d9e16992bb5bcdaba35fb7486ef6f4a443a92101b57",
     "fileSize": 13849,
     "backupFile": "boutique_backup_2026-10-16T07-17-34-659Z.json",
-    "latestBackupFile": "boutique_latest_backup.json"
-  },
-  {
-    "timestamp": "2026-10-07T06:16:23.878Z",
-    "productsCount": 11,
-    "boutiqueName": "Miss Betyy Butik",
-    "sha256": "96a3718ebfd6fbf72044681a6c2dba383e6b9d0775559e0b222e0dac394ec25d",
-    "fileSize": 13849,
-    "backupFile": "boutique_backup_2026-10-07T06-16-23-877Z.json",
-    "latestBackupFile": "boutique_latest_backup.json"
-  },
-  {
-    "timestamp": "2026-10-07T06:16:16.905Z",
-    "productsCount": 11,
-    "boutiqueName": "Miss Betyy Butik",
-    "sha256": "5594d508f2a2690122d8a1756ce8cd8eef1978d90dedae0a364bc47800b3c12c",
-    "fileSize": 13849,
-    "backupFile": "boutique_backup_2026-10-07T06-16-16-905Z.json",
     "latestBackupFile": "boutique_latest_backup.json"
   }
 ]

@@ -14,7 +14,6 @@ import {
   ArrowLeft,
   ShoppingBag,
   Lock,
-  CreditCard,
   CheckCircle2,
   User,
   Phone,
@@ -23,13 +22,12 @@ import {
   FileText,
   AlertCircle,
   Building,
-  HelpCircle,
 } from "lucide-react";
 import { useCart } from "@/context/cart-context";
 import { useCustomerAuth } from "@/context/customer-auth-context";
 import { sanitizeInput } from "@/lib/security";
 import ThreeDSecureModal from "@/components/three-d-secure-modal";
-import IyzicoCheckoutModal from "@/components/iyzico-checkout-modal";
+import { PaytrCheckoutModal } from "@/components/paytr-checkout-modal";
 import LegalModal, { LegalModalType } from "@/components/legal-modal";
 
 function CheckoutContent() {
@@ -48,7 +46,6 @@ function CheckoutContent() {
   const [address, setAddress] = useState("");
   const [orderNote, setOrderNote] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(true);
-  const [authMode, setAuthMode] = useState<"guest" | "member">("guest");
 
   // Separate Billing Address
   const [sameBillingAddress, setSameBillingAddress] = useState(true);
@@ -69,18 +66,19 @@ function CheckoutContent() {
 
   const [legalModalType, setLegalModalType] = useState<LegalModalType>(null);
 
-  // iyzico Modal
-  const [isIyzicoModalOpen, setIsIyzicoModalOpen] = useState(false);
-  const [iyzicoFormContent, setIyzicoFormContent] = useState("");
-  const [iyzicoPaymentUrl, setIyzicoPaymentUrl] = useState("");
+  // PayTR iFrame Modal
+  const [isPaytrModalOpen, setIsPaytrModalOpen] = useState(false);
+  const [paytrToken, setPaytrToken] = useState("");
+  const [paytrIframeUrl, setPaytrIframeUrl] = useState("");
 
-  // Handle Return from iyzico Callback
+  // Handle Return from PayTR merchant_ok_url / merchant_fail_url
   useEffect(() => {
     const callbackOrderNo = searchParams.get("orderNumber");
     const callbackPaymentStatus = searchParams.get("paymentStatus");
     const callbackError = searchParams.get("error");
 
     if (callbackPaymentStatus === "paid" && callbackOrderNo) {
+      setIsPaytrModalOpen(false);
       setOrderSuccess({
         orderNumber: callbackOrderNo,
         customerName: fullName || "Değerli Müşterimiz",
@@ -91,7 +89,12 @@ function CheckoutContent() {
       });
       clearCart();
     } else if (callbackPaymentStatus === "failed") {
-      setErrorMessage(callbackError ? decodeURIComponent(callbackError) : "Ödeme onaylanamadı. Lütfen tekrar deneyiniz.");
+      setIsPaytrModalOpen(false);
+      setErrorMessage(
+        callbackError
+          ? decodeURIComponent(callbackError)
+          : "PayTR üzerinden ödeme işleminiz onaylanamadı veya iptal edildi. Lütfen bilgilerinizi kontrol ederek tekrar deneyiniz."
+      );
     }
   }, [searchParams]);
 
@@ -177,7 +180,7 @@ function CheckoutContent() {
             address: sanitizeInput(billingAddress),
           };
 
-      // 1. Initiate Payment Session (Server-side price verification + iyzico/pos router)
+      // 1. Initiate PayTR Payment Session (Server-side price verification + PayTR iFrame get-token)
       const tokenRes = await fetch("/api/payment/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -201,6 +204,7 @@ function CheckoutContent() {
       }
 
       const payload = {
+        orderNumber: randOrderNo,
         boutiqueId: "b_misbetyy",
         customerName: customerData.fullName,
         customerEmail: customerData.email,
@@ -224,22 +228,22 @@ function CheckoutContent() {
       setTempOrderNumber(randOrderNo);
       setPendingOrderPayload(payload);
 
-      // Handle iyzico Checkout Form response
-      if (tokenData.mode === "iyzico_checkout" && (tokenData.checkoutFormContent || tokenData.paymentPageUrl)) {
-        // Pre-create pending order
+      // Handle PayTR Official iFrame Mode
+      if (tokenData.mode === "paytr_iframe" && tokenData.token) {
+        // Pre-create pending order so PayTR Step 2 Bildirim URL callback can mark it paid
         await fetch("/api/orders", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
 
-        setIyzicoFormContent(tokenData.checkoutFormContent || "");
-        setIyzicoPaymentUrl(tokenData.paymentPageUrl || "");
-        setIsIyzicoModalOpen(true);
+        setPaytrToken(tokenData.token);
+        setPaytrIframeUrl(tokenData.iframeUrl || `https://www.paytr.com/odeme/guvenli/${tokenData.token}`);
+        setIsPaytrModalOpen(true);
         return;
       }
 
-      // Default 3D Secure simulation modal
+      // Default 3D Secure simulation modal (when PayTR keys are not yet entered)
       setIs3DModalOpen(true);
     } catch (err: any) {
       setErrorMessage(err.message || "Ödeme başlatılırken bir bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
@@ -321,7 +325,7 @@ function CheckoutContent() {
             <div className="flex justify-between">
               <span className="text-stone-500">Ödeme Durumu:</span>
               <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                iyzico 3D Secure ile Ödendi
+                PayTR 3D Secure ile Ödendi
               </span>
             </div>
           </div>
@@ -348,7 +352,7 @@ function CheckoutContent() {
     <div className="min-h-screen bg-stone-50 text-stone-800 flex flex-col font-sans">
       {/* Top Banner */}
       <div className="bg-[#701238] text-white text-xs py-2 px-4 text-center font-medium">
-        Miss Betyy Butik • iyzico Lisanslı 256-Bit SSL 3D Secure Güvenli Ödeme
+        Miss Betyy Butik • PayTR Lisanslı 256-Bit SSL 3D Secure Güvenli Ödeme
       </div>
 
       {/* Header */}
@@ -369,7 +373,7 @@ function CheckoutContent() {
 
           <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>256-Bit SSL</span>
+            <span>PayTR 256-Bit SSL</span>
           </div>
         </div>
       </header>
@@ -470,11 +474,11 @@ function CheckoutContent() {
                   </div>
                 </div>
 
-                {/* TCKN Field (iyzico & E-Invoice Compliance) */}
+                {/* TCKN Field (E-Invoice & Consumer Legislation Compliance) */}
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                     <FileText className="w-3.5 h-3.5 text-stone-400" />
-                    <span>T.C. Kimlik Numarası (E-Fatura & Yasal Zorunluluk)</span>
+                    <span>T.C. Kimlik Numarası (E-Fatura &amp; Yasal Zorunluluk)</span>
                   </label>
                   <input
                     type="text"
@@ -485,7 +489,7 @@ function CheckoutContent() {
                     className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900 font-mono"
                   />
                   <p className="text-[10px] text-stone-400 mt-1">
-                    Boş bırakılması durumunda Tüketici Mevzuatı kapsamında nihai tüketici olarak faturalandırılır.
+                    Boş bırakılması durumunda Vergi Usul Kanunu ve Tüketici Mevzuatı kapsamında nihai tüketici olarak faturalandırılır.
                   </p>
                 </div>
 
@@ -640,19 +644,19 @@ function CheckoutContent() {
               </form>
             </div>
 
-            {/* iyzico Trust & PCI-DSS Badge Card */}
+            {/* PayTR Trust & PCI-DSS Badge Card */}
             <div className="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-xs flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#0057ff] flex items-center justify-center shrink-0 mt-0.5 border border-blue-100 font-black text-sm">
-                iyzico
+              <div className="px-2.5 h-9 rounded-2xl bg-blue-50 text-[#0f2b5b] flex items-center justify-center shrink-0 mt-0.5 border border-blue-100 font-black text-xs tracking-tight">
+                PayTR
               </div>
               <div className="text-xs text-stone-600 leading-relaxed space-y-1">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-stone-900">TCMB ve BDDK Lisanslı iyzico Güvencesi</h3>
+                  <h3 className="font-bold text-stone-900">TCMB ve BDDK Lisanslı PayTR Sanal POS Güvencesi</h3>
                   <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">256-BIT SSL</span>
                 </div>
                 <p>
-                  Kart bilgileriniz sistemlerimizde <strong>asla saklanmaz</strong> (PCI-DSS Sıfır Kart Saklama).
-                  Ödeme adımı 3D Secure onay ekranı ile bankanız üzerinden güvenle tamamlanır.
+                  Kart bilgileriniz sistemlerimizde <strong>asla saklanmaz</strong> (PCI-DSS Level 1 Sıfır Kart Saklama).
+                  Ödeme adımı PayTR güvenli iFrame ve 3D Secure onay ekranı ile bankanız üzerinden güvenle tamamlanır.
                 </p>
               </div>
             </div>
@@ -728,14 +732,14 @@ function CheckoutContent() {
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    <span>iyzico ile Güvenli Öde ({grandTotal} ₺)</span>
+                    <span>PayTR ile Güvenli Öde ({grandTotal} ₺)</span>
                   </>
                 )}
               </button>
 
               <div className="text-[10px] text-stone-400 text-center flex items-center justify-center gap-1">
                 <Lock className="w-3 h-3 text-emerald-600" />
-                <span>256-Bit SSL sertifikası ile korunan güvenli alışveriş</span>
+                <span>PayTR 256-Bit SSL sertifikası ile korunan güvenli alışveriş</span>
               </div>
             </div>
           </div>
@@ -752,13 +756,16 @@ function CheckoutContent() {
         phone={phone}
       />
 
-      {/* iyzico Responsive Checkout Modal */}
-      <IyzicoCheckoutModal
-        isOpen={isIyzicoModalOpen}
-        onClose={() => setIsIyzicoModalOpen(false)}
-        checkoutFormContent={iyzicoFormContent}
-        paymentPageUrl={iyzicoPaymentUrl}
-      />
+      {/* PayTR Official iFrame Checkout Modal */}
+      {isPaytrModalOpen && paytrToken && (
+        <PaytrCheckoutModal
+          token={paytrToken}
+          iframeUrl={paytrIframeUrl}
+          totalAmount={grandTotal}
+          orderNumber={tempOrderNumber}
+          onCancel={() => setIsPaytrModalOpen(false)}
+        />
+      )}
 
       {/* Legal Agreements Modal */}
       <LegalModal
