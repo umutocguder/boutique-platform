@@ -56,12 +56,12 @@ const esbuildBin = fs.existsSync("/opt/homebrew/lib/node_modules/wrangler/node_m
 
 const cmd = [
   esbuildBin,
-  "src/cf-worker/entry.ts",
+  "scripts/cf-worker/entry.ts",
   "--bundle",
   "--format=esm",
   "--platform=node",
   "--target=es2022",
-  `--alias:next/server=${path.join(webDir, "src/cf-worker/next-server-shim.ts")}`,
+  `--alias:next/server=${path.join(webDir, "scripts/cf-worker/next-server-shim.ts")}`,
   `--alias:@=${path.join(webDir, "src")}`,
   "--external:node:*",
   `--outfile=${path.join(outDir, "_worker.js")}`,

@@ -5,23 +5,23 @@
  */
 
 import { NextRequest } from "./next-server-shim.ts";
-import * as adminAuthRoute from "../app/api/admin/auth/route.ts";
-import * as authAddressRoute from "../app/api/auth/address/route.ts";
-import * as authCaptchaRoute from "../app/api/auth/captcha/route.ts";
-import * as authForgotPasswordRoute from "../app/api/auth/forgot-password/route.ts";
-import * as authLoginRoute from "../app/api/auth/login/route.ts";
-import * as authLogoutRoute from "../app/api/auth/logout/route.ts";
-import * as authMeRoute from "../app/api/auth/me/route.ts";
-import * as authOtpRoute from "../app/api/auth/otp/route.ts";
-import * as authRegisterRoute from "../app/api/auth/register/route.ts";
-import * as authResendCodeRoute from "../app/api/auth/resend-code/route.ts";
-import * as authResetPasswordRoute from "../app/api/auth/reset-password/route.ts";
-import * as authVerifyEmailRoute from "../app/api/auth/verify-email/route.ts";
-import * as ordersRoute from "../app/api/orders/route.ts";
-import * as paymentCallbackRoute from "../app/api/payment/callback/route.ts";
-import * as paymentTokenRoute from "../app/api/payment/token/route.ts";
-import * as productsRoute from "../app/api/products/route.ts";
-import * as settingsRoute from "../app/api/settings/route.ts";
+import * as adminAuthRoute from "../../src/app/api/admin/auth/route.ts";
+import * as authAddressRoute from "../../src/app/api/auth/address/route.ts";
+import * as authCaptchaRoute from "../../src/app/api/auth/captcha/route.ts";
+import * as authForgotPasswordRoute from "../../src/app/api/auth/forgot-password/route.ts";
+import * as authLoginRoute from "../../src/app/api/auth/login/route.ts";
+import * as authLogoutRoute from "../../src/app/api/auth/logout/route.ts";
+import * as authMeRoute from "../../src/app/api/auth/me/route.ts";
+import * as authOtpRoute from "../../src/app/api/auth/otp/route.ts";
+import * as authRegisterRoute from "../../src/app/api/auth/register/route.ts";
+import * as authResendCodeRoute from "../../src/app/api/auth/resend-code/route.ts";
+import * as authResetPasswordRoute from "../../src/app/api/auth/reset-password/route.ts";
+import * as authVerifyEmailRoute from "../../src/app/api/auth/verify-email/route.ts";
+import * as ordersRoute from "../../src/app/api/orders/route.ts";
+import * as paymentCallbackRoute from "../../src/app/api/payment/callback/route.ts";
+import * as paymentTokenRoute from "../../src/app/api/payment/token/route.ts";
+import * as productsRoute from "../../src/app/api/products/route.ts";
+import * as settingsRoute from "../../src/app/api/settings/route.ts";
 
 type RouteModule = {
   GET?: (req: any) => Promise<Response>;
