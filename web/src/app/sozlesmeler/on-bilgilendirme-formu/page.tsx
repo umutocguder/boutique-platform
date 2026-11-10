@@ -22,11 +22,13 @@ export default function OnBilgilendirmeFormuPage() {
       <section className="space-y-3">
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">1. SATICI BİLGİLERİ</h2>
         <div className="bg-stone-50 p-4 rounded-xl space-y-2 text-xs sm:text-sm">
-          <p><strong>Satıcı Unvanı / İşletme Adı:</strong> Miss Betyy Butik</p>
-          <p><strong>Adres:</strong> Sarıyakup Mah. Karaman Cad. Karatay / KONYA</p>
+          <p><strong>Satıcı Unvanı / Mükellef Adı:</strong> Fatih Özkulu (Miss Betyy Butik)</p>
+          <p><strong>Vergi Dairesi &amp; VKN:</strong> Selçuk Vergi Dairesi (Konya) / 7010302920</p>
+          <p><strong>Resmi İş Yeri Adresi:</strong> Musalla Bağları Mah. Hayrakoşan Sk. No: 31 İç Kapı No: 1 Selçuklu / KONYA</p>
+          <p><strong>Mağaza &amp; İade Adresi:</strong> Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA</p>
           <p><strong>Müşteri Hizmetleri Telefon:</strong> 0532 053 20 85</p>
           <p><strong>E-Posta:</strong> missbetyy42@gmail.com</p>
-          <p><strong>Şikayet & İade Bildirim Hattı:</strong> 0532 053 20 85 (WhatsApp & Çağrı)</p>
+          <p><strong>Şikayet &amp; İade Bildirim Hattı:</strong> 0532 053 20 85 (WhatsApp &amp; Çağrı)</p>
         </div>
       </section>
 

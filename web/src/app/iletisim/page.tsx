@@ -92,10 +92,12 @@ export default function IletisimPage() {
               <span>Ticari Künye & Yasal Bilgiler</span>
             </h2>
             <div className="text-xs text-stone-700 space-y-1.5">
-              <p><strong>İşletme Adı:</strong> Miss Betyy Butik</p>
-              <p><strong>Yetkili / Temsilci:</strong> Miss Betyy Butik İşletmesi</p>
-              <p><strong>Vergi Dairesi:</strong> Mevlana Vergi Dairesi</p>
-              <p><strong>Sektör:</strong> Kadın Dış Giyim ve Yaşam Tarzı Perakende Ticareti</p>
+              <p><strong>Resmi Unvan / Mükellef:</strong> Fatih Özkulu (Miss Betyy Butik)</p>
+              <p><strong>Vergi Dairesi:</strong> Selçuk Vergi Dairesi (Konya)</p>
+              <p><strong>Vergi Kimlik No (VKN):</strong> 7010302920</p>
+              <p><strong>Resmi Vergi Levhası Adresi:</strong> Musalla Bağları Mah. Hayrakoşan Sk. No: 31 İç Kapı No: 1 Selçuklu / KONYA</p>
+              <p><strong>Mağaza / İletişim Adresi:</strong> Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA</p>
+              <p><strong>Faaliyet Alanı:</strong> 464102 - Tuhafiye ve Giyim Ürünleri Ticareti</p>
               <p><strong>Ödeme Altyapısı:</strong> PayTR Sanal POS (TCMB / BDDK Lisanslı)</p>
               <p><strong>Güvenlik Standardı:</strong> 256-Bit SSL, 3D Secure, PCI-DSS Uyumlu</p>
             </div>

@@ -32,6 +32,7 @@ data/backups/*_backup_*.json
 # Runtime Data
 .data/
 web/.data/
+web/data/merchant/
 
 
 # 11Hopem Security & Secrets Shield

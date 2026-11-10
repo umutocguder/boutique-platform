@@ -1630,7 +1630,10 @@ export default function StorefrontView() {
               <div className="text-xs text-stone-600 space-y-2 pt-1">
                 <p className="flex items-start gap-2">
                   <MapPin className="w-3.5 h-3.5 text-[#d82b7d] shrink-0 mt-0.5" />
-                  <span>Sarıyakup Mah. Karaman Cad. Karatay / KONYA</span>
+                  <span>Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA (Resmi: Musalla Bağları Mah. Hayrakoşan Sk. No: 31/1 Selçuklu / KONYA)</span>
+                </p>
+                <p className="text-[11px] text-stone-500 pl-5">
+                  Resmi Unvan: Fatih Özkulu • Selçuk VD / VKN: 7010302920
                 </p>
                 <p className="flex items-center gap-2">
                   <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />

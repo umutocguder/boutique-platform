@@ -22,7 +22,7 @@ export default function KvkkVeCerezPolitikasiPage() {
       <section className="space-y-3">
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">1. VERİ SORUMLUSUNUN KİMLİĞİ</h2>
         <p>
-          6698 sayılı Kişisel Verilerin Korunması Kanunu (&quot;KVKK&quot;) uyarınca, <strong>Miss Betyy Butik</strong> (Adres: Sarıyakup Mah. Karaman Cad. Karatay / KONYA)
+          6698 sayılı Kişisel Verilerin Korunması Kanunu (&quot;KVKK&quot;) uyarınca, <strong>Fatih Özkulu — Miss Betyy Butik</strong> (Vergi Dairesi: Selçuk / VKN: 7010302920, Resmi Adres: Musalla Bağları Mah. Hayrakoşan Sk. No: 31 İç Kapı No: 1 Selçuklu / KONYA, Mağaza: Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA)
           olarak, veri sorumlusu sıfatıyla kişisel verilerinizi mevzuata uygun şekilde işlemekte ve korumaktayız.
         </p>
       </section>

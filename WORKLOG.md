@@ -4,6 +4,18 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-10 17:19] Vergi Levhası Resmi Mükellef Bilgilerinin Sözleşmelere ve Künyeye İşlenmesi
+- **Tamamlanan Geliştirmeler**:
+  1. Müşteriden gelen resmi Vergi Levhası (`WhatsApp Image 2026-11-10 at 15.00.36.jpeg`) `~/Downloads` klasöründen proje içerisine (`web/data/merchant/vergi-levhasi.jpeg`) taşındı ve gizlilik koruması için `.gitignore`'a eklendi.
+  2. Vergi levhasındaki resmi ticari veriler tüm sözleşmelere (`mesafeli-satis-sozlesmesi`, `on-bilgilendirme-formu`, `kvkk-ve-cerez-politikasi`, `legal-modal.tsx`, `legal-page-layout.tsx`), `iletisim` ticari künyesine ve ana sayfa alt bilgisine (`storefront-view.tsx`) işlendi:
+     - **Resmi Unvan / Mükellef:** Fatih Özkulu (Miss Betyy Butik)
+     - **Vergi Dairesi & VKN:** Selçuk Vergi Dairesi (Konya) / 7010302920
+     - **Resmi Vergi Levhası İş Yeri Adresi:** Musalla Bağları Mah. Hayrakoşan Sk. No: 31 İç Kapı No: 1 Selçuklu / KONYA
+     - **Fiziki Mağaza & İade Adresi:** Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA
+     - **Ana Faaliyet Kodu:** 464102 - Tuhafiye ve Giyim Ürünleri Ticareti
+
+---
+
 ### [2026-11-10 11:30] PayTR Sanal POS Resmi iFrame API Entegrasyonu, Sözleşmeler ve Kurumsal Altyapı Revizyonu
 - **Tamamlanan Geliştirmeler ve PayTR Resmi Kriterleri (`dev.paytr.com`)**:
   1. **PayTR Resmi iFrame API (1. Adım `get-token` & 2. Adım `Bildirim URL` Callback)**:

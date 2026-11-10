@@ -77,8 +77,8 @@ export default function LegalPageLayout({ title, subtitle, children }: LegalPage
       <footer className="bg-white border-t border-stone-200/80 py-8 text-xs text-stone-500 mt-auto">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <div>
-            <p className="font-semibold text-stone-700">Miss Betyy Butik</p>
-            <p className="text-stone-500">Sarıyakup Mah. Karaman Cad. Karatay / KONYA • Tel: 0532 053 20 85</p>
+            <p className="font-semibold text-stone-700">Fatih Özkulu — Miss Betyy Butik (Selçuk VD / VKN: 7010302920)</p>
+            <p className="text-stone-500">Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA • Tel: 0532 053 20 85</p>
           </div>
           <p>© {new Date().getFullYear()} Miss Betyy Butik. Tüm hakları saklıdır.</p>
         </div>
