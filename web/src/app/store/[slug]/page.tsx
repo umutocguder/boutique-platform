@@ -6,6 +6,10 @@
 
 import StorefrontView from "@/components/storefront-view";
 
+export function generateStaticParams() {
+  return [{ slug: "misbetyy" }];
+}
+
 export default function StorePage() {
   return <StorefrontView />;
 }

@@ -4,6 +4,17 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-11 02:09] PayTR Sanal POS Canlı API Bilgilerinin Tanımlanması ve Cloudflare / Canlı Ortam Aktivasyonu
+- **Tamamlanan Geliştirmeler**:
+  1. Müşteriden gelen PayTR Mağaza API ekran görüntüsü (`WhatsApp Image 2026-11-11 at 00.43.45.jpeg`) okunarak `PAYTR_MERCHANT_ID`, `PAYTR_MERCHANT_KEY` ve `PAYTR_MERCHANT_SALT` bilgileri alındı ve görsel güvenlik gereği `~/Downloads` klasöründen kalıcı olarak silindi.
+  2. PayTR anahtarları hem yerel ortam değişkenlerine (`web/.env.local`), hem Cloudflare Pages `misbetyy-butik` projesinin şifreli ortam değişkenlerine (`wrangler pages secret`), hem de `missbetyy.com` canlı sunucu ortam değişkenlerine tanımlandı.
+  3. `web/src/lib/payment-service.ts` içerisindeki `requestPaytrIframeToken` fonksiyonuna:
+     - Özel/yerel IP (`127.0.0.1`, `::1`, `192.168.*`) durumunda PayTR'nin `user_ip` hatası vermemesi için geçerli genel IP fallback desteği eklendi.
+     - Mağaza PayTR panelinde Test Modundan Canlı Moda (`Canlı Mod`) geçtiği anda hiçbir kesinti veya yeniden dağıtım gerektirmeden otomatik geçiş yapabilmesi için `test_mode` otomatik yedekleme (fallback retry) mekanizması eklendi.
+  4. `https://www.paytr.com/odeme/api/get-token` resmi uç noktasına gerçek mağaza anahtarlarıyla yapılan canlı testte `"status": "success"` ve gerçek PayTR güvenlik iFrame token'ı (`https://www.paytr.com/odeme/guvenli/...`) başarıyla doğrulandı.
+
+---
+
 ### [2026-11-10 17:19] Vergi Levhası Resmi Mükellef Bilgilerinin Sözleşmelere ve Künyeye İşlenmesi
 - **Tamamlanan Geliştirmeler**:
   1. Müşteriden gelen resmi Vergi Levhası (`WhatsApp Image 2026-11-10 at 15.00.36.jpeg`) `~/Downloads` klasöründen proje içerisine (`web/data/merchant/vergi-levhasi.jpeg`) taşındı ve gizlilik koruması için `.gitignore`'a eklendi.

@@ -6,6 +6,10 @@
 
 import { redirect } from "next/navigation";
 
+export function generateStaticParams() {
+  return [{ slug: "misbetyy" }];
+}
+
 export default function StoreSlugCheckoutRedirect() {
   redirect("/checkout");
 }

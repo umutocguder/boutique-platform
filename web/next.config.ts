@@ -1,7 +1,15 @@
 import type { NextConfig } from "next";
 
+const isCfExport = process.env.CF_PAGES_EXPORT === "1";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  ...(isCfExport
+    ? {
+        output: "export",
+        images: { unoptimized: true },
+      }
+    : {}),
   async headers() {
     return [
       {

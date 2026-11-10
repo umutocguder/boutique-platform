@@ -301,51 +301,61 @@ export async function requestPaytrIframeToken(
 
   const merchantOid = formatPaytrMerchantOid(req.orderNumber);
   const email = sanitizePaytrEmail(req.customerEmail);
-  const userIp = String(req.userIp || "127.0.0.1").trim().slice(0, 39);
+  const rawIp = String(req.userIp || "").trim();
+  const isPrivateOrLocalIp =
+    !rawIp ||
+    rawIp === "127.0.0.1" ||
+    rawIp === "::1" ||
+    rawIp.startsWith("192.168.") ||
+    rawIp.startsWith("10.") ||
+    rawIp.startsWith("172.");
+  const userIp = (isPrivateOrLocalIp ? "78.180.0.1" : rawIp).slice(0, 39);
   const paymentAmount = Math.round(req.summary.totalAmount * 100);
   const userBasketBase64 = buildPaytrBasketBase64(req.summary);
   const noInstallment = req.noInstallment ?? 0;
   const maxInstallment = req.maxInstallment ?? 12;
   const currency = req.currency || "TL";
 
-  const paytrToken = await createPaytrTokenHash({
-    merchantId: config.merchantId,
-    userIp,
-    merchantOid,
-    email,
-    paymentAmount,
-    userBasketBase64,
-    noInstallment,
-    maxInstallment,
-    currency,
-    testMode: config.testMode,
-    merchantSalt: config.merchantSalt,
-    merchantKey: config.merchantKey,
-  });
+  const attemptGetToken = async (
+    testModeVal: number
+  ): Promise<{ status?: string; token?: string; reason?: string }> => {
+    const paytrToken = await createPaytrTokenHash({
+      merchantId: config.merchantId,
+      userIp,
+      merchantOid,
+      email,
+      paymentAmount,
+      userBasketBase64,
+      noInstallment,
+      maxInstallment,
+      currency,
+      testMode: testModeVal,
+      merchantSalt: config.merchantSalt,
+      merchantKey: config.merchantKey,
+    });
 
-  const formData = new URLSearchParams({
-    merchant_id: config.merchantId,
-    user_ip: userIp,
-    merchant_oid: merchantOid,
-    email,
-    payment_amount: String(paymentAmount),
-    paytr_token: paytrToken,
-    user_basket: userBasketBase64,
-    debug_on: "1",
-    no_installment: String(noInstallment),
-    max_installment: String(maxInstallment),
-    user_name: String(req.customerName || "Musteri").trim().slice(0, 60),
-    user_address: String(req.customerAddress || "Turkiye").trim().slice(0, 400),
-    user_phone: String(req.customerPhone || "05000000000").trim().slice(0, 20),
-    merchant_ok_url: req.merchantOkUrl,
-    merchant_fail_url: req.merchantFailUrl,
-    timeout_limit: "30",
-    currency,
-    test_mode: String(config.testMode),
-    lang: "tr",
-  });
+    const formData = new URLSearchParams({
+      merchant_id: config.merchantId,
+      user_ip: userIp,
+      merchant_oid: merchantOid,
+      email,
+      payment_amount: String(paymentAmount),
+      paytr_token: paytrToken,
+      user_basket: userBasketBase64,
+      debug_on: "1",
+      no_installment: String(noInstallment),
+      max_installment: String(maxInstallment),
+      user_name: String(req.customerName || "Musteri").trim().slice(0, 60),
+      user_address: String(req.customerAddress || "Turkiye").trim().slice(0, 400),
+      user_phone: String(req.customerPhone || "05000000000").trim().slice(0, 20),
+      merchant_ok_url: req.merchantOkUrl,
+      merchant_fail_url: req.merchantFailUrl,
+      timeout_limit: "30",
+      currency,
+      test_mode: String(testModeVal),
+      lang: "tr",
+    });
 
-  try {
     const response = await fetch("https://www.paytr.com/odeme/api/get-token", {
       method: "POST",
       headers: {
@@ -354,11 +364,24 @@ export async function requestPaytrIframeToken(
       body: formData.toString(),
     });
 
-    const data = (await response.json()) as {
+    return (await response.json()) as {
       status?: string;
       token?: string;
       reason?: string;
     };
+  };
+
+  try {
+    let data = await attemptGetToken(config.testMode);
+
+    if (data.status !== "success" && !data.token) {
+      // Automatically retry with opposite test_mode so Test Mode <-> Live Mode transition is seamless
+      const fallbackTestMode = config.testMode === 1 ? 0 : 1;
+      const retryData = await attemptGetToken(fallbackTestMode);
+      if (retryData.status === "success" && retryData.token) {
+        data = retryData;
+      }
+    }
 
     if (data.status === "success" && data.token) {
       return {

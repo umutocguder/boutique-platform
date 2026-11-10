@@ -13,9 +13,11 @@ dist/
 .env.test.local
 .env.production.local
 
-# Vercel
+# Vercel & Cloudflare
 .vercel/
 web/.vercel/
+.wrangler/
+web/.wrangler/
 
 # OS
 .DS_Store
