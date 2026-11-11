@@ -73,12 +73,15 @@ function applySecurityHeaders(response: Response, pathname: string): Response {
 
 export default {
   async fetch(request: Request, env: Record<string, any>): Promise<Response> {
-    if (typeof process !== "undefined" && process.env) {
-      process.env.NODE_ENV = "production";
-      for (const [k, v] of Object.entries(env || {})) {
-        if (typeof v === "string") {
-          process.env[k] = v;
-        }
+    const g = globalThis as any;
+    if (!g.process) {
+      g.process = { env: {} };
+    } else if (!g.process.env) {
+      g.process.env = {};
+    }
+    for (const [k, v] of Object.entries(env || {})) {
+      if (typeof v === "string") {
+        g.process.env[k] = v;
       }
     }
 

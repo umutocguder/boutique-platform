@@ -90,6 +90,15 @@ export function sanitizePaytrEmail(email: string): string {
     .slice(0, 100);
 }
 
+function bytesToBase64(bytes: Uint8Array | ArrayBuffer): string {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let binary = "";
+  for (let i = 0; i < arr.byteLength; i++) {
+    binary += String.fromCharCode(arr[i]);
+  }
+  return btoa(binary);
+}
+
 /**
  * Encodes verified cart items and shipping fee into PayTR's required Base64 JSON array format:
  * [[itemName, unitPriceStr, quantity], ...]
@@ -109,7 +118,7 @@ export function buildPaytrBasketBase64(summary: VerifiedCartSummary): string {
     ]);
   }
 
-  return Buffer.from(JSON.stringify(basketRows), "utf8").toString("base64");
+  return bytesToBase64(new TextEncoder().encode(JSON.stringify(basketRows)));
 }
 
 /**
@@ -218,7 +227,7 @@ export async function createPaytrTokenHash(params: {
   );
 
   const signature = await crypto.subtle.sign("HMAC", cryptoKey, msgData);
-  return Buffer.from(signature).toString("base64");
+  return bytesToBase64(signature);
 }
 
 /**
@@ -247,10 +256,10 @@ export async function verifyPaytrCallbackHash(
   );
 
   const signature = await crypto.subtle.sign("HMAC", cryptoKey, msgData);
-  const calculatedHash = Buffer.from(signature).toString("base64");
+  const calculatedHash = bytesToBase64(signature);
 
-  const calcBuf = Buffer.from(calculatedHash, "utf8");
-  const recvBuf = Buffer.from(String(receivedHash || ""), "utf8");
+  const calcBuf = encoder.encode(calculatedHash);
+  const recvBuf = encoder.encode(String(receivedHash || ""));
   if (calcBuf.length !== recvBuf.length) {
     return false;
   }
