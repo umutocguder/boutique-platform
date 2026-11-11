@@ -4,6 +4,24 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-11 04:35] E-posta Doğrulama, T.C. Kimlik / Telefon Otomatik Doldurma ve "Hesabım & Siparişlerim" Sayfası
+- **Tamamlanan Geliştirmeler**:
+  1. **Yeni Kayıtta E-posta Doğrulaması (Zorunlu OTP)**:
+     - Kayıt olan kullanıcının e-posta adresine 6 haneli doğrulama kodu gönderilerek e-postasını onaylaması zorunlu kılındı (`autoVerifyOnRegister: false`).
+     - E-posta onaylanmadan oturum açılması (`403 needsVerification`) engellendi.
+  2. **T.C. Kimlik No & Telefon Numarasının Hatırlanması ve Otomatik Doldurulması (`Checkout Prefill`)**:
+     - `CustomerAddress` veri modeline `identityNumber?: string` alanı eklendi (`web/src/types/index.ts`).
+     - Müşteri ödeme adımında bilgilerini girdiğinde telefon, T.C. Kimlik No, ad-soyad ve açık adres kayıtlı adresine kaydedilir.
+     - Bir sonraki siparişinde `/checkout` sayfasına geldiğinde T.C. Kimlik Numarası (`identityNumber`), telefon ve teslimat adresi otomatik olarak form alanlarına doldurulur.
+  3. **"Hesabım & Siparişlerim" Sayfası (`/siparislerim`)**:
+     - Müşterinin verdiği geçmiş ve aktif siparişleri listelediği `web/src/app/siparislerim/page.tsx` sayfası geliştirildi.
+     - `GET /api/orders` uç noktası müşteri oturumunu (`CUSTOMER_SESSION_COOKIE`) doğrulayarak yalnızca müşterinin kendi siparişlerini ve kargo takip numaralarını listeler.
+     - Sağ üst kullanıcı profil açılır menüsüne doğrudan `/siparislerim` ("Hesabım & Siparişlerim") bağlantısı eklendi.
+  4. **PayTR Bildirim URL Durumu**:
+     - Kullanıcı PayTR Mağaza Paneli bildirim adresi ayarını yarın müşteriden alacağını belirttiği için beklemeye alındı.
+
+---
+
 ### [2026-11-11 03:50] Üye Girişi / Kayıt Akışı ("Güvenlik Doğrulaması" Kaldırılması), Edge/WebCrypto Uyumluluğu ve Ödeme Kontrolü
 - **Tespit Edilen Kök Nedenler ve Uygulanan Çözümler**:
   1. **Giriş ve Kayıt Formlarındaki "Güvenlik Doğrulaması (`... = ?`)" Engelinin Kaldırılması (`web/src/components/customer-auth-modal.tsx`, `web/src/lib/auth/service.ts`, `web/src/lib/auth/runtime.ts`)**:

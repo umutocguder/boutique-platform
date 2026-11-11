@@ -105,6 +105,7 @@ export interface CustomerAddress {
   fullName: string;
   phone: string;
   email: string;
+  identityNumber?: string;
   city: string;
   district: string;
   address: string;

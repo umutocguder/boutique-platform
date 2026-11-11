@@ -502,12 +502,12 @@ export default function StorefrontView() {
                         </div>
 
                         <Link
-                          href="/checkout"
+                          href="/siparislerim"
                           onClick={() => setIsUserMenuOpen(false)}
                           className="w-full flex items-center gap-2 px-3 py-2 text-stone-700 hover:bg-stone-50 rounded-lg transition-colors cursor-pointer font-medium"
                         >
                           <Package className="w-4 h-4 text-stone-400" />
-                          <span>Siparişlerim & Sepetim</span>
+                          <span>Hesabım & Siparişlerim</span>
                         </Link>
 
                         <button

@@ -192,7 +192,7 @@ export function getAuthService(): AuthService {
     mailer,
     masterSecret: resolveMasterSecret(),
     requireCaptcha: false,
-    autoVerifyOnRegister: true,
+    autoVerifyOnRegister: false,
   });
   cachedStoreMode = desiredMode;
   return cachedService;

@@ -106,6 +106,7 @@ function CheckoutContent() {
       if (customer.savedAddresses && customer.savedAddresses.length > 0) {
         const last = customer.savedAddresses[0];
         if (last.phone) setPhone(last.phone);
+        if (last.identityNumber) setIdentityNumber(last.identityNumber);
         if (last.city) setCity(last.city);
         if (last.district) setDistrict(last.district);
         if (last.address) setAddress(last.address);
@@ -228,6 +229,20 @@ function CheckoutContent() {
       setTempOrderNumber(randOrderNo);
       setPendingOrderPayload(payload);
 
+      // Persist phone, TCKN and address to the customer account so they are pre-filled next time
+      if (customer) {
+        await saveAddress({
+          fullName: customerData.fullName,
+          phone: customerData.phone,
+          email: customer.email || customerData.email,
+          identityNumber: customerData.identityNumber,
+          city: customerData.city,
+          district: customerData.district,
+          address: customerData.address,
+          orderNote: sanitizeInput(orderNote),
+        });
+      }
+
       // Handle PayTR Official iFrame Mode
       if (tokenData.mode === "paytr_iframe" && tokenData.token) {
         // Pre-create pending order so PayTR Step 2 Bildirim URL callback can mark it paid
@@ -270,17 +285,6 @@ function CheckoutContent() {
       }
 
       setOrderSuccess(data.order);
-      if (customer) {
-        await saveAddress({
-          fullName,
-          phone,
-          email: customer.email || email,
-          city,
-          district,
-          address,
-          orderNote,
-        });
-      }
       clearCart();
     } catch (err: any) {
       setErrorMessage(err.message || "Sipariş kaydedilirken bir hata oluştu.");

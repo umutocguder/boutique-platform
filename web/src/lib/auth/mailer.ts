@@ -4,8 +4,13 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
+import crypto from "node:crypto";
 import tls from "node:tls";
 import type { MailMessage, Mailer } from "./types.ts";
+
+export function computeMailRelaySignature(to: string, subject: string, text: string, secret: string): string {
+  return crypto.createHmac("sha256", secret).update(`${to}|${subject}|${text}`).digest("hex");
+}
 
 export function isLiveEmailProviderConfigured(): boolean {
   const hasResend = Boolean(process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim().length > 0);
@@ -150,7 +155,7 @@ async function sendViaSmtpTls(params: {
 }
 
 export class ProductionMailer implements Mailer {
-  async send(message: MailMessage): Promise<void> {
+  async send(message: MailMessage, options?: { skipRelay?: boolean }): Promise<void> {
     const normalizedTo = message.to.trim().toLowerCase();
 
     const smtpUser = process.env.SMTP_USER?.trim();
@@ -161,19 +166,43 @@ export class ProductionMailer implements Mailer {
       const fromName = process.env.MAIL_FROM_NAME?.trim() || "Miss Betyy Butik";
       const fromEmail = process.env.MAIL_FROM_EMAIL?.trim() || smtpUser;
 
-      await sendViaSmtpTls({
-        host: smtpHost,
-        port: smtpPort,
-        user: smtpUser,
-        pass: smtpPass,
-        fromName,
-        fromEmail,
-        to: normalizedTo,
-        subject: message.subject,
-        text: message.text,
-        html: message.html,
-      });
-      return;
+      try {
+        await sendViaSmtpTls({
+          host: smtpHost,
+          port: smtpPort,
+          user: smtpUser,
+          pass: smtpPass,
+          fromName,
+          fromEmail,
+          to: normalizedTo,
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        });
+        return;
+      } catch (smtpError) {
+        if (options?.skipRelay) {
+          throw smtpError;
+        }
+        const signature = computeMailRelaySignature(normalizedTo, message.subject, message.text, smtpPass);
+        const relayUrl = process.env.MAIL_RELAY_URL?.trim() || "https://missbetyy.com/api/auth/otp";
+        const relayRes = await fetch(relayUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "relay_mail",
+            to: normalizedTo,
+            subject: message.subject,
+            text: message.text,
+            html: message.html,
+            signature,
+          }),
+        });
+        if (!relayRes.ok) {
+          throw smtpError;
+        }
+        return;
+      }
     }
 
     const resendKey = process.env.RESEND_API_KEY?.trim();

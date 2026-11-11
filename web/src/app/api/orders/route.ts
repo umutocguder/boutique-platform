@@ -5,9 +5,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { Order, OrderItem } from "@/types";
+import { CustomerUser, Order, OrderItem } from "@/types";
 import { verifyCartPrices } from "@/lib/payment-service";
 import { isAdminRequest } from "@/lib/crypto-auth";
+import { getAuthService, getSessionTokenFromRequest } from "@/lib/auth/runtime";
 import {
   findOrderByNumber,
   loadAllOrders,
@@ -17,9 +18,43 @@ import {
 
 const UNAUTHORIZED_RESPONSE = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+function normalizePhoneDigits(phone?: string): string {
+  return String(phone || "").replace(/\D/g, "").slice(-10);
+}
+
 export async function GET(request: NextRequest) {
-  if (!(await isAdminRequest(request))) {
-    return UNAUTHORIZED_RESPONSE();
+  const isAdmin = await isAdminRequest(request);
+
+  if (!isAdmin) {
+    const token = getSessionTokenFromRequest(request);
+    const meResult = await getAuthService().me(token);
+    const customer = meResult.status === 200 ? (meResult.body.customer as CustomerUser | null) : null;
+
+    if (!customer) {
+      return UNAUTHORIZED_RESPONSE();
+    }
+
+    const allOrders = await loadAllOrders();
+    const customerEmail = (customer.email || "").trim().toLowerCase();
+    const savedPhones = new Set(
+      (customer.savedAddresses || [])
+        .map((addr) => normalizePhoneDigits(addr.phone))
+        .filter((digits) => digits.length === 10)
+    );
+
+    const customerOrders = allOrders.filter((order) => {
+      const orderEmail = (order.customerEmail || "").trim().toLowerCase();
+      if (customerEmail && orderEmail && orderEmail === customerEmail) {
+        return true;
+      }
+      const orderPhoneDigits = normalizePhoneDigits(order.customerPhone);
+      if (orderPhoneDigits.length === 10 && savedPhones.has(orderPhoneDigits)) {
+        return true;
+      }
+      return false;
+    });
+
+    return NextResponse.json({ orders: customerOrders });
   }
 
   const { searchParams } = new URL(request.url);
@@ -100,12 +135,26 @@ export async function POST(request: NextRequest) {
       subtotal: item.subtotal,
     }));
 
+    let resolvedCustomerEmail = customerEmail ? String(customerEmail).trim() : "";
+    if (!resolvedCustomerEmail) {
+      try {
+        const token = getSessionTokenFromRequest(request);
+        if (token) {
+          const meResult = await getAuthService().me(token);
+          const sessionCustomer = meResult.status === 200 ? (meResult.body.customer as CustomerUser | null) : null;
+          if (sessionCustomer?.email) {
+            resolvedCustomerEmail = sessionCustomer.email.trim();
+          }
+        }
+      } catch {}
+    }
+
     const newOrder: Order = {
       id: orderId,
       orderNumber,
       boutiqueId: boutiqueId || "b_misbetyy",
       customerName: String(customerName).trim(),
-      customerEmail: customerEmail ? String(customerEmail).trim() : "",
+      customerEmail: resolvedCustomerEmail,
       customerPhone: cleanPhone,
       shippingAddress: String(shippingAddress).trim(),
       shippingCity: shippingCity ? String(shippingCity).trim() : "Konya",

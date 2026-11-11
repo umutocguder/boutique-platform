@@ -6,10 +6,34 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthService, getRequestIp, toNextResponse } from "@/lib/auth/runtime";
+import { ProductionMailer, computeMailRelaySignature } from "@/lib/auth/mailer";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+
+    if (body.action === "relay_mail") {
+      const smtpPass = process.env.SMTP_PASS?.trim().replace(/\s+/g, "") || "";
+      if (!smtpPass || typeof body.to !== "string" || typeof body.subject !== "string" || typeof body.text !== "string") {
+        return NextResponse.json({ success: false, error: "Invalid relay request" }, { status: 400 });
+      }
+      const expectedSig = computeMailRelaySignature(body.to, body.subject, body.text, smtpPass);
+      if (body.signature !== expectedSig) {
+        return NextResponse.json({ success: false, error: "Unauthorized relay" }, { status: 403 });
+      }
+      const mailer = new ProductionMailer();
+      await mailer.send(
+        {
+          to: body.to,
+          subject: body.subject,
+          text: body.text,
+          html: typeof body.html === "string" ? body.html : body.text,
+        },
+        { skipRelay: true }
+      );
+      return NextResponse.json({ success: true });
+    }
+
     const ip = getRequestIp(request);
     const email = body.email ?? body.identifier;
 

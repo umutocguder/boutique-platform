@@ -646,15 +646,18 @@ export function createAuthService(deps: AuthServiceDeps) {
       if (!auth) return { status: 401, body: { success: false, error: "Oturum açmanız gerekiyor." }, clearSession: !!token };
 
       const phone = cleanText(raw.phone, 20);
+      const identityNumber =
+        typeof raw.identityNumber === "string" ? raw.identityNumber.replace(/\D/g, "").slice(0, 11) : "";
       const address: CustomerAddress = {
         fullName: cleanText(raw.fullName, 80),
         phone,
         email: auth.customer.email,
+        identityNumber,
         city: cleanText(raw.city, 60),
         district: cleanText(raw.district, 60),
         address: cleanText(raw.address, 300),
         postalCode: cleanText(raw.postalCode, 10),
-        orderNote: "",
+        orderNote: cleanText(raw.orderNote, 300),
       };
 
       if (!address.fullName || !address.city || !address.district || !address.address) {

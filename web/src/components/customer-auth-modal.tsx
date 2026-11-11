@@ -645,12 +645,12 @@ export default function CustomerAuthModal() {
                 {isSubmitting ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Hesabınız Oluşturuluyor...</span>
+                    <span>Doğrulama Kodu Gönderiliyor...</span>
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>Hesap Oluştur ve Giriş Yap</span>
+                    <Mail className="w-4 h-4" />
+                    <span>E-posta Doğrulama Kodu Gönder</span>
                   </>
                 )}
               </button>
