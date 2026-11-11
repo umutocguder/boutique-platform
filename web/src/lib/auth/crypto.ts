@@ -9,7 +9,8 @@ import { promisify } from "node:util";
 
 const pbkdf2 = promisify(crypto.pbkdf2);
 
-const PBKDF2_ITERATIONS = 210000;
+const PBKDF2_ITERATIONS = 100000;
+const LEGACY_PBKDF2_ITERATIONS = 210000;
 const PBKDF2_KEY_LENGTH = 64;
 const PBKDF2_DIGEST = "sha512";
 
@@ -26,10 +27,20 @@ export async function hashPassword(password: string): Promise<{ salt: string; ha
 }
 
 export async function verifyPassword(password: string, salt: string, expectedHash: string): Promise<boolean> {
-  const derived = await pbkdf2(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
   const expected = Buffer.from(expectedHash, "hex");
-  if (derived.length !== expected.length) return false;
-  return crypto.timingSafeEqual(derived, expected);
+  const derived = await pbkdf2(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
+  if (derived.length === expected.length && crypto.timingSafeEqual(derived, expected)) {
+    return true;
+  }
+  try {
+    const legacyDerived = await pbkdf2(password, salt, LEGACY_PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
+    if (legacyDerived.length === expected.length && crypto.timingSafeEqual(legacyDerived, expected)) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 const DUMMY_SALT = "0".repeat(64);

@@ -47,6 +47,15 @@ export function isFirestoreConfigured(): boolean {
   return loadCredentials() !== null;
 }
 
+function pemToArrayBuffer(pem: string): ArrayBuffer {
+  const b64 = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+  const buf = Buffer.from(b64, "base64");
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+}
+
 async function getAccessToken(): Promise<{ token: string; projectId: string }> {
   const creds = loadCredentials();
   if (!creds) {
@@ -72,10 +81,21 @@ async function getAccessToken(): Promise<{ token: string; projectId: string }> {
     })
   ).toString("base64url");
 
-  const signer = crypto.createSign("RSA-SHA256");
-  signer.update(`${header}.${claimSet}`);
-  const signature = signer.sign(creds.private_key, "base64url");
-  const assertion = `${header}.${claimSet}.${signature}`;
+  const signingInput = `${header}.${claimSet}`;
+  const cryptoKey = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToArrayBuffer(creds.private_key),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const rawSig = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    cryptoKey,
+    new TextEncoder().encode(signingInput)
+  );
+  const signature = Buffer.from(rawSig).toString("base64url");
+  const assertion = `${signingInput}.${signature}`;
 
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",

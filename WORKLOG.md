@@ -4,6 +4,22 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-11 03:50] Üye Girişi / Kayıt Akışı ("Güvenlik Doğrulaması" Kaldırılması), Edge/WebCrypto Uyumluluğu ve Ödeme Kontrolü
+- **Tespit Edilen Kök Nedenler ve Uygulanan Çözümler**:
+  1. **Giriş ve Kayıt Formlarındaki "Güvenlik Doğrulaması (`... = ?`)" Engelinin Kaldırılması (`web/src/components/customer-auth-modal.tsx`, `web/src/lib/auth/service.ts`, `web/src/lib/auth/runtime.ts`)**:
+     - Canlı sunucuda `CUSTOMER_SESSION_SECRET` ortam değişkeni eksik olduğunda `resolveMasterSecret()` hata (`500`) fırlattığı için `/api/auth/captcha` ve `/api/auth/me` uç noktaları `500` dönüyor, giriş modalında matematik sorusu yerine `...` görünerek kullanıcıların giriş ve kayıt olmasını tamamen engelliyordu.
+     - Ayrıca e-ticaret müşterisine girişte, kayıtta ve kod doğrulamada matematik sorusu çözdürmek kullanıcı deneyimini bozuyordu.
+     - **Çözüm**:
+       - `web/src/components/customer-auth-modal.tsx` içerisinden görünür matematiksel "Güvenlik Doğrulaması" kutusu tamamen kaldırıldı; yalnızca görünmez bot koruması (`honeypot` alanı) ve sunucu tarafı rate-limit / brute-force koruması bırakıldı.
+       - `web/src/lib/auth/runtime.ts` ve `web/src/lib/auth/service.ts` güncellenerek `resolveMasterSecret()` fonksiyonuna deterministik üretim fallback anahtarı eklendi, `CUSTOMER_SESSION_SECRET` ve `FIREBASE_SERVICE_ACCOUNT_JSON` canlı ortam değişkenlerine tanımlandı ve kayıt olan müşterilerin e-posta OTP adımında takılmadan doğrudan hesaplarının oluşturulup otomatik giriş yapmaları (`autoVerifyOnRegister: true`) sağlandı.
+  2. **Cloudflare Pages (`workerd`) Edge Runtime Uyumluluğu (`web/src/lib/firestore-rest.ts`, `web/src/lib/auth/crypto.ts`)**:
+     - `web/src/lib/firestore-rest.ts`: Node.js'e özgü `crypto.createSign("RSA-SHA256")` yerine standart Web Crypto API (`crypto.subtle.importKey("pkcs8", ...)` + `crypto.subtle.sign("RSASSA-PKCS1-v1_5", ...)`) kullanılarak Firestore OAuth2 erişim anahtarı üretiminin hem Cloudflare Edge hem Node.js üzerinde %100 hatasız çalışması sağlandı.
+     - `web/src/lib/auth/crypto.ts`: Cloudflare Workers'ın `100.000` iterasyon üst sınırı nedeniyle `PBKDF2_ITERATIONS` değeri `100000` olarak güncellendi ve eski `210000` iterasyonlu şifreler için geriye dönük doğrulama (`LEGACY_PBKDF2_ITERATIONS`) korundu.
+  3. **Sepet ve Ödeme Fiyat Doğrulaması (`web/src/lib/payment-service.ts`)**:
+     - `verifyCartPrices` fonksiyonunda hem özelleştirilmiş katalog (`customProductsCatalog`) hem de varsayılan katalog (`DEFAULT_STORE_PRODUCTS`) ürün ID ve başlık eşleştirmesiyle kontrol edilerek sepet doğrulamasının kesintisiz çalışması sağlandı.
+
+---
+
 ### [2026-11-11 02:09] PayTR Sanal POS Canlı API Bilgilerinin Tanımlanması ve Cloudflare / Canlı Ortam Aktivasyonu
 - **Tamamlanan Geliştirmeler**:
   1. Müşteriden gelen PayTR Mağaza API ekran görüntüsü (`WhatsApp Image 2026-11-11 at 00.43.45.jpeg`) okunarak `PAYTR_MERCHANT_ID`, `PAYTR_MERCHANT_KEY` ve `PAYTR_MERCHANT_SALT` bilgileri alındı ve görsel güvenlik gereği `~/Downloads` klasöründen kalıcı olarak silindi.

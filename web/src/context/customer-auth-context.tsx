@@ -36,8 +36,8 @@ interface CustomerAuthContextType {
   loginWithPassword: (input: {
     email: string;
     password: string;
-    captchaToken: string;
-    captchaAnswer: string;
+    captchaToken?: string;
+    captchaAnswer?: string;
     website?: string;
   }) => Promise<AuthActionResponse>;
   registerWithPassword: (input: {
@@ -45,21 +45,21 @@ interface CustomerAuthContextType {
     email: string;
     password: string;
     passwordConfirm: string;
-    captchaToken: string;
-    captchaAnswer: string;
+    captchaToken?: string;
+    captchaAnswer?: string;
     website?: string;
   }) => Promise<AuthActionResponse>;
   verifyEmailCode: (input: { email: string; code: string }) => Promise<AuthActionResponse>;
   resendVerificationCode: (input: {
     email: string;
-    captchaToken: string;
-    captchaAnswer: string;
+    captchaToken?: string;
+    captchaAnswer?: string;
     website?: string;
   }) => Promise<AuthActionResponse>;
   requestPasswordReset: (input: {
     email: string;
-    captchaToken: string;
-    captchaAnswer: string;
+    captchaToken?: string;
+    captchaAnswer?: string;
     website?: string;
   }) => Promise<AuthActionResponse>;
   resetPasswordWithOtp: (input: {
@@ -123,8 +123,8 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   const loginWithPassword = async (input: {
     email: string;
     password: string;
-    captchaToken: string;
-    captchaAnswer: string;
+    captchaToken?: string;
+    captchaAnswer?: string;
     website?: string;
   }): Promise<AuthActionResponse> => {
     try {
@@ -160,8 +160,8 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     email: string;
     password: string;
     passwordConfirm: string;
-    captchaToken: string;
-    captchaAnswer: string;
+    captchaToken?: string;
+    captchaAnswer?: string;
     website?: string;
   }): Promise<AuthActionResponse> => {
     try {
@@ -179,6 +179,10 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           isLocked: data.isLocked || false,
           captchaRequired: data.captchaRequired || false,
         };
+      }
+      if (data.customer && data.needsVerification === false) {
+        setCustomer(data.customer);
+        setIsAuthModalOpen(false);
       }
       return {
         success: true,
@@ -218,8 +222,8 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
 
   const resendVerificationCode = async (input: {
     email: string;
-    captchaToken: string;
-    captchaAnswer: string;
+    captchaToken?: string;
+    captchaAnswer?: string;
     website?: string;
   }): Promise<AuthActionResponse> => {
     try {
@@ -248,8 +252,8 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
 
   const requestPasswordReset = async (input: {
     email: string;
-    captchaToken: string;
-    captchaAnswer: string;
+    captchaToken?: string;
+    captchaAnswer?: string;
     website?: string;
   }): Promise<AuthActionResponse> => {
     try {

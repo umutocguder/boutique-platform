@@ -6,7 +6,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState } from "react";
 import {
   X,
   User,
@@ -22,7 +22,7 @@ import {
   RefreshCw,
   AlertTriangle,
 } from "lucide-react";
-import { useCustomerAuth, CaptchaChallenge } from "@/context/customer-auth-context";
+import { useCustomerAuth } from "@/context/customer-auth-context";
 
 function getPasswordStrength(pass: string): {
   score: number;
@@ -54,7 +54,6 @@ export default function CustomerAuthModal() {
   const {
     isAuthModalOpen,
     closeAuthModal,
-    fetchCaptcha,
     loginWithPassword,
     registerWithPassword,
     verifyEmailCode,
@@ -74,9 +73,6 @@ export default function CustomerAuthModal() {
   const [otpCode, setOtpCode] = useState("");
   const [websiteHoneypot, setWebsiteHoneypot] = useState("");
 
-  const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null);
-  const [captchaAnswer, setCaptchaAnswer] = useState("");
-
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -85,18 +81,6 @@ export default function CustomerAuthModal() {
   const [isLocked, setIsLocked] = useState(false);
   const [lockoutMinutes, setLockoutMinutes] = useState<number | undefined>(undefined);
   const [remainingAttempts, setRemainingAttempts] = useState<number | undefined>(undefined);
-
-  const reloadCaptcha = useCallback(async () => {
-    setCaptchaAnswer("");
-    const challenge = await fetchCaptcha();
-    setCaptcha(challenge);
-  }, [fetchCaptcha]);
-
-  useEffect(() => {
-    if (isAuthModalOpen) {
-      reloadCaptcha();
-    }
-  }, [isAuthModalOpen, tab, registerStep, forgotStep, reloadCaptcha]);
 
   if (!isAuthModalOpen) return null;
 
@@ -129,23 +113,16 @@ export default function CustomerAuthModal() {
       setErrorMsg("Lütfen şifrenizi giriniz.");
       return;
     }
-    if (!captcha || !captchaAnswer.trim()) {
-      setErrorMsg("Lütfen güvenlik sorusunu yanıtlayınız.");
-      return;
-    }
 
     setIsSubmitting(true);
     try {
       const result = await loginWithPassword({
         email: cleanEmail,
         password,
-        captchaToken: captcha.token,
-        captchaAnswer: captchaAnswer.trim(),
         website: websiteHoneypot,
       });
 
       if (!result.success) {
-        await reloadCaptcha();
         if (result.needsVerification) {
           setEmail(result.email || cleanEmail);
           setTab("register");
@@ -191,10 +168,6 @@ export default function CustomerAuthModal() {
       setErrorMsg("Girdiğiniz şifreler birbiriyle eşleşmiyor.");
       return;
     }
-    if (!captcha || !captchaAnswer.trim()) {
-      setErrorMsg("Lütfen güvenlik sorusunu yanıtlayınız.");
-      return;
-    }
 
     setIsSubmitting(true);
     try {
@@ -203,14 +176,15 @@ export default function CustomerAuthModal() {
         email: cleanEmail,
         password,
         passwordConfirm,
-        captchaToken: captcha.token,
-        captchaAnswer: captchaAnswer.trim(),
         website: websiteHoneypot,
       });
 
       if (!result.success) {
-        await reloadCaptcha();
         setErrorMsg(result.error || "Kayıt işlemi başlatılamadı.");
+        return;
+      }
+
+      if (!result.needsVerification) {
         return;
       }
 
@@ -252,26 +226,12 @@ export default function CustomerAuthModal() {
 
   const handleResendRegisterCode = async () => {
     resetMessages();
-    const freshCaptcha = await fetchCaptcha();
-    if (!freshCaptcha) {
-      setErrorMsg("Güvenlik sorusu yüklenemedi. Lütfen tekrar deneyin.");
-      return;
-    }
-    setCaptcha(freshCaptcha);
-    if (!captchaAnswer.trim()) {
-      setErrorMsg("Yeni kod istemek için aşağıdaki güvenlik sorusunu yanıtlayıp tekrar tıklayınız.");
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const result = await resendVerificationCode({
         email: email.trim().toLowerCase(),
-        captchaToken: captcha?.token || freshCaptcha.token,
-        captchaAnswer: captchaAnswer.trim(),
         website: websiteHoneypot,
       });
-      await reloadCaptcha();
       if (!result.success) {
         setErrorMsg(result.error || "Yeni kod gönderilemedi.");
       } else {
@@ -291,21 +251,13 @@ export default function CustomerAuthModal() {
       setErrorMsg("Lütfen kayıtlı e-posta adresinizi giriniz.");
       return;
     }
-    if (!captcha || !captchaAnswer.trim()) {
-      setErrorMsg("Lütfen güvenlik sorusunu yanıtlayınız.");
-      return;
-    }
 
     setIsSubmitting(true);
     try {
       const result = await requestPasswordReset({
         email: cleanEmail,
-        captchaToken: captcha.token,
-        captchaAnswer: captchaAnswer.trim(),
         website: websiteHoneypot,
       });
-
-      await reloadCaptcha();
 
       if (!result.success) {
         setErrorMsg(result.error || "Şifre sıfırlama kodu gönderilemedi.");
@@ -375,46 +327,16 @@ export default function CustomerAuthModal() {
   const strength = getPasswordStrength(password);
 
   const renderCaptchaField = () => (
-    <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#701238]" />
-          <span>Güvenlik Doğrulaması</span>
-        </label>
-        <button
-          type="button"
-          onClick={reloadCaptcha}
-          className="text-[11px] text-stone-500 hover:text-[#701238] flex items-center gap-1 cursor-pointer"
-        >
-          <RefreshCw className="w-3 h-3" />
-          <span>Yenile</span>
-        </button>
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="px-3 py-2 bg-white border border-stone-200 rounded-lg font-mono font-bold text-sm text-[#701238] select-none shrink-0">
-          {captcha ? `${captcha.question} = ?` : "..."}
-        </div>
-        <input
-          type="text"
-          inputMode="numeric"
-          required
-          value={captchaAnswer}
-          onChange={(e) => setCaptchaAnswer(e.target.value.replace(/[^0-9-]/g, ""))}
-          placeholder="Sonucu yazınız"
-          className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-xs text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-[#701238]"
-        />
-      </div>
-      <input
-        type="text"
-        name="website"
-        tabIndex={-1}
-        autoComplete="off"
-        value={websiteHoneypot}
-        onChange={(e) => setWebsiteHoneypot(e.target.value)}
-        className="hidden"
-        aria-hidden="true"
-      />
-    </div>
+    <input
+      type="text"
+      name="website"
+      tabIndex={-1}
+      autoComplete="off"
+      value={websiteHoneypot}
+      onChange={(e) => setWebsiteHoneypot(e.target.value)}
+      className="hidden"
+      aria-hidden="true"
+    />
   );
 
   return (
@@ -723,12 +645,12 @@ export default function CustomerAuthModal() {
                 {isSubmitting ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Doğrulama Kodu Gönderiliyor...</span>
+                    <span>Hesabınız Oluşturuluyor...</span>
                   </>
                 ) : (
                   <>
-                    <Mail className="w-4 h-4" />
-                    <span>E-posta Doğrulama Kodu Gönder</span>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Hesap Oluştur ve Giriş Yap</span>
                   </>
                 )}
               </button>

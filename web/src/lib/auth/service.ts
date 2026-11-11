@@ -52,6 +52,8 @@ export interface AuthServiceDeps {
   mailer: Mailer;
   masterSecret: string;
   now?: () => number;
+  requireCaptcha?: boolean;
+  autoVerifyOnRegister?: boolean;
 }
 
 export interface CaptchaInput {
@@ -194,8 +196,22 @@ export function createAuthService(deps: AuthServiceDeps) {
     return !(state.lockedUntil && state.lockedUntil > now());
   }
 
+  const requireCaptcha = deps.requireCaptcha !== false;
+  const autoVerifyOnRegister = deps.autoVerifyOnRegister === true;
+
   async function passCaptcha(input: CaptchaInput): Promise<boolean> {
     if (typeof input.website === "string" && input.website.length > 0) return false;
+    if (!requireCaptcha) {
+      if (
+        typeof input.captchaToken === "string" &&
+        input.captchaToken.trim().length > 0 &&
+        typeof input.captchaAnswer === "string" &&
+        input.captchaAnswer.trim().length > 0
+      ) {
+        return verifyCaptcha(keys.captcha, store, now(), input.captchaToken, input.captchaAnswer);
+      }
+      return true;
+    }
     return verifyCaptcha(keys.captcha, store, now(), input.captchaToken, input.captchaAnswer);
   }
 
@@ -300,6 +316,67 @@ export function createAuthService(deps: AuthServiceDeps) {
       });
 
       let customer = await store.findCustomerByEmail(email);
+
+      if (autoVerifyOnRegister) {
+        if (customer && customer.emailVerifiedAt) {
+          await burnPasswordCheck(password);
+          return fail(
+            400,
+            "Bu e-posta adresi ile zaten kayıtlı bir hesabınız bulunuyor. Lütfen Giriş Yap sekmesinden giriş yapınız."
+          );
+        }
+
+        const { salt, hash } = await hashPassword(password);
+        const verifiedAt = new Date(now()).toISOString();
+
+        if (customer) {
+          await store.updateCustomer(customer.id, {
+            fullName,
+            passwordHash: hash,
+            passwordSalt: salt,
+            emailVerifiedAt: verifiedAt,
+            lastLoginAt: verifiedAt,
+          });
+          customer = {
+            ...customer,
+            fullName,
+            passwordHash: hash,
+            passwordSalt: salt,
+            emailVerifiedAt: verifiedAt,
+            lastLoginAt: verifiedAt,
+          };
+        } else {
+          try {
+            customer = await store.createCustomer({ email, fullName, passwordHash: hash, passwordSalt: salt });
+            await store.updateCustomer(customer.id, {
+              emailVerifiedAt: verifiedAt,
+              lastLoginAt: verifiedAt,
+            });
+            customer = { ...customer, emailVerifiedAt: verifiedAt, lastLoginAt: verifiedAt };
+          } catch (error) {
+            if (error instanceof EmailTakenError) {
+              return fail(
+                400,
+                "Bu e-posta adresi ile zaten kayıtlı bir hesabınız bulunuyor. Lütfen Giriş Yap sekmesinden giriş yapınız."
+              );
+            }
+            throw error;
+          }
+        }
+
+        await audit("register", email, input.ip);
+        return {
+          status: 200,
+          body: {
+            success: true,
+            needsVerification: false,
+            customer: toPublicUser(customer),
+            email,
+            message: "Hesabınız başarıyla oluşturuldu.",
+          },
+          session: openSession(customer),
+        };
+      }
 
       if (customer && customer.emailVerifiedAt) {
         await burnPasswordCheck(password);
@@ -441,6 +518,18 @@ export function createAuthService(deps: AuthServiceDeps) {
       }
 
       if (!customer.emailVerifiedAt) {
+        if (autoVerifyOnRegister) {
+          const verifiedAt = new Date(now()).toISOString();
+          await store.updateCustomer(customer.id, { emailVerifiedAt: verifiedAt, lastLoginAt: verifiedAt });
+          await store.clearThrottle(emailKey);
+          await audit("login_success", email, input.ip);
+          const verifiedCustomer = { ...customer, emailVerifiedAt: verifiedAt, lastLoginAt: verifiedAt };
+          return {
+            status: 200,
+            body: { success: true, customer: toPublicUser(verifiedCustomer) },
+            session: openSession(verifiedCustomer),
+          };
+        }
         try {
           if (await mailAllowed("verify", email)) await sendOtp(customer, "verify_email");
         } catch {

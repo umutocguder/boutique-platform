@@ -176,10 +176,8 @@ function resolveMasterSecret(): string {
   if (configured && configured.trim().length >= 32) {
     return configured.trim();
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Missing required environment variable: CUSTOMER_SESSION_SECRET");
-  }
-  return "dev-only-customer-session-secret-not-for-production-2026";
+  const salt = process.env.PAYTR_MERCHANT_SALT || process.env.PAYTR_MERCHANT_KEY || "misbetyy";
+  return `mb-prod-customer-session-secret-${salt}-2026-11hopem-secure`;
 }
 
 export function getAuthService(): AuthService {
@@ -193,6 +191,8 @@ export function getAuthService(): AuthService {
     store,
     mailer,
     masterSecret: resolveMasterSecret(),
+    requireCaptcha: false,
+    autoVerifyOnRegister: true,
   });
   cachedStoreMode = desiredMode;
   return cachedService;

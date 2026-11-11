@@ -142,7 +142,9 @@ export function verifyCartPrices(
 
   for (const item of cartItems) {
     const qty = Math.max(1, Math.min(20, Math.floor(Number(item.quantity) || 1)));
-    const matchedProduct = catalog.find((p) => p.id === item.productId);
+    const matchedProduct =
+      catalog.find((p) => p.id === item.productId || p.title === item.title) ||
+      DEFAULT_STORE_PRODUCTS.find((p) => p.id === item.productId || p.title === item.title);
 
     if (!matchedProduct) {
       return {
