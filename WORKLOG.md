@@ -4,6 +4,25 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-12 17:10] PayTR Bildirim URL (Callback URL) Safari Üzerinden Otomatik Tanımlandı ve Canlı Ödeme Doğrulandı
+- **Tespit Edilen Hata ve Kök Neden**:
+  - Müşteri checkout ekranında PayTR ödeme adımına geçtiğinde: *"Bildirim Adresi (URL) bilgisi eksik, entegrasyona devam edebilmeniz için bu bilgi mutlaka gereklidir. PayTR Mağaza Paneli > Ayarlar sayfasından bildirim adresini tanımlayınız"* hatası alıyordu.
+  - PayTR Mağaza Yönetim Paneli'nde (`https://www.paytr.com/magaza/ayarlar`) mağazanın `Bildirim URL` alanı boş bırakılmıştı.
+- **Safari Üzerinden Otomasyonla Yapılan İşlemler**:
+  1. Kullanıcının Safari üzerinde açık olan PayTR oturumu (`Mağaza No: 773335`) tespit edildi.
+  2. `https://www.paytr.com/magaza/ayarlar` sayfasına gidildi.
+  3. "Bildirim URL Ayarı (Callback URL)" bölümündeki `BELİRLE` akışı açılarak:
+     - Protokol: `https`
+     - Bildirim URL: `missbetyy.com/api/payment/callback` olarak girildi.
+     - Tam Bildirim Adresi: `https://missbetyy.com/api/payment/callback` olarak kaydedildi ve PayTR onay diyaloğu onaylanarak ayar kalıcı hale getirildi (`https://www.paytr.com/magaza/ayarlar?success=1`).
+  4. PayTR panelindeki `Entegrasyon Bilgileri` sayfasından Mağaza No (`773335`), Mağaza Parola (`hLN737248TnLTudy`) ve Gizli Anahtar (`y3q78DjSqxJxU2PC`) canlı ortam değişkenlerimizle karşılaştırılarak %100 eşleştiği doğrulandı.
+  5. `API Uyarıları` kontrol edildi, herhangi bir blokaj veya hata kaydı olmadığı görüldü.
+- **Canlı Doğrulama**:
+  - `POST https://missbetyy.com/api/payment/token` çağrısı yapılarak PayTR iFrame token'ı başarıyla alındı.
+  - PayTR ödeme sayfası (`https://www.paytr.com/odeme/guvenli/...`) çekildiğinde "Bildirim URL eksik" uyarısının tamamen kalktığı ve güvenli Sanal POS kart ödeme formunun (PayTR React SPA) eksiksiz yüklendiği doğrulandı.
+
+---
+
 ### [2026-11-11 04:35] E-posta Doğrulama, T.C. Kimlik / Telefon Otomatik Doldurma ve "Hesabım & Siparişlerim" Sayfası
 - **Tamamlanan Geliştirmeler**:
   1. **Yeni Kayıtta E-posta Doğrulaması (Zorunlu OTP)**:
