@@ -87,6 +87,14 @@ export default function CustomerAuthModal() {
 
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
 
+  const handleTurnstileVerify = useCallback((token: string) => {
+    setTurnstileToken(token);
+  }, []);
+
+  const handleTurnstileExpire = useCallback(() => {
+    setTurnstileToken(null);
+  }, []);
+
   if (!isAuthModalOpen) return null;
 
   const resetMessages = () => {
@@ -138,6 +146,7 @@ export default function CustomerAuthModal() {
       });
 
       if (!result.success) {
+        setTurnstileToken(null);
         if (result.needsVerification) {
           setEmail(result.email || cleanEmail);
           setTab("register");
@@ -204,6 +213,7 @@ export default function CustomerAuthModal() {
       });
 
       if (!result.success) {
+        setTurnstileToken(null);
         setErrorMsg(result.error || "Kayıt işlemi başlatılamadı.");
         return;
       }
@@ -294,6 +304,7 @@ export default function CustomerAuthModal() {
       });
 
       if (!result.success) {
+        setTurnstileToken(null);
         setErrorMsg(result.error || "Şifre sıfırlama kodu gönderilemedi.");
         return;
       }
@@ -374,8 +385,8 @@ export default function CustomerAuthModal() {
       />
       <TurnstileWidget
         action={action}
-        onVerify={(token) => setTurnstileToken(token)}
-        onExpire={() => setTurnstileToken(null)}
+        onVerify={handleTurnstileVerify}
+        onExpire={handleTurnstileExpire}
       />
     </div>
   );

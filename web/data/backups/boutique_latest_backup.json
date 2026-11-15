@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "timestamp": "2026-11-15T10:37:58.987Z",
+  "timestamp": "2026-11-15T11:11:20.398Z",
   "boutique": {
     "id": "b_misbetyy",
     "name": "Miss Betyy Butik",
@@ -23,6 +23,30 @@
     ],
     "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya",
     "freeShippingThreshold": 1500,
+    "coupons": [
+      {
+        "code": "BETTY10",
+        "type": "percent",
+        "value": 10,
+        "minOrderAmount": 0,
+        "active": true,
+        "description": "Tüm ürünlerde %10 sepet indirimi"
+      },
+      {
+        "code": "ILKSIPARIS",
+        "type": "fixed",
+        "value": 100,
+        "minOrderAmount": 500,
+        "active": true,
+        "firstOrderOnly": true,
+        "description": "500 ₺ ve üzeri ilk siparişlerde 100 ₺ indirim"
+      }
+    ],
+    "returnAgreement": {
+      "carrierName": "Aras Kargo",
+      "agreementCode": "21094829",
+      "policyDays": 14
+    },
     "announcement": {
       "enabled": true,
       "text": "TÜM TÜRKİYE'YE AYNI GÜN HIZLI KARGO • 1.500 TL VE ÜZERİ TÜM SİPARİŞLERDE KARGO BEDAVA!",

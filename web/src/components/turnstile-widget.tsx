@@ -45,6 +45,13 @@ export function TurnstileWidget({ action = "login", onVerify, onExpire }: Turnst
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
 
+  // Keep references fresh without triggering useEffect re-runs
+  const onVerifyRef = useRef(onVerify);
+  onVerifyRef.current = onVerify;
+
+  const onExpireRef = useRef(onExpire);
+  onExpireRef.current = onExpire;
+
   const siteKey =
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ||
     process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY?.trim();
@@ -53,17 +60,13 @@ export function TurnstileWidget({ action = "login", onVerify, onExpire }: Turnst
     if (!siteKey || !containerRef.current) return;
 
     let isMounted = true;
+    let pollInterval: NodeJS.Timeout | null = null;
 
     const renderWidget = () => {
       if (!isMounted || !containerRef.current || !window.turnstile) return;
-      try {
-        if (widgetIdRef.current) {
-          try {
-            window.turnstile.remove(widgetIdRef.current);
-          } catch {}
-          widgetIdRef.current = null;
-        }
+      if (widgetIdRef.current) return; // Prevent duplicate instantiation
 
+      try {
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
           action,
@@ -71,16 +74,16 @@ export function TurnstileWidget({ action = "login", onVerify, onExpire }: Turnst
           size: "normal",
           callback: (token: string) => {
             if (isMounted) {
-              onVerify(token);
+              onVerifyRef.current(token);
             }
           },
           "expired-callback": () => {
-            if (isMounted && onExpire) {
-              onExpire();
+            if (isMounted && onExpireRef.current) {
+              onExpireRef.current();
             }
           },
           "error-callback": (err: unknown) => {
-            console.warn("[Cloudflare Turnstile] Widget encountered an error:", err);
+            console.warn("[Cloudflare Turnstile] Widget error:", err);
           },
         });
       } catch (err) {
@@ -92,37 +95,29 @@ export function TurnstileWidget({ action = "login", onVerify, onExpire }: Turnst
       renderWidget();
     } else {
       let attempts = 0;
-      const interval = setInterval(() => {
+      pollInterval = setInterval(() => {
         attempts += 1;
         if (window.turnstile) {
-          clearInterval(interval);
+          if (pollInterval) clearInterval(pollInterval);
           renderWidget();
         } else if (attempts > 30) {
-          clearInterval(interval);
+          if (pollInterval) clearInterval(pollInterval);
           console.warn("[Cloudflare Turnstile] Script timed out waiting to initialize.");
         }
       }, 100);
-
-      return () => {
-        clearInterval(interval);
-        isMounted = false;
-        if (widgetIdRef.current && window.turnstile) {
-          try {
-            window.turnstile.remove(widgetIdRef.current);
-          } catch {}
-        }
-      };
     }
 
     return () => {
       isMounted = false;
+      if (pollInterval) clearInterval(pollInterval);
       if (widgetIdRef.current && window.turnstile) {
         try {
           window.turnstile.remove(widgetIdRef.current);
         } catch {}
+        widgetIdRef.current = null;
       }
     };
-  }, [siteKey, action, onVerify, onExpire]);
+  }, [siteKey, action]); // Only re-run when siteKey or action explicitly changes!
 
   if (!siteKey) {
     return (
@@ -135,7 +130,11 @@ export function TurnstileWidget({ action = "login", onVerify, onExpire }: Turnst
 
   return (
     <div className="flex flex-col items-center justify-center my-2">
-      <div ref={containerRef} className="min-h-[65px] flex items-center justify-center" />
+      <div
+        id={`cf-turnstile-${action}`}
+        ref={containerRef}
+        className="min-h-[65px] flex items-center justify-center"
+      />
     </div>
   );
 }
