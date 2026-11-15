@@ -500,4 +500,23 @@ export class D1AuthStore implements AuthStore {
       .first<{ token_version: number }>();
     return Number(row?.token_version ?? 0);
   }
+
+  async updateAdminPassword(
+    id: string,
+    passwordHash: string,
+    passwordSalt: string
+  ): Promise<number> {
+    const db = await getD1Database();
+    const now = new Date().toISOString();
+    const row = await db
+      .prepare(
+        `UPDATE admin_users
+         SET password_hash = ?, password_salt = ?, token_version = token_version + 1, updated_at = ?
+         WHERE id = ?
+         RETURNING token_version`
+      )
+      .bind(passwordHash, passwordSalt, now, id)
+      .first<{ token_version: number }>();
+    return Number(row?.token_version ?? 0);
+  }
 }

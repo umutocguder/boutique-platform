@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_COOKIE_NAME } from "@/lib/crypto-auth";
 import {
+  changeAdminPassword,
   loginAdminWithPassword,
   logoutAdminSession,
   verifyAdminSessionFromToken,
@@ -51,6 +52,37 @@ export async function POST(request: NextRequest) {
     });
   }
 
+  return response;
+}
+
+export async function PATCH(request: NextRequest) {
+  let body: { currentPassword?: unknown; newPassword?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400 });
+  }
+
+  const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
+  const result = await changeAdminPassword({
+    token,
+    currentPassword: body.currentPassword,
+    newPassword: body.newPassword,
+    ip: getRequestIp(request),
+  });
+
+  const response = NextResponse.json(result.body, { status: result.status });
+  if (result.sessionToken && result.maxAgeSeconds) {
+    response.cookies.set({
+      name: ADMIN_COOKIE_NAME,
+      value: result.sessionToken,
+      httpOnly: true,
+      secure: isProductionEnvironment(),
+      sameSite: "strict",
+      path: "/",
+      maxAge: result.maxAgeSeconds,
+    });
+  }
   return response;
 }
 

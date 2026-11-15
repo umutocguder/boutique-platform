@@ -26,6 +26,24 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 16:40] Profesyonel Üretim Sertleştirmesi: Sunucu-Öncelikli Veri, SEO, PayTR Fail-Closed & Şifre Değiştirme
+- **Sunucu-Öncelikli Depolama (`web/src/lib/store-service.ts`, `web/src/app/yonetici-masasi-mb2026/page.tsx`)**:
+  - `getBoutiqueSettingsAsync` ve `getStoreProductsAsync` artık ilk önce canlı `/api/settings` ve `/api/products` (Cloudflare D1) kaynağından okur; tarayıcı `IndexedDB`/`localStorage` önbelleği yalnızca ağ kesintisi/çevrimdışı durumda yedek olarak kullanılır.
+  - `saveBoutiqueSettingsAsync`, `saveStoreProductsAsync` ve `resetStoreToDefaultsAsync` sunucu yanıtını bekleyip (`!res.ok`) gerçek hata fırlatacak şekilde güncellendi; yönetim masasında kaydetme/silme/sıfırlama hataları artık sessiz yutulmaz.
+- **SEO & Gizli Yönetim Yolu (`web/src/app/robots.ts`, `web/src/app/sitemap.ts`)**:
+  - Eski statik `public/robots.txt` ve `404` veren `/store` URL'li `public/sitemap.xml` kaldırıldı.
+  - Dinamik üretilen `robots.txt` gizli yönetim rotasını (`/yonetici-masasi-mb2026`) açık etmez (`X-Robots-Tag: noindex, nofollow` Worker seviyesinde korunur); `sitemap.xml` yalnızca aktif 9 canlı URL'yi (`/`, `/store/misbetyy`, `/hakkimizda`, `/iletisim`, `/sozlesmeler/*`) içerir.
+- **PayTR, Sipariş & Ödeme Doğrulama (`web/src/lib/payment-service.ts`, `web/src/app/api/payment/token/route.ts`, `web/src/app/api/orders/route.ts`, `web/src/app/checkout/page.tsx`)**:
+  - `requestPaytrIframeToken` içindeki sessiz `test_mode` değiştirme denemesi ve üretimde `3d_simulation` fallback'ı kaldırıldı (`isProductionEnvironment()` iken PayTR eksikse HTTP `503`).
+  - Sipariş numaraları `MB-2026-<HEX8>` kriptografik rastgelelikle üretilir; çakışmada `409 Conflict`, `PATCH /api/orders` üzerinde `orderStatus`/`paymentStatus` enum doğrulaması ve `totalPages` alanı eklendi.
+  - `checkout` dönüşünde `?orderNumber=...&paymentStatus=paid` artık istemciye körü körüne güvenmek yerine `GET /api/orders?verifyOrderNumber=...` (PII içermez) ile D1'deki gerçek ödeme onayını doğrular; PayTR iFrame öncesi ön-sipariş kaydı hatasız oluşmadan ödeme penceresi açılmaz.
+- **Yönetici Parola Değiştirme & CI (`web/src/lib/auth/admin-auth-service.ts`, `web/src/app/api/admin/auth/route.ts`, `.github/workflows/ci-cd.yml`)**:
+  - Yönetim masası üst çubuğuna **"Şifre Değiştir"** modalı ve `PATCH /api/admin/auth` uç noktası eklendi (PBKDF2 doğrulama, güçlü şifre politikası ve `tokenVersion` ile eski oturumların otomatik iptali).
+  - CI pipeline'ına `npx tsc --noEmit` ve `node scripts/buildCloudflarePages.mjs` adımları eklendi.
+- **Doğrulama**: `npm test` (94/94), `tsc --noEmit` (0 hata), `out/_worker.js` (`206.9kb`).
+
+---
+
 ### [2026-11-15 16:30] Tam Cloudflare D1 İlişkisel Veritabanı Geçişi, Fail-Closed Güvenlik & E-Posta + Parola Yönetici Yetkilendirmesi
 - **Veritabanı Mimarisi (`Cloudflare D1: misbetyy-db` · `EEUR`)**:
   - Tek doküman Firestore JSON blob + in-memory/dosya fallback kalıntıları tamamen kaldırılarak ilişkisel **Cloudflare D1 (`misbetyy-db`, `820f576d-d391-41fc-aef1-98d585566798`)** mimarisine geçildi (`web/migrations/0001_initial_schema.sql`, `web/wrangler.toml`).

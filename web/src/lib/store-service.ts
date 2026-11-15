@@ -534,41 +534,22 @@ export function getBoutiqueSettings(): BoutiqueSettings {
 export async function getBoutiqueSettingsAsync(): Promise<BoutiqueSettings> {
   if (typeof window === "undefined") return DEFAULT_BOUTIQUE_SETTINGS;
 
-  const isCustomizedLocally = isSettingsCustomized();
-
-  // 1. Check inMemorySettingsCache
-  if (inMemorySettingsCache !== null) {
-    return inMemorySettingsCache;
-  }
-
-  // 2. Check IndexedDB
-  const idbSettings = await idbGet<BoutiqueSettings>(SETTINGS_STORAGE_KEY);
-  if (idbSettings && typeof idbSettings === "object") {
-    const merged = mergeWithDefaultSettings(idbSettings);
-    inMemorySettingsCache = merged;
-    return merged;
-  }
-
-  // 3. Check localStorage
-  const localSettings = getBoutiqueSettings();
-  if (isCustomizedLocally && localSettings) {
-    inMemorySettingsCache = localSettings;
-    await idbSet(SETTINGS_STORAGE_KEY, localSettings);
-    return localSettings;
-  }
-
-  // 4. Try fetching from Server API
+  // 1. Server-first (Cloudflare D1 is the single source of truth)
   try {
     const res = await fetch("/api/settings", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
-      if (data && data.settings && (data.customized === true || isCustomizedLocally)) {
+      if (data && data.settings) {
         const merged = mergeWithDefaultSettings(data.settings);
         inMemorySettingsCache = merged;
         await idbSet(SETTINGS_STORAGE_KEY, merged);
         try {
           localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
-          localStorage.setItem(SETTINGS_CUSTOMIZED_KEY, "true");
+          if (data.customized === true) {
+            localStorage.setItem(SETTINGS_CUSTOMIZED_KEY, "true");
+          } else {
+            localStorage.removeItem(SETTINGS_CUSTOMIZED_KEY);
+          }
         } catch {
           // Quota safe
         }
@@ -576,14 +557,38 @@ export async function getBoutiqueSettingsAsync(): Promise<BoutiqueSettings> {
       }
     }
   } catch {
-    // Non-blocking fallback
+    // Offline fallback only
   }
 
-  return localSettings;
+  // 2. Fallback caches when network/API is unreachable
+  if (inMemorySettingsCache !== null) {
+    return inMemorySettingsCache;
+  }
+
+  const idbSettings = await idbGet<BoutiqueSettings>(SETTINGS_STORAGE_KEY);
+  if (idbSettings && typeof idbSettings === "object") {
+    const merged = mergeWithDefaultSettings(idbSettings);
+    inMemorySettingsCache = merged;
+    return merged;
+  }
+
+  return getBoutiqueSettings();
 }
 
 export async function saveBoutiqueSettingsAsync(settings: BoutiqueSettings, syncServer = true): Promise<void> {
   if (typeof window === "undefined") return;
+
+  if (syncServer) {
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({} as { error?: string }));
+      throw new Error(errData.error || "Ayarlar sunucuya kaydedilemedi.");
+    }
+  }
 
   inMemorySettingsCache = settings;
 
@@ -593,10 +598,8 @@ export async function saveBoutiqueSettingsAsync(settings: BoutiqueSettings, sync
     // Non-blocking
   }
 
-  // 1. Always save full payload to IndexedDB (virtually unlimited capacity)
   await idbSet(SETTINGS_STORAGE_KEY, settings);
 
-  // 2. Save to localStorage with graceful fallback
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
   } catch (quotaError) {
@@ -604,15 +607,6 @@ export async function saveBoutiqueSettingsAsync(settings: BoutiqueSettings, sync
   }
 
   window.dispatchEvent(new Event("misbetyy_store_updated"));
-
-  // 3. Sync to server in background
-  if (syncServer) {
-    fetch("/api/settings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ settings })
-    }).catch(() => {});
-  }
 }
 
 export function saveBoutiqueSettings(settings: BoutiqueSettings, syncServer = true): void {
@@ -649,59 +643,64 @@ export function getStoreProducts(): StoreProduct[] {
 export async function getStoreProductsAsync(): Promise<StoreProduct[]> {
   if (typeof window === "undefined") return DEFAULT_STORE_PRODUCTS;
 
-  const isCustomizedLocally = isCatalogCustomized();
-
-  // 1. Check IndexedDB first (retains full large payloads without 5MB limits)
-  const idbProducts = await idbGet<StoreProduct[]>(PRODUCTS_STORAGE_KEY);
-  if (Array.isArray(idbProducts) && (isCustomizedLocally || idbProducts.length > 0)) {
-    inMemoryProductsCache = idbProducts;
-    return idbProducts;
-  }
-
-  // 2. Check in-memory or localStorage if IDB was empty
-  const localProds = getStoreProducts();
-  if (isCustomizedLocally && localProds.length > 0) {
-    inMemoryProductsCache = localProds;
-    idbSet(PRODUCTS_STORAGE_KEY, localProds);
-    return localProds;
-  }
-
-  // 3. Check Server API
+  // 1. Server-first (Cloudflare D1 is the single source of truth)
   try {
     const res = await fetch("/api/products", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
-      // CRITICAL FIX: Only overwrite local data if server has explicitly customized products!
-      if (data && Array.isArray(data.products) && data.customized === true) {
+      if (data && Array.isArray(data.products)) {
         inMemoryProductsCache = data.products;
-        await saveStoreProductsAsync(data.products, false);
+        await saveStoreProductsAsync(data.products, false, data.customized === true);
         return data.products;
       }
     }
   } catch {
-    // Offline / serverless cold start fallback
+    // Offline fallback only
   }
 
-  // 4. Fallback to localStorage or defaults
-  return localProds;
+  // 2. Fallback to IndexedDB / localStorage when offline
+  const idbProducts = await idbGet<StoreProduct[]>(PRODUCTS_STORAGE_KEY);
+  if (Array.isArray(idbProducts) && idbProducts.length > 0) {
+    inMemoryProductsCache = idbProducts;
+    return idbProducts;
+  }
+
+  return getStoreProducts();
 }
 
-export async function saveStoreProductsAsync(products: StoreProduct[], syncServer = true): Promise<void> {
+export async function saveStoreProductsAsync(
+  products: StoreProduct[],
+  syncServer = true,
+  markCustomized = true
+): Promise<void> {
   if (typeof window === "undefined") return;
+
+  if (syncServer) {
+    const res = await fetch("/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ products }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({} as { error?: string }));
+      throw new Error(errData.error || "Ürünler sunucuya kaydedilemedi.");
+    }
+  }
 
   inMemoryProductsCache = products;
 
-  // Mark catalog as explicitly customized
   try {
-    localStorage.setItem(CATALOG_CUSTOMIZED_KEY, "true");
+    if (markCustomized || syncServer) {
+      localStorage.setItem(CATALOG_CUSTOMIZED_KEY, "true");
+    } else {
+      localStorage.removeItem(CATALOG_CUSTOMIZED_KEY);
+    }
   } catch {
     // Non-blocking
   }
 
-  // 1. Always save full payload to IndexedDB (virtually unlimited capacity)
   await idbSet(PRODUCTS_STORAGE_KEY, products);
 
-  // 2. Save to localStorage with graceful fallback on QuotaExceededError
   try {
     localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(products));
   } catch (quotaError) {
@@ -709,7 +708,7 @@ export async function saveStoreProductsAsync(products: StoreProduct[], syncServe
     try {
       const lightweight = products.map((p) => ({
         ...p,
-        images: p.images && p.images.length > 1 ? [p.images[0]] : p.images
+        images: p.images && p.images.length > 1 ? [p.images[0]] : p.images,
       }));
       localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(lightweight));
     } catch {
@@ -718,23 +717,24 @@ export async function saveStoreProductsAsync(products: StoreProduct[], syncServe
   }
 
   window.dispatchEvent(new Event("misbetyy_store_updated"));
-
-  // 3. Sync to server in background
-  if (syncServer) {
-    fetch("/api/products", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ products })
-    }).catch(() => {});
-  }
 }
 
 export function saveStoreProducts(products: StoreProduct[], syncServer = true): void {
-  saveStoreProductsAsync(products, syncServer);
+  saveStoreProductsAsync(products, syncServer).catch((err) => {
+    console.error("[StoreService] Failed to save products:", err);
+  });
 }
 
-export function resetStoreToDefaults(): void {
+export async function resetStoreToDefaultsAsync(): Promise<void> {
   if (typeof window === "undefined") return;
+  const [prodRes, setRes] = await Promise.all([
+    fetch("/api/products?reset=true", { method: "DELETE" }),
+    fetch("/api/settings?reset=true", { method: "DELETE" }),
+  ]);
+  if (!prodRes.ok || !setRes.ok) {
+    throw new Error("Fabrika ayarlarına sıfırlama sunucuda başarısız oldu.");
+  }
+
   inMemoryProductsCache = null;
   inMemorySettingsCache = null;
   try {
@@ -742,14 +742,18 @@ export function resetStoreToDefaults(): void {
     localStorage.removeItem(SETTINGS_CUSTOMIZED_KEY);
     localStorage.removeItem(PRODUCTS_STORAGE_KEY);
     localStorage.removeItem(CATALOG_CUSTOMIZED_KEY);
-    idbDelete(PRODUCTS_STORAGE_KEY);
-    idbDelete(SETTINGS_STORAGE_KEY);
+    await idbDelete(PRODUCTS_STORAGE_KEY);
+    await idbDelete(SETTINGS_STORAGE_KEY);
     window.dispatchEvent(new Event("misbetyy_store_updated"));
-    fetch("/api/products?reset=true", { method: "DELETE" }).catch(() => {});
-    fetch("/api/settings?reset=true", { method: "DELETE" }).catch(() => {});
   } catch (err) {
-    console.error("Failed to reset store to defaults:", err);
+    console.error("Failed to clear local caches after reset:", err);
   }
+}
+
+export function resetStoreToDefaults(): void {
+  resetStoreToDefaultsAsync().catch((err) => {
+    console.error("Failed to reset store to defaults:", err);
+  });
 }
 
 export function calculateDiscountPercent(listPrice: number, salePrice?: number): number | null {

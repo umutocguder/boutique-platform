@@ -10,7 +10,7 @@ import {
   verifySignedSessionToken,
 } from "../crypto-auth.ts";
 import { logger } from "../../telemetry/logger.ts";
-import { burnPasswordCheck, verifyPassword } from "./crypto.ts";
+import { burnPasswordCheck, hashPassword, verifyPassword } from "./crypto.ts";
 import { D1AuthStore } from "./d1-store.ts";
 
 const ADMIN_MAX_ATTEMPTS = 5;
@@ -234,4 +234,98 @@ export async function logoutAdminSession(
       message: "Oturum başarıyla kapatıldı.",
     },
   };
+}
+
+export async function changeAdminPassword(input: {
+  token?: string;
+  currentPassword: unknown;
+  newPassword: unknown;
+  ip: string;
+}): Promise<AdminAuthResult> {
+  if (!input.token) {
+    return { status: 401, body: { success: false, error: "Oturum doğrulanamadı." } };
+  }
+
+  const currentPassword = typeof input.currentPassword === "string" ? input.currentPassword : "";
+  const newPassword = typeof input.newPassword === "string" ? input.newPassword : "";
+
+  if (!currentPassword || !newPassword) {
+    return {
+      status: 400,
+      body: { success: false, error: "Mevcut parola ve yeni parola alanları zorunludur." },
+    };
+  }
+
+  if (
+    newPassword.length < 10 ||
+    !/[A-Z]/.test(newPassword) ||
+    !/[a-z]/.test(newPassword) ||
+    !/[0-9]/.test(newPassword)
+  ) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Yeni parola en az 10 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir.",
+      },
+    };
+  }
+
+  try {
+    const verified = await verifySignedSessionToken(input.token);
+    if (!verified.valid || !verified.payload?.sub) {
+      return { status: 401, body: { success: false, error: "Geçersiz yönetici oturumu." } };
+    }
+
+    const store = new D1AuthStore();
+    const admin = await store.findAdminById(verified.payload.sub);
+    if (!admin || !admin.isActive || admin.tokenVersion !== (verified.payload.tokenVersion ?? 0)) {
+      return { status: 401, body: { success: false, error: "Oturum geçersiz kılındı." } };
+    }
+
+    const currentValid = await verifyPassword(currentPassword, admin.passwordSalt, admin.passwordHash);
+    if (!currentValid) {
+      await store.writeAudit({
+        event: "ADMIN_PASSWORD_CHANGE_FAILED",
+        email: admin.email,
+        ip: input.ip,
+      });
+      return { status: 401, body: { success: false, error: "Mevcut parola hatalı." } };
+    }
+
+    const { salt, hash } = await hashPassword(newPassword);
+    const nextTokenVersion = await store.updateAdminPassword(admin.id, hash, salt);
+
+    await store.writeAudit({
+      event: "ADMIN_PASSWORD_CHANGED",
+      email: admin.email,
+      ip: input.ip,
+    });
+
+    const now = Date.now();
+    const rotatedToken = await createSignedSessionToken({
+      role: "admin",
+      sub: admin.id,
+      email: admin.email,
+      tokenVersion: nextTokenVersion,
+      issuedAt: now,
+      expiresAt: now + DEFAULT_SESSION_DURATION_MS,
+      boutiqueId: "b_misbetyy",
+    });
+
+    logger.trackAdminAction("ADMIN_PASSWORD_CHANGED", { email: admin.email, ip: input.ip });
+
+    return {
+      status: 200,
+      sessionToken: rotatedToken,
+      maxAgeSeconds: Math.floor(DEFAULT_SESSION_DURATION_MS / 1000),
+      body: {
+        success: true,
+        message: "Yönetici parolası güncellendi ve eski oturumlar sonlandırıldı.",
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Parola güncellenemedi.";
+    return { status: 503, body: { success: false, error: message } };
+  }
 }

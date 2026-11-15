@@ -42,19 +42,18 @@ import {
   CreditCard,
   ArrowLeftRight,
   Undo2,
-  Filter
+  Filter,
+  KeyRound
 } from "lucide-react";
 import Link from "next/link";
 import { 
   getBoutiqueSettings, 
   getBoutiqueSettingsAsync,
-  saveBoutiqueSettings, 
   saveBoutiqueSettingsAsync,
   getStoreProducts, 
   getStoreProductsAsync,
-  saveStoreProducts, 
   saveStoreProductsAsync,
-  resetStoreToDefaults, 
+  resetStoreToDefaultsAsync, 
   BoutiqueSettings, 
   StoreProduct, 
   DEFAULT_BOUTIQUE_SETTINGS,
@@ -107,6 +106,14 @@ export default function AdminPage() {
   const [refundReasonInput, setRefundReasonInput] = useState<string>("Müşteri iade talebi");
   const [isProcessingRefund, setIsProcessingRefund] = useState<boolean>(false);
   const [refundError, setRefundError] = useState<string>("");
+
+  // Admin Password Change Modal state
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState<boolean>(false);
+  const [currentPasswordInput, setCurrentPasswordInput] = useState<string>("");
+  const [newPasswordInput, setNewPasswordInput] = useState<string>("");
+  const [newPasswordConfirmInput, setNewPasswordConfirmInput] = useState<string>("");
+  const [passwordChangeError, setPasswordChangeError] = useState<string>("");
+  const [isChangingPassword, setIsChangingPassword] = useState<boolean>(false);
 
   // Boutique settings & products state
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
@@ -553,6 +560,52 @@ export default function AdminPage() {
     }
   };
 
+  const handleChangeAdminPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordChangeError("");
+
+    if (newPasswordInput !== newPasswordConfirmInput) {
+      setPasswordChangeError("Yeni parolalar eşleşmiyor.");
+      return;
+    }
+    if (
+      newPasswordInput.length < 10 ||
+      !/[A-Z]/.test(newPasswordInput) ||
+      !/[a-z]/.test(newPasswordInput) ||
+      !/[0-9]/.test(newPasswordInput)
+    ) {
+      setPasswordChangeError("Yeni parola en az 10 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir.");
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: currentPasswordInput,
+          newPassword: newPasswordInput,
+        }),
+      });
+      const data = await res.json().catch(() => ({} as { success?: boolean; error?: string; message?: string }));
+      if (!res.ok || !data.success) {
+        setPasswordChangeError(data.error || "Parola güncellenemedi.");
+        return;
+      }
+
+      setCurrentPasswordInput("");
+      setNewPasswordInput("");
+      setNewPasswordConfirmInput("");
+      setIsPasswordModalOpen(false);
+      showSuccessToast(data.message || "Yönetici parolası güncellendi.");
+    } catch {
+      setPasswordChangeError("Sunucu bağlantı hatası oluştu.");
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
   // 3. Logout handler via Server Auth API
   const handleLogout = async () => {
     try {
@@ -613,6 +666,8 @@ export default function AdminPage() {
       setSettings(sanitized);
       logger.trackAdminAction("ADMIN_SAVE_SETTINGS", { name: sanitized.name });
       showSuccessToast(customToastMsg || "Vitrin ayarları başarıyla kaydedildi!");
+    } catch (err: any) {
+      alert(err?.message || "Ayarlar veritabanına kaydedilemedi!");
     } finally {
       setIsSavingSettings(false);
     }
@@ -701,41 +756,57 @@ export default function AdminPage() {
     } else {
       updated = products.map((p) => (p.id === productToSave.id ? productToSave : p));
     }
-    setProducts(updated);
-    await saveStoreProductsAsync(updated);
-    handleCloseModal();
-    logger.trackAdminAction("ADMIN_SAVE_PRODUCT", { productId: productToSave.id, title: productToSave.title });
-    showSuccessToast(`"${productToSave.title}" ürünü başarıyla kaydedildi!`);
-  };
-
-  // 6. Product Delete Handler
-  const handleDeleteProduct = (id: string, title: string) => {
-    if (window.confirm(`"${title}" ürününü silmek istediğinize emin misiniz?`)) {
-      const updated = products.filter((p) => p.id !== id);
+    try {
+      await saveStoreProductsAsync(updated);
       setProducts(updated);
-      saveStoreProducts(updated);
-      logger.trackAdminAction("ADMIN_DELETE_PRODUCT", { productId: id, title });
-      showSuccessToast(`"${title}" ürünü silindi.`);
+      handleCloseModal();
+      logger.trackAdminAction("ADMIN_SAVE_PRODUCT", { productId: productToSave.id, title: productToSave.title });
+      showSuccessToast(`"${productToSave.title}" ürünü başarıyla kaydedildi!`);
+    } catch (err: any) {
+      alert(err?.message || "Ürün sunucuya kaydedilemedi!");
     }
   };
 
-  const handleClearAllProducts = () => {
+  // 6. Product Delete Handler
+  const handleDeleteProduct = async (id: string, title: string) => {
+    if (window.confirm(`"${title}" ürününü silmek istediğinize emin misiniz?`)) {
+      const updated = products.filter((p) => p.id !== id);
+      try {
+        await saveStoreProductsAsync(updated);
+        setProducts(updated);
+        logger.trackAdminAction("ADMIN_DELETE_PRODUCT", { productId: id, title });
+        showSuccessToast(`"${title}" ürünü silindi.`);
+      } catch (err: any) {
+        alert(err?.message || "Ürün sunucudan silinemedi!");
+      }
+    }
+  };
+
+  const handleClearAllProducts = async () => {
     if (window.confirm("Dikkat: Vitrindeki tüm ürünleri silmek istediğinize emin misiniz? Bu işlem geri alınamaz (daha sonra fabrika ayarlarına sıfırlayabilirsiniz).")) {
-      setProducts([]);
-      saveStoreProducts([]);
-      logger.trackAdminAction("ADMIN_CLEAR_ALL_PRODUCTS");
-      showSuccessToast("Tüm ürünler vitrinden silindi.");
+      try {
+        await saveStoreProductsAsync([]);
+        setProducts([]);
+        logger.trackAdminAction("ADMIN_CLEAR_ALL_PRODUCTS");
+        showSuccessToast("Tüm ürünler vitrinden silindi.");
+      } catch (err: any) {
+        alert(err?.message || "Ürünler sunucudan silinemedi!");
+      }
     }
   };
 
   // 7. Reset Store to Defaults Handler
-  const handleResetToDefaults = () => {
+  const handleResetToDefaults = async () => {
     if (window.confirm("Tüm ayarları ve 11 orijinal Shopier ürün kataloğunu fabrika ayarlarına sıfırlamak istediğinize emin misiniz?")) {
-      resetStoreToDefaults();
-      setSettings(getBoutiqueSettings());
-      setProducts(getStoreProducts());
-      logger.trackAdminAction("ADMIN_RESET_STORE_DEFAULTS");
-      showSuccessToast("Tüm vitrin ve ürünler orijinal varsayılan ayarlara sıfırlandı.");
+      try {
+        await resetStoreToDefaultsAsync();
+        setSettings(getBoutiqueSettings());
+        setProducts(getStoreProducts());
+        logger.trackAdminAction("ADMIN_RESET_STORE_DEFAULTS");
+        showSuccessToast("Tüm vitrin ve ürünler orijinal varsayılan ayarlara sıfırlandı.");
+      } catch (err: any) {
+        alert(err?.message || "Fabrika ayarlarına sıfırlama başarısız oldu!");
+      }
     }
   };
 
@@ -919,6 +990,18 @@ export default function AdminPage() {
               <Eye className="w-3.5 h-3.5 text-amber-400" />
               <span className="hidden sm:inline">Vitrine Bak</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPasswordChangeError("");
+                setIsPasswordModalOpen(true);
+              }}
+              className="bg-stone-800 hover:bg-stone-700 text-stone-200 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">Şifre Değiştir</span>
+            </button>
 
             <button
               onClick={handleLogout}
@@ -3516,6 +3599,86 @@ export default function AdminPage() {
           </div>
         )}
 
+
+        {/* Admin Password Change Modal */}
+        {isPasswordModalOpen && (
+          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full border border-stone-200 shadow-2xl overflow-hidden">
+              <div className="px-6 py-4 bg-stone-900 text-white flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-amber-400" />
+                  <h3 className="text-sm font-bold">Yönetici Parolasını Güncelle</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPasswordModalOpen(false)}
+                  className="text-stone-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleChangeAdminPassword} className="p-6 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Mevcut Parola</label>
+                  <input
+                    type="password"
+                    value={currentPasswordInput}
+                    onChange={(e) => setCurrentPasswordInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm focus:ring-2 focus:ring-stone-900 outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Yeni Parola <span className="font-normal text-stone-500">(En az 10 karakter, büyük/küçük harf ve rakam)</span>
+                  </label>
+                  <input
+                    type="password"
+                    value={newPasswordInput}
+                    onChange={(e) => setNewPasswordInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm focus:ring-2 focus:ring-stone-900 outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Yeni Parola (Tekrar)</label>
+                  <input
+                    type="password"
+                    value={newPasswordConfirmInput}
+                    onChange={(e) => setNewPasswordConfirmInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm focus:ring-2 focus:ring-stone-900 outline-none"
+                    required
+                  />
+                </div>
+
+                {passwordChangeError && (
+                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span className="font-semibold">{passwordChangeError}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPasswordModalOpen(false)}
+                    disabled={isChangingPassword}
+                    className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-100 cursor-pointer"
+                  >
+                    Vazgeç
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isChangingPassword}
+                    className="px-5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {isChangingPassword ? "Güncelleniyor..." : "Parolayı Kaydet"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* Footer info */}
         <div className="mt-12 pt-6 border-t border-stone-200/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-400">

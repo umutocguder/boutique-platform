@@ -88,23 +88,65 @@ function CheckoutContent() {
   const [paytrToken, setPaytrToken] = useState("");
   const [paytrIframeUrl, setPaytrIframeUrl] = useState("");
 
-  // Handle Return from PayTR merchant_ok_url / merchant_fail_url
+  // Handle Return from PayTR merchant_ok_url / merchant_fail_url (verified against D1)
   useEffect(() => {
     const callbackOrderNo = searchParams.get("orderNumber");
     const callbackPaymentStatus = searchParams.get("paymentStatus");
     const callbackError = searchParams.get("error");
 
     if (callbackPaymentStatus === "paid" && callbackOrderNo) {
+      let cancelled = false;
       setIsPaytrModalOpen(false);
-      setOrderSuccess({
-        orderNumber: callbackOrderNo,
-        customerName: fullName || "Değerli Müşterimiz",
-        customerPhone: phone || "0532 053 20 85",
-        shippingAddress: address || "Teslimat Adresi",
-        totalAmount: grandTotal,
-        paymentStatus: "paid",
-      });
-      clearCart();
+      setIsSubmitting(true);
+
+      (async () => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          if (cancelled) return;
+          try {
+            const res = await fetch(
+              `/api/orders?verifyOrderNumber=${encodeURIComponent(callbackOrderNo)}`,
+              { cache: "no-store" }
+            );
+            if (res.ok) {
+              const data = await res.json();
+              if (data.paymentStatus === "paid") {
+                if (cancelled) return;
+                setOrderSuccess({
+                  orderNumber: data.orderNumber || callbackOrderNo,
+                  customerName: fullName || "Değerli Müşterimiz",
+                  customerPhone: phone || "0532 053 20 85",
+                  shippingAddress: address || "Teslimat Adresi",
+                  totalAmount: typeof data.totalAmount === "number" ? data.totalAmount : grandTotal,
+                  paymentStatus: "paid",
+                });
+                clearCart();
+                setIsSubmitting(false);
+                return;
+              }
+              if (data.paymentStatus === "failed") {
+                if (cancelled) return;
+                setErrorMessage("Ödeme banka tarafından onaylanmadı. Lütfen tekrar deneyiniz.");
+                setIsSubmitting(false);
+                return;
+              }
+            }
+          } catch {
+            // Retry shortly while async PayTR webhook settles
+          }
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+
+        if (!cancelled) {
+          setErrorMessage(
+            `Sipariş (${callbackOrderNo}) için ödeme onayı banka tarafından henüz doğrulanmadı. Siparişlerim sayfasından durumu kontrol edebilirsiniz.`
+          );
+          setIsSubmitting(false);
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
     } else if (callbackPaymentStatus === "failed") {
       setIsPaytrModalOpen(false);
       setErrorMessage(
@@ -221,7 +263,12 @@ function CheckoutContent() {
         address: sanitizeInput(address),
       };
 
-      const randOrderNo = `MB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      const bytes = new Uint8Array(4);
+      window.crypto.getRandomValues(bytes);
+      const randHex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"))
+        .join("")
+        .toUpperCase();
+      const randOrderNo = `MB-2026-${randHex}`;
       const cartItemsPayload = items.map((item) => ({
         productId: item.productId,
         title: item.title,
@@ -275,7 +322,7 @@ function CheckoutContent() {
         customerName: customerData.fullName,
         customerEmail: customerData.email,
         customerPhone: customerData.phone,
-        identityNumber: customerData.identityNumber || "11111111111",
+        ...(customerData.identityNumber ? { identityNumber: customerData.identityNumber } : {}),
         shippingAddress: customerData.address,
         shippingCity: customerData.city,
         shippingDistrict: customerData.district,
@@ -312,11 +359,15 @@ function CheckoutContent() {
       // Handle PayTR Official iFrame Mode
       if (tokenData.mode === "paytr_iframe" && tokenData.token) {
         // Pre-create pending order so PayTR Step 2 Bildirim URL callback can mark it paid
-        await fetch("/api/orders", {
+        const preOrderRes = await fetch("/api/orders", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        const preOrderData = await preOrderRes.json().catch(() => ({} as { success?: boolean; error?: string }));
+        if (!preOrderRes.ok || !preOrderData.success) {
+          throw new Error(preOrderData.error || "Sipariş kaydı oluşturulamadı, ödeme başlatılmadı.");
+        }
 
         setPaytrToken(tokenData.token);
         setPaytrIframeUrl(tokenData.iframeUrl || `https://www.paytr.com/odeme/guvenli/${tokenData.token}`);

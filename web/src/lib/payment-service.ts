@@ -554,16 +554,7 @@ export async function requestPaytrIframeToken(
   };
 
   try {
-    let data = await attemptGetToken(config.testMode);
-
-    if (data.status !== "success" && !data.token) {
-      // Automatically retry with opposite test_mode so Test Mode <-> Live Mode transition is seamless
-      const fallbackTestMode = config.testMode === 1 ? 0 : 1;
-      const retryData = await attemptGetToken(fallbackTestMode);
-      if (retryData.status === "success" && retryData.token) {
-        data = retryData;
-      }
-    }
+    const data = await attemptGetToken(config.testMode);
 
     if (data.status === "success" && data.token) {
       return {

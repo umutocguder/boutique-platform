@@ -21,3 +21,9 @@ jobs:
       - name: Run Tests
         working-directory: web
         run: npm test
+      - name: TypeScript Check
+        working-directory: web
+        run: npx tsc --noEmit
+      - name: Build Cloudflare Pages Export & Worker
+        working-directory: web
+        run: node scripts/buildCloudflarePages.mjs

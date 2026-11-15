@@ -4,8 +4,9 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getEnv } from "@/lib/runtime-env";
+import { getEnv, isProductionEnvironment } from "@/lib/runtime-env";
 import {
   buildPaytrBasketBase64,
   formatPaytrMerchantOid,
@@ -72,7 +73,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const displayOrderNumber = String(orderNumber || `MB-2026-${Math.floor(1000 + Math.random() * 9000)}`).trim();
+    const fallbackOrderSuffix = crypto.randomBytes(4).toString("hex").toUpperCase();
+    const displayOrderNumber = String(orderNumber || `MB-2026-${fallbackOrderSuffix}`).trim();
     const safeMerchantOid = formatPaytrMerchantOid(displayOrderNumber);
     const userIp = getRequestIp(request);
     const customerEmail = resolvedEmail || "musteri@missbetyy.com";
@@ -125,7 +127,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. PRE-CREDENTIALS FALLBACK: PayTR 3D Secure Demo Simulation
+    // 2. PRE-CREDENTIALS FALLBACK: Strict fail-closed in production; simulation allowed only in local non-prod dev
+    if (isProductionEnvironment()) {
+      return NextResponse.json(
+        { success: false, error: "Ödeme altyapısı (PayTR) üretim ortamında yapılandırılmamış." },
+        { status: 503 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
       mode: "3d_simulation",

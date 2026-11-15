@@ -29,6 +29,7 @@ import { CapturingMailer } from "./helpers/memory-store.ts";
 import { ADMIN_COOKIE_NAME, SERVER_SECURITY_CONFIG } from "../src/lib/crypto-auth.ts";
 import { isAdminRequest } from "../src/lib/admin-request.ts";
 import {
+  changeAdminPassword,
   loginAdminWithPassword,
   logoutAdminSession,
   verifyAdminSessionFromToken,
@@ -321,13 +322,25 @@ test("Admin Email+Password Auth: PBKDF2 login, tokenVersion revocation, and D1 l
     assert.equal(checkRes.body.authenticated, true);
     assert.equal(await isAdminRequest(cookieReader), true);
 
+    // Change admin password rotates cookie + bumps tokenVersion, invalidating prior tokens
+    const rotatedRes = await changeAdminPassword({
+      token: goodRes.sessionToken,
+      currentPassword: "StrongAdminPass2026!",
+      newPassword: "NewStrongPass2026!",
+      ip: "203.0.113.10",
+    });
+    assert.equal(rotatedRes.status, 200);
+    assert.ok(rotatedRes.sessionToken);
+    assert.equal((await verifyAdminSessionFromToken(token)).status, 401);
+    assert.equal((await verifyAdminSessionFromToken(rotatedRes.sessionToken)).status, 200);
+
     // Revoke all sessions -> bumps tokenVersion in D1
-    const revokeRes = await logoutAdminSession(token, true);
+    const revokeRes = await logoutAdminSession(rotatedRes.sessionToken, true);
     assert.equal(revokeRes.status, 200);
 
     // Old token is immediately rejected because tokenVersion changed in D1
     assert.equal(await isAdminRequest(cookieReader), false);
-    const afterRevokeGet = await verifyAdminSessionFromToken(token);
+    const afterRevokeGet = await verifyAdminSessionFromToken(rotatedRes.sessionToken);
     assert.equal(afterRevokeGet.status, 401);
 
     // 5 failed attempts lock out the admin email
@@ -340,7 +353,7 @@ test("Admin Email+Password Auth: PBKDF2 login, tokenVersion revocation, and D1 l
     }
     const lockedRes = await loginAdminWithPassword({
       email: "admin@missbetyy.com",
-      password: "StrongAdminPass2026!",
+      password: "NewStrongPass2026!",
       ip: "203.0.113.99",
     });
     assert.equal(lockedRes.status, 429);

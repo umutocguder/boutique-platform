@@ -4,8 +4,9 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { CustomerUser, Order, OrderItem } from "@/types";
+import { CustomerUser, Order, OrderItem, PaymentMethod } from "@/types";
 import { verifyCartPrices } from "@/lib/payment-service";
 import { isAdminRequest } from "@/lib/admin-request";
 import { encryptSensitiveField } from "@/lib/auth/crypto";
@@ -38,7 +39,29 @@ function normalizePhoneDigits(phone?: string): string {
   return String(phone || "").replace(/\D/g, "").slice(-10);
 }
 
+const VALID_ORDER_STATUSES = new Set(["received", "preparing", "shipped", "delivered", "cancelled"]);
+const VALID_PAYMENT_STATUSES = new Set(["pending", "paid", "failed", "refunded"]);
+const VALID_PAYMENT_METHODS = new Set(["credit_card", "bank_transfer", "cash_on_delivery", "shopier"]);
+
 export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const verifyOrderNumber = searchParams.get("verifyOrderNumber");
+
+  // Non-PII order payment verification endpoint for PayTR return redirects
+  if (verifyOrderNumber) {
+    const order = await findOrderByNumber(verifyOrderNumber);
+    if (!order) {
+      return NextResponse.json({ exists: false, error: "Order not found" }, { status: 404 });
+    }
+    return NextResponse.json({
+      exists: true,
+      orderNumber: order.orderNumber,
+      paymentStatus: order.paymentStatus,
+      orderStatus: order.orderStatus,
+      totalAmount: order.totalAmount,
+    });
+  }
+
   const isAdmin = await isAdminRequest(request);
 
   if (!isAdmin) {
@@ -58,7 +81,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ orders: customerOrders.map(sanitizeOrderForClient) });
   }
 
-  const { searchParams } = new URL(request.url);
   const orderNumber = searchParams.get("orderNumber");
 
   if (orderNumber) {
@@ -86,6 +108,7 @@ export async function GET(request: NextRequest) {
     total: result.total,
     page: result.page,
     limit: result.limit,
+    totalPages: Math.max(1, Math.ceil(result.total / result.limit)),
     hasMore: result.hasMore,
   });
 }
@@ -159,13 +182,26 @@ export async function POST(request: NextRequest) {
     }
 
     const { summary } = cartValidation;
-    const randomDigits = Math.floor(1000 + Math.random() * 9000);
+    const randomHex = crypto.randomBytes(4).toString("hex").toUpperCase();
     const requestedOrderNumber =
       typeof body.orderNumber === "string" && /^[a-zA-Z0-9-]{4,64}$/.test(body.orderNumber.trim())
         ? body.orderNumber.trim()
         : null;
-    const orderNumber = requestedOrderNumber || `MB-2026-${randomDigits}`;
-    const orderId = `ord-${Date.now()}-${randomDigits}`;
+    const orderNumber = requestedOrderNumber || `MB-2026-${randomHex}`;
+
+    const duplicate = await findOrderByNumber(orderNumber);
+    if (duplicate) {
+      return NextResponse.json(
+        { error: "Bu sipariş numarası zaten mevcut. Lütfen tekrar deneyiniz." },
+        { status: 409 }
+      );
+    }
+
+    const normalizedPaymentMethod: PaymentMethod =
+      typeof paymentMethod === "string" && VALID_PAYMENT_METHODS.has(paymentMethod)
+        ? (paymentMethod as PaymentMethod)
+        : "credit_card";
+    const orderId = `ord-${Date.now()}-${randomHex}`;
 
     const orderItems: OrderItem[] = summary.items.map((item, idx) => ({
       id: `item-${orderId}-${idx}`,
@@ -199,7 +235,7 @@ export async function POST(request: NextRequest) {
       shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : "Karatay",
       shippingPostalCode: shippingPostalCode ? String(shippingPostalCode).trim() : "",
       notes: notes ? String(notes).trim() : "",
-      paymentMethod: paymentMethod || "credit_card",
+      paymentMethod: normalizedPaymentMethod,
       paymentStatus: "pending",
       orderStatus: "received",
       totalAmount: summary.totalAmount,
@@ -237,6 +273,13 @@ export async function PATCH(request: NextRequest) {
 
     if (!orderNumber || typeof orderNumber !== "string") {
       return NextResponse.json({ error: "Order number is required" }, { status: 400 });
+    }
+
+    if (orderStatus !== undefined && !VALID_ORDER_STATUSES.has(String(orderStatus))) {
+      return NextResponse.json({ error: "Geçersiz sipariş durumu." }, { status: 400 });
+    }
+    if (paymentStatus !== undefined && !VALID_PAYMENT_STATUSES.has(String(paymentStatus))) {
+      return NextResponse.json({ error: "Geçersiz ödeme durumu." }, { status: 400 });
     }
 
     const existing = await findOrderByNumber(orderNumber);
