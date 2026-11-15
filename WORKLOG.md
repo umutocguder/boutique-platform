@@ -4,6 +4,28 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 16:32] Cloudflare Turnstile "Verifying..." Sonsuz Döngü Çözümü, React-Turnstile Entegrasyonu & Canlı Dağıtım
+- **Sorunun Kök Nedeni**:
+  1. `layout.tsx` içinde manuel `<Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" />` yüklenirken, aynı anda modal içinde manuel `window.turnstile.render` çağrılıyordu. Bu çift yükleme ve zamanlama çakışması oluşturuyordu.
+  2. `CustomerAuthModal` içerisinde kullanıcının klavyeden her harf girişi veya form durumu değişimi, üst bileşeni yeniden render ediyordu. `TurnstileWidget`'taki `useEffect` temizleme fonksiyonu (`window.turnstile.remove`) çalışarak Turnstile iframe'ini tam onaylama aşamasında silip sıfırdan başlatıyordu (sonsuz "verifying..." döngüsü).
+  3. Düzeltme denemesi sırasında `web/src/lib/crypto-auth.ts` Edge Middleware tarafından bundle edilirken `D1AuthStore` üzerinden gelen Node.js modülleri (`node:crypto`, `node:fs`) nedeniyle Next.js derlemesi durmuştu.
+  4. Canlı alan adı `missbetyy.com` Cloudflare Pages (`misbetyy-butik`) üzerinde barındığı için, bu düzeltmeler Cloudflare Pages'e dağıtılmadan önce canlıda 2 saat önceki eski sürüm çalışıyordu.
+- **Uygulanan Çözümler**:
+  - `web/src/components/turnstile-widget.tsx`: `@marsidev/react-turnstile` paketi entegre edildi. Bileşen `React.memo` ile sarıldı, `options` nesnesi `useMemo` ile stabilize edildi ve her aksiyon için benzersiz ID atandı (`cf-turnstile-login`, vb.).
+  - `web/src/app/layout.tsx`: Artık gerekmeyen manuel Turnstile `<Script>` etiketi kaldırıldı; script yönetimini `@marsidev/react-turnstile` otomatik ve güvenli şekilde üstlendi.
+  - `web/src/components/customer-auth-modal.tsx`: `handleTurnstileVerify` ve `handleTurnstileExpire` fonksiyonları `useCallback` ile sabitlendi; `TurnstileWidget` render'ı stabil hale getirildi.
+  - `web/src/lib/admin-request.ts`: `isAdminRequest` veritabanı kontrolü ayrı dosyaya taşındı. `web/src/lib/crypto-auth.ts` tamamen saf Web Crypto standartlarına kavuşturularak Next.js Edge Middleware paketinden tüm `node:*` bağımlılıkları temizlendi.
+- **Doğrulama & Canlı Durumu**:
+  - `npm test`: **94/94** test başarıyla geçti.
+  - `npm run build` & `node scripts/buildCloudflarePages.mjs`: Sıfır hata ile derlendi.
+  - Cloudflare Pages (`misbetyy-butik`, `--branch master`) üzerine üretim dağıtımı tamamlandı (`https://80bc00d3.misbetyy-butik.pages.dev`).
+  - `https://missbetyy.com` ve `https://www.missbetyy.com` canlıda doğrulandı:
+    - Manuel script etiketi HTML'den tamamen kalktı.
+    - `@marsidev/react-turnstile` chunk'ı yüklendi (`/_next/static/chunks/787-ad3fe90438920988.js`).
+    - API rotaları (`/api/products`, `/api/auth/me`, `/api/auth/login`) aktif ve Turnstile doğrulamasını Cloudflare `siteverify` ile uçtan uca çalıştırıyor.
+
+---
+
 ### [2026-11-15 16:30] Tam Cloudflare D1 İlişkisel Veritabanı Geçişi, Fail-Closed Güvenlik & E-Posta + Parola Yönetici Yetkilendirmesi
 - **Veritabanı Mimarisi (`Cloudflare D1: misbetyy-db` · `EEUR`)**:
   - Tek doküman Firestore JSON blob + in-memory/dosya fallback kalıntıları tamamen kaldırılarak ilişkisel **Cloudflare D1 (`misbetyy-db`, `820f576d-d391-41fc-aef1-98d585566798`)** mimarisine geçildi (`web/migrations/0001_initial_schema.sql`, `web/wrangler.toml`).
