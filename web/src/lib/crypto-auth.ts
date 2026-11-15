@@ -5,50 +5,35 @@
  */
 
 export const ADMIN_COOKIE_NAME = "mb_admin_session";
-export const DEFAULT_SESSION_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const DEFAULT_SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Reads a required secret from the environment.
- * In production the secret MUST come from the environment (fail closed);
- * the development fallback is only used for local development and tests.
- */
-function readRequiredSecret(name: string, fallback: string): string {
-  const value = process.env[name];
-  if (value && value.trim().length > 0) {
-    return value.trim();
-  }
-  return fallback;
+function getAdminSessionSecret(): string {
+  const val =
+    (typeof process !== "undefined" &&
+      process.env &&
+      process.env.ADMIN_SESSION_SECRET?.trim()) ||
+    "";
+  if (val.length >= 32) return val;
+  throw new Error("MISSING_OR_WEAK_SECRET:ADMIN_SESSION_SECRET");
 }
 
 export const SERVER_SECURITY_CONFIG = {
-  // Getters are evaluated lazily at request time so a missing secret fails the request, not the build.
-  get adminPin(): string {
-    return readRequiredSecret("ADMIN_PIN", "2026");
-  },
   get sessionSecret(): string {
-    return readRequiredSecret("ADMIN_SESSION_SECRET", "mb-admin-secret-session-key-2026-secure-missbetyy-9842");
+    return getAdminSessionSecret();
   },
   obfuscatedAdminPath: "/yonetici-masasi-mb2026",
 };
 
-/**
- * Returns true when the request carries a valid, signed admin session cookie.
- * Used to protect admin-only API endpoints.
- */
-export async function isAdminRequest(request: { cookies: { get(name: string): { value: string } | undefined } }): Promise<boolean> {
-  const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
-  if (!token) return false;
-  try {
-    const result = await verifySignedSessionToken(token);
-    return result.valid && result.payload?.role === "admin";
-  } catch {
-    return false;
-  }
+export interface AdminSessionPayload {
+  role: "admin";
+  sub?: string;
+  email?: string;
+  tokenVersion?: number;
+  issuedAt: number;
+  expiresAt: number;
+  boutiqueId: string;
 }
 
-/**
- * Constant-time string comparison to prevent timing attacks.
- */
 export function timingSafeEqualString(a: string, b: string): boolean {
   if (typeof a !== "string" || typeof b !== "string") {
     return false;
@@ -66,9 +51,6 @@ export function timingSafeEqualString(a: string, b: string): boolean {
   return mismatch === 0;
 }
 
-/**
- * Converts ArrayBuffer to Base64URL string.
- */
 function bufferToBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = "";
@@ -79,9 +61,6 @@ function bufferToBase64Url(buffer: ArrayBuffer): string {
   return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/**
- * Converts Base64URL string to ArrayBuffer.
- */
 function base64UrlToArrayBuffer(base64Url: string): ArrayBuffer {
   let base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
   while (base64.length % 4 !== 0) {
@@ -96,25 +75,16 @@ function base64UrlToArrayBuffer(base64Url: string): ArrayBuffer {
   return buffer;
 }
 
-/**
- * Helper to encode UTF-8 string to Base64URL.
- */
 function stringToBase64Url(str: string): string {
   const bytes = new TextEncoder().encode(str);
   return bufferToBase64Url(bytes.buffer);
 }
 
-/**
- * Helper to decode Base64URL to UTF-8 string.
- */
 function base64UrlToString(base64Url: string): string {
   const buffer = base64UrlToArrayBuffer(base64Url);
   return new TextDecoder().decode(buffer);
 }
 
-/**
- * Imports an HMAC-SHA256 CryptoKey using Web Crypto API.
- */
 async function getCryptoKey(secret: string): Promise<CryptoKey> {
   const enc = new TextEncoder();
   return globalThis.crypto.subtle.importKey(
@@ -126,27 +96,17 @@ async function getCryptoKey(secret: string): Promise<CryptoKey> {
   );
 }
 
-export interface AdminSessionPayload {
-  role: "admin";
-  issuedAt: number;
-  expiresAt: number;
-  boutiqueId: string;
-}
-
-/**
- * Creates an HMAC-SHA256 signed session token.
- * Output format: header.payload.signature
- */
 export async function createSignedSessionToken(
   payload: AdminSessionPayload,
-  secret = SERVER_SECURITY_CONFIG.sessionSecret
+  secret?: string
 ): Promise<string> {
+  const resolvedSecret = secret ?? SERVER_SECURITY_CONFIG.sessionSecret;
   const header = { alg: "HS256", typ: "JWT" };
   const encodedHeader = stringToBase64Url(JSON.stringify(header));
   const encodedPayload = stringToBase64Url(JSON.stringify(payload));
   const dataToSign = `${encodedHeader}.${encodedPayload}`;
 
-  const key = await getCryptoKey(secret);
+  const key = await getCryptoKey(resolvedSecret);
   const signatureBuffer = await globalThis.crypto.subtle.sign(
     "HMAC",
     key,
@@ -157,13 +117,9 @@ export async function createSignedSessionToken(
   return `${dataToSign}.${encodedSignature}`;
 }
 
-/**
- * Verifies an HMAC-SHA256 signed session token.
- * Validates cryptographic signature and expiration timestamp.
- */
 export async function verifySignedSessionToken(
   token: string,
-  secret = SERVER_SECURITY_CONFIG.sessionSecret
+  secret?: string
 ): Promise<{ valid: boolean; payload?: AdminSessionPayload; error?: string }> {
   if (!token || typeof token !== "string") {
     return { valid: false, error: "Token bulunamadı." };
@@ -178,7 +134,8 @@ export async function verifySignedSessionToken(
   const dataToVerify = `${encodedHeader}.${encodedPayload}`;
 
   try {
-    const key = await getCryptoKey(secret);
+    const resolvedSecret = secret ?? SERVER_SECURITY_CONFIG.sessionSecret;
+    const key = await getCryptoKey(resolvedSecret);
     const signatureBuffer = base64UrlToArrayBuffer(encodedSignature);
 
     const isValidSig = await globalThis.crypto.subtle.verify(
@@ -201,7 +158,7 @@ export async function verifySignedSessionToken(
     }
 
     return { valid: true, payload };
-  } catch (err) {
+  } catch {
     return { valid: false, error: "Token doğrulama hatası." };
   }
 }

@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import type { CustomerUser, Order, ReturnRequest } from "@/types";
-import { isAdminRequest } from "@/lib/crypto-auth";
+import { isAdminRequest } from "@/lib/admin-request";
 import { getAuthService, getSessionTokenFromRequest } from "@/lib/auth/runtime";
 import {
   findOrderByNumber,

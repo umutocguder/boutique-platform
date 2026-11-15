@@ -5,6 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getEnv } from "@/lib/runtime-env";
 import {
   buildPaytrBasketBase64,
   formatPaytrMerchantOid,
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
 
     // 1. LIVE / SANDBOX PAYTR IFRAME API (Step 1: get-token)
     if (isPaytrConfigured()) {
-      const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://missbetyy.com").replace(/\/+$/, "");
+      const baseUrl = (getEnv("NEXT_PUBLIC_SITE_URL") || "https://missbetyy.com").replace(/\/+$/, "");
       const merchantOkUrl = `${baseUrl}/checkout?orderNumber=${encodeURIComponent(displayOrderNumber)}&paymentStatus=paid`;
       const merchantFailUrl = `${baseUrl}/checkout?orderNumber=${encodeURIComponent(displayOrderNumber)}&paymentStatus=failed`;
 

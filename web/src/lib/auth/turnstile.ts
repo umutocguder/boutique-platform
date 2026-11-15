@@ -4,6 +4,8 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
+import { getEnv, isProductionEnvironment } from "../runtime-env.ts";
+
 export interface TurnstileVerifyResponse {
   success: boolean;
   challenge_ts?: string;
@@ -14,8 +16,8 @@ export interface TurnstileVerifyResponse {
 }
 
 export function isTurnstileConfigured(): boolean {
-  const secret = process.env.TURNSTILE_SECRET_KEY || process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
-  return typeof secret === "string" && secret.trim().length > 0;
+  const secret = getEnv("TURNSTILE_SECRET_KEY") || getEnv("CLOUDFLARE_TURNSTILE_SECRET_KEY");
+  return Boolean(secret);
 }
 
 export async function verifyTurnstile(
@@ -27,14 +29,17 @@ export async function verifyTurnstile(
     return false;
   }
 
-  const secret = (process.env.TURNSTILE_SECRET_KEY || process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY)?.trim();
+  const secret = getEnv("TURNSTILE_SECRET_KEY") || getEnv("CLOUDFLARE_TURNSTILE_SECRET_KEY");
 
-  // If secret key is not yet configured, allow gracefully to prevent site lockout during setup.
   if (!secret) {
-    if (process.env.NODE_ENV !== "production") {
-      console.warn("[Cloudflare Turnstile] TURNSTILE_SECRET_KEY is not configured; skipping verification in non-production/setup mode.");
+    if (!isProductionEnvironment()) {
+      console.warn(
+        "[Cloudflare Turnstile] TURNSTILE_SECRET_KEY is not configured; skipping verification in non-production/setup mode."
+      );
+      return true;
     }
-    return true;
+    console.error("[Cloudflare Turnstile] TURNSTILE_SECRET_KEY is missing in production (fail closed).");
+    return false;
   }
 
   try {
@@ -67,7 +72,9 @@ export async function verifyTurnstile(
     }
 
     if (expectedAction && data.action && data.action !== expectedAction) {
-      console.warn(`[Cloudflare Turnstile] Action mismatch: expected "${expectedAction}", got "${data.action}".`);
+      console.warn(
+        `[Cloudflare Turnstile] Action mismatch: expected "${expectedAction}", got "${data.action}".`
+      );
       return false;
     }
 

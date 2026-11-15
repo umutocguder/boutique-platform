@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import "./globals.css";
 import { CartProvider } from "@/context/cart-context";
 import { CustomerAuthProvider } from "@/context/customer-auth-context";
@@ -90,12 +89,6 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased min-h-screen">
-        {(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY) && (
-          <Script
-            src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-            strategy="afterInteractive"
-          />
-        )}
         <CustomerAuthProvider>
           <CartProvider>
             {children}

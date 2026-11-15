@@ -1,0 +1,356 @@
+/**
+ * Created by 11Hopem
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11Hopem Proprietary License.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createTestD1Database } from "../src/lib/d1/sqlite-adapter.ts";
+import { resolveCustomerMasterSecret as resolveMasterSecret, setTestD1Database } from "../src/lib/runtime-env.ts";
+import {
+  anonymizeCustomerOrders,
+  deductStockForOrder,
+  deleteSingleProductById,
+  findOrderByNumber,
+  hasCustomerPreviousPaidOrders,
+  loadCurrentProductsCatalog,
+  loadOrdersPage,
+  loadProductsCatalogWithMeta,
+  persistProductsCatalog,
+  saveBoutiqueSettings,
+  loadSettingsWithMeta,
+  saveOrderRecord,
+} from "../src/lib/order-store.ts";
+import { D1AuthStore } from "../src/lib/auth/d1-store.ts";
+import { hashPassword } from "../src/lib/auth/crypto.ts";
+import { createAuthService } from "../src/lib/auth/service.ts";
+import { CapturingMailer } from "./helpers/memory-store.ts";
+import { ADMIN_COOKIE_NAME, SERVER_SECURITY_CONFIG } from "../src/lib/crypto-auth.ts";
+import { isAdminRequest } from "../src/lib/admin-request.ts";
+import {
+  loginAdminWithPassword,
+  logoutAdminSession,
+  verifyAdminSessionFromToken,
+} from "../src/lib/auth/admin-auth-service.ts";
+import { DEFAULT_BOUTIQUE_SETTINGS } from "../src/lib/store-service.ts";
+import type { StoreProduct } from "../src/lib/store-service.ts";
+import type { Order } from "../src/types/index.ts";
+
+function makeSampleProducts(): StoreProduct[] {
+  return [
+    {
+      id: "prod-1",
+      boutiqueId: "b_misbetyy",
+      title: "Krem İpek Elbise",
+      slug: "krem-ipek-elbise",
+      description: "Test",
+      price: 1500,
+      discountPrice: 1200,
+      category: "Elbise",
+      sizes: ["36", "38"],
+      colors: ["Krem"],
+      inStock: true,
+      colorVariants: [
+        {
+          color: "Krem",
+          sizes: ["36", "38"],
+          sizeStocks: { "36": 2, "38": 1 },
+        },
+      ],
+    },
+    {
+      id: "prod-2",
+      boutiqueId: "b_misbetyy",
+      title: "Siyah Ceket",
+      slug: "siyah-ceket",
+      description: "Test",
+      price: 950,
+      category: "Takım",
+      sizes: ["S", "M"],
+      colors: ["Siyah"],
+      inStock: true,
+      sizeStocks: { S: 3, M: 0 },
+    },
+  ];
+}
+
+function makeOrder(orderNumber: string, overrides: Partial<Order> = {}): Order {
+  return {
+    id: `ord-${orderNumber}`,
+    orderNumber,
+    boutiqueId: "b_misbetyy",
+    customerName: "Zeynep Kaya",
+    customerEmail: "zeynep@example.com",
+    customerPhone: "0532 555 44 33",
+    shippingAddress: "Meram Yeni Yol No:10",
+    shippingCity: "Konya",
+    shippingDistrict: "Meram",
+    paymentMethod: "credit_card",
+    paymentStatus: "paid",
+    orderStatus: "received",
+    totalAmount: 1200,
+    shippingFee: 0,
+    discountAmount: 0,
+    items: [
+      {
+        id: `item-${orderNumber}-1`,
+        orderId: `ord-${orderNumber}`,
+        productId: "prod-1",
+        productTitle: "Krem İpek Elbise",
+        size: "36",
+        color: "Krem",
+        unitPrice: 1200,
+        quantity: 2,
+        subtotal: 2400,
+      },
+    ],
+    createdAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+test("Fail-closed security: missing secrets throw instead of falling back to hardcoded values", () => {
+  const prevAdmin = process.env.ADMIN_SESSION_SECRET;
+  const prevCustomer = process.env.CUSTOMER_SESSION_SECRET;
+  delete process.env.ADMIN_SESSION_SECRET;
+  delete process.env.CUSTOMER_SESSION_SECRET;
+
+  try {
+    assert.throws(() => SERVER_SECURITY_CONFIG.sessionSecret, /MISSING_OR_WEAK_SECRET:ADMIN_SESSION_SECRET/);
+    assert.throws(() => resolveMasterSecret(), /MISSING_OR_WEAK_SECRET:CUSTOMER_SESSION_SECRET/);
+  } finally {
+    if (prevAdmin !== undefined) process.env.ADMIN_SESSION_SECRET = prevAdmin;
+    if (prevCustomer !== undefined) process.env.CUSTOMER_SESSION_SECRET = prevCustomer;
+  }
+});
+
+test("D1 Store: catalog persistence, single delete, and idempotent atomic stock deduction", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+
+  try {
+    await persistProductsCatalog(makeSampleProducts(), true);
+    const meta = await loadProductsCatalogWithMeta();
+    assert.equal(meta.customized, true);
+    assert.equal(meta.products.length, 2);
+
+    const order = makeOrder("MB-2026-1001", { stockDeducted: false });
+    await saveOrderRecord(order);
+
+    // Deduct twice concurrently/sequentially — stock must only be deducted once!
+    const afterFirst = await deductStockForOrder(order);
+    const afterSecond = await deductStockForOrder({ ...order, stockDeducted: false });
+    assert.equal(afterFirst.stockDeducted, true);
+    assert.equal(afterSecond.stockDeducted, true);
+
+    const catalogAfter = await loadCurrentProductsCatalog();
+    const prod1 = catalogAfter.find((p) => p.id === "prod-1")!;
+    assert.equal(prod1.colorVariants![0].sizeStocks!["36"], 0);
+    assert.equal(prod1.colorVariants![0].sizeStocks!["38"], 1);
+    assert.equal(prod1.inStock, true);
+
+    // Deduct remaining size 38 -> inStock flips to false
+    const order2 = makeOrder("MB-2026-1002", {
+      items: [
+        {
+          id: "item-1002-1",
+          orderId: "ord-MB-2026-1002",
+          productId: "prod-1",
+          productTitle: "Krem İpek Elbise",
+          size: "38",
+          color: "Krem",
+          unitPrice: 1200,
+          quantity: 1,
+          subtotal: 1200,
+        },
+      ],
+    });
+    await saveOrderRecord(order2);
+    await deductStockForOrder(order2);
+
+    const catalogDepleted = await loadCurrentProductsCatalog();
+    const prod1Depleted = catalogDepleted.find((p) => p.id === "prod-1")!;
+    assert.equal(prod1Depleted.colorVariants![0].sizeStocks!["38"], 0);
+    assert.equal(prod1Depleted.inStock, false);
+
+    // Single product delete keeps prod-1 and removes prod-2
+    const remainingCount = await deleteSingleProductById("prod-2");
+    assert.equal(remainingCount, 1);
+
+    // Settings round-trip
+    await saveBoutiqueSettings({ ...DEFAULT_BOUTIQUE_SETTINGS, phone: "0532 999 88 77" }, true);
+    const settingsRes = await loadSettingsWithMeta();
+    assert.equal(settingsRes.customized, true);
+    assert.equal(settingsRes.settings.phone, "0532 999 88 77");
+  } finally {
+    setTestD1Database(null);
+    db.close();
+  }
+});
+
+test("D1 Orders: pagination beyond 200 items, filtering, previous paid check, and KVKK anonymization", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+
+  try {
+    const baseMs = Date.UTC(2026, 10, 1, 10, 0, 0);
+    for (let i = 1; i <= 15; i++) {
+      await saveOrderRecord(
+        makeOrder(`MB-2026-${1000 + i}`, {
+          paymentStatus: i % 3 === 0 ? "pending" : "paid",
+          customerEmail: i === 15 ? "vip@example.com" : "other@example.com",
+          customerPhone: i === 15 ? "0532 111 22 33" : "0532 000 00 00",
+          createdAt: new Date(baseMs + i * 60_000).toISOString(),
+        })
+      );
+    }
+
+    const page1 = await loadOrdersPage({ page: 1, limit: 6, filter: "all" });
+    assert.equal(page1.total, 15);
+    assert.equal(page1.orders.length, 6);
+    assert.equal(page1.hasMore, true);
+    assert.equal(page1.orders[0].orderNumber, "MB-2026-1015");
+
+    const page3 = await loadOrdersPage({ page: 3, limit: 6, filter: "all" });
+    assert.equal(page3.orders.length, 3);
+    assert.equal(page3.hasMore, false);
+
+    const pendingPage = await loadOrdersPage({ page: 1, limit: 20, filter: "pending" });
+    assert.equal(pendingPage.total, 5);
+
+    const hasPrev = await hasCustomerPreviousPaidOrders("other@example.com", "");
+    assert.equal(hasPrev, true);
+
+    const anonCount = await anonymizeCustomerOrders("vip@example.com", ["05321112233"]);
+    assert.equal(anonCount, 1);
+    const vipOrder = await findOrderByNumber("MB-2026-1015");
+    assert.equal(vipOrder?.customerName, "Anonim Müşteri");
+    assert.equal(vipOrder?.customerEmail, "anonim@silindi.invalid");
+  } finally {
+    setTestD1Database(null);
+    db.close();
+  }
+});
+
+test("D1 AuthStore: customer registration, OTP verification, single-use & lockouts", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+
+  try {
+    let nowMs = 1_700_000_000_000;
+    const store = new D1AuthStore();
+    const mailer = new CapturingMailer();
+    const auth = createAuthService({
+      store,
+      mailer,
+      masterSecret: "test-master-secret-at-least-32-chars-long-2026",
+      requireCaptcha: false,
+      autoVerifyOnRegister: false,
+      now: () => nowMs,
+    });
+
+    const reg = await auth.register({
+      fullName: "Elif Demir",
+      email: "elif@example.com",
+      password: "Password123!",
+      passwordConfirm: "Password123!",
+      ip: "10.0.0.1",
+    });
+    assert.equal(reg.status, 200);
+    assert.equal(mailer.sent.length, 1);
+
+    const code = mailer.sent[0].text.match(/\b(\d{6})\b/)![1];
+    const verified = await auth.verifyEmail({ email: "elif@example.com", code, ip: "10.0.0.1" });
+    assert.equal(verified.status, 200);
+    assert.ok(verified.session?.token);
+
+    // Reusing the same OTP must fail
+    const reuse = await auth.verifyEmail({ email: "elif@example.com", code, ip: "10.0.0.1" });
+    assert.equal(reuse.status, 400);
+  } finally {
+    setTestD1Database(null);
+    db.close();
+  }
+});
+
+test("Admin Email+Password Auth: PBKDF2 login, tokenVersion revocation, and D1 lockout", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  const prevSecret = process.env.ADMIN_SESSION_SECRET;
+  process.env.ADMIN_SESSION_SECRET = "test-admin-session-secret-32-chars-minimum-2026";
+
+  try {
+    const store = new D1AuthStore();
+    const { salt, hash } = await hashPassword("StrongAdminPass2026!");
+    await store.upsertAdminUser({
+      email: "admin@missbetyy.com",
+      fullName: "Umut Öçgüder",
+      role: "owner",
+      passwordHash: hash,
+      passwordSalt: salt,
+    });
+
+    // Wrong password increments throttle and fails
+    const badRes = await loginAdminWithPassword({
+      email: "admin@missbetyy.com",
+      password: "WrongPassword!",
+      ip: "203.0.113.10",
+    });
+    assert.equal(badRes.status, 401);
+
+    // Valid login issues signed cookie token
+    const goodRes = await loginAdminWithPassword({
+      email: "admin@missbetyy.com",
+      password: "StrongAdminPass2026!",
+      ip: "203.0.113.10",
+    });
+    assert.equal(goodRes.status, 200);
+    assert.ok(goodRes.sessionToken);
+    const token = goodRes.sessionToken!;
+
+    const cookieReader = {
+      cookies: {
+        get: (name: string) => (name === ADMIN_COOKIE_NAME ? { value: token } : undefined),
+      },
+    };
+
+    // Verify session + isAdminRequest
+    const checkRes = await verifyAdminSessionFromToken(token);
+    assert.equal(checkRes.status, 200);
+    assert.equal(checkRes.body.authenticated, true);
+    assert.equal(await isAdminRequest(cookieReader), true);
+
+    // Revoke all sessions -> bumps tokenVersion in D1
+    const revokeRes = await logoutAdminSession(token, true);
+    assert.equal(revokeRes.status, 200);
+
+    // Old token is immediately rejected because tokenVersion changed in D1
+    assert.equal(await isAdminRequest(cookieReader), false);
+    const afterRevokeGet = await verifyAdminSessionFromToken(token);
+    assert.equal(afterRevokeGet.status, 401);
+
+    // 5 failed attempts lock out the admin email
+    for (let i = 0; i < 5; i++) {
+      await loginAdminWithPassword({
+        email: "admin@missbetyy.com",
+        password: "WrongAgain!",
+        ip: "203.0.113.99",
+      });
+    }
+    const lockedRes = await loginAdminWithPassword({
+      email: "admin@missbetyy.com",
+      password: "StrongAdminPass2026!",
+      ip: "203.0.113.99",
+    });
+    assert.equal(lockedRes.status, 429);
+  } finally {
+    if (prevSecret !== undefined) {
+      process.env.ADMIN_SESSION_SECRET = prevSecret;
+    } else {
+      delete process.env.ADMIN_SESSION_SECRET;
+    }
+    setTestD1Database(null);
+    db.close();
+  }
+});

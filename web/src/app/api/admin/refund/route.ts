@@ -5,7 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminRequest } from "@/lib/crypto-auth";
+import { isAdminRequest } from "@/lib/admin-request";
 import { requestPaytrRefund, formatPaytrMerchantOid } from "@/lib/payment-service";
 import { findOrderByNumber, saveOrderRecord } from "@/lib/order-store";
 import { sendOrderRefundedEmail } from "@/lib/order-mailer";

@@ -85,14 +85,18 @@ const SIZE_PRESETS = [
 export default function AdminPage() {
   // Gatekeeper state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [pinInput, setPinInput] = useState<string>("");
-  const [showPin, setShowPin] = useState<boolean>(false);
-  const [pinError, setPinError] = useState<string>("");
-  const [isSubmittingPin, setIsSubmittingPin] = useState<boolean>(false);
+  const [adminEmailInput, setAdminEmailInput] = useState<string>("");
+  const [adminPasswordInput, setAdminPasswordInput] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string>("");
+  const [isSubmittingAuth, setIsSubmittingAuth] = useState<boolean>(false);
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "telemetry">("orders");
   const [orders, setOrders] = useState<any[]>([]);
+  const [ordersTotal, setOrdersTotal] = useState<number>(0);
+  const [ordersPage, setOrdersPage] = useState<number>(1);
+  const [hasMoreOrders, setHasMoreOrders] = useState<boolean>(false);
   const [isLoadingOrders, setIsLoadingOrders] = useState<boolean>(false);
   const [orderFilter, setOrderFilter] = useState<"all" | "paid" | "returns" | "refunded" | "pending" | "cancelled">("all");
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
@@ -379,6 +383,7 @@ export default function AdminPage() {
         .then((data) => {
           if (data.authenticated) {
             setIsAuthenticated(true);
+            loadOrders(1);
           }
         })
         .catch(() => {});
@@ -396,17 +401,20 @@ export default function AdminPage() {
         }
       });
       setTelemetryLogs(logger.getRecentLogs(50));
-      loadOrders();
     }
   }, []);
 
-  const loadOrders = async () => {
+  const loadOrders = async (page = 1, append = false) => {
     setIsLoadingOrders(true);
     try {
-      const res = await fetch("/api/orders");
+      const res = await fetch(`/api/orders?page=${page}&limit=50`);
+      if (!res.ok) return;
       const data = await res.json();
-      if (data.orders) {
-        setOrders(data.orders);
+      if (Array.isArray(data.orders)) {
+        setOrders((prev) => (append ? [...prev, ...data.orders] : data.orders));
+        setOrdersTotal(typeof data.total === "number" ? data.total : data.orders.length);
+        setOrdersPage(typeof data.page === "number" ? data.page : page);
+        setHasMoreOrders(Boolean(data.hasMore));
       }
     } catch {}
     finally {
@@ -512,32 +520,36 @@ export default function AdminPage() {
     }
   };
 
-  // 2. PIN Verification handler via Server Auth API (Rate limited & HttpOnly cookie)
-  const handlePinSubmit = async (e: React.FormEvent) => {
+  // 2. Admin Email + Password Verification via Server Auth API (D1 + PBKDF2 + Rate limited HttpOnly cookie)
+  const handleAdminLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPinError("");
-    setIsSubmittingPin(true);
+    setAuthError("");
+    setIsSubmittingAuth(true);
 
     try {
       const res = await fetch("/api/admin/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: pinInput.trim() }),
+        body: JSON.stringify({
+          email: adminEmailInput.trim(),
+          password: adminPasswordInput,
+        }),
       });
 
       const data = await res.json();
       if (res.ok && data.success) {
         setIsAuthenticated(true);
-        setPinInput("");
-        setPinError("");
+        setAdminPasswordInput("");
+        setAuthError("");
         logger.trackAdminAction("ADMIN_LOGIN_SUCCESS");
+        loadOrders(1);
       } else {
-        setPinError(data.error || "Hatalı PIN kodu!");
+        setAuthError(data.error || "E-posta veya parola hatalı!");
       }
     } catch {
-      setPinError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+      setAuthError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
     } finally {
-      setIsSubmittingPin(false);
+      setIsSubmittingAuth(false);
     }
   };
 
@@ -750,7 +762,7 @@ export default function AdminPage() {
     setTimeout(() => setSaveSuccessMsg(""), 4000);
   };
 
-  // ================= PIN LOCK SCREEN =================
+  // ================= ADMIN LOGIN SCREEN =================
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-stone-950 flex flex-col items-center justify-center p-4 text-white">
@@ -766,18 +778,40 @@ export default function AdminPage() {
             Güvenli Yönetim Masası • Yetkili Girişi
           </p>
 
-          <form onSubmit={handlePinSubmit} className="mt-6 space-y-4">
+          <form onSubmit={handleAdminLoginSubmit} className="mt-6 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-300 mb-2">
+                Yönetici E-posta Adresi
+              </label>
+              <div className="relative flex items-center">
+                <div className="absolute left-4 text-amber-500/80 pointer-events-none flex items-center justify-center">
+                  <User className="w-4 h-4" />
+                </div>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={adminEmailInput}
+                  onChange={(e) => setAdminEmailInput(e.target.value)}
+                  placeholder="yonetici@missbetyy.com"
+                  disabled={isSubmittingAuth}
+                  className="w-full text-sm py-3 pl-11 pr-4 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+                  autoFocus
+                />
+              </div>
+            </div>
+
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className="block text-xs font-semibold text-stone-300">
-                  Yönetici PIN Kodu
+                  Yönetici Parolası
                 </label>
                 <button
                   type="button"
-                  onClick={() => setShowPin(!showPin)}
+                  onClick={() => setShowPassword(!showPassword)}
                   className="text-stone-400 hover:text-stone-200 text-[11px] flex items-center gap-1 transition-colors"
                 >
-                  {showPin ? (
+                  {showPassword ? (
                     <>
                       <EyeOff className="w-3.5 h-3.5" />
                       <span>Gizle</span>
@@ -793,34 +827,34 @@ export default function AdminPage() {
 
               <div className="relative flex items-center">
                 <div className="absolute left-4 text-amber-500/80 pointer-events-none flex items-center justify-center">
-                  <Lock className="w-5 h-5" />
+                  <Lock className="w-4 h-4" />
                 </div>
                 <input
-                  type={showPin ? "text" : "password"}
-                  maxLength={16}
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  placeholder={showPin ? "2026" : "••••"}
-                  disabled={isSubmittingPin}
-                  className="w-full text-center tracking-widest text-2xl py-3 pl-12 pr-4 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
-                  autoFocus
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={adminPasswordInput}
+                  onChange={(e) => setAdminPasswordInput(e.target.value)}
+                  placeholder="••••••••••••"
+                  disabled={isSubmittingAuth}
+                  className="w-full text-sm py-3 pl-11 pr-4 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
                 />
               </div>
             </div>
 
-            {pinError && (
+            {authError && (
               <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs text-center flex items-center justify-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{pinError}</span>
+                <span>{authError}</span>
               </div>
             )}
 
             <button
               type="submit"
-              disabled={isSubmittingPin || !pinInput.trim()}
+              disabled={isSubmittingAuth || !adminEmailInput.trim() || !adminPasswordInput}
               className="w-full bg-amber-500 hover:bg-amber-400 disabled:bg-stone-700 disabled:text-stone-400 text-stone-950 font-bold py-3 rounded-xl text-sm transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
             >
-              {isSubmittingPin ? (
+              {isSubmittingAuth ? (
                 <>
                   <div className="w-4 h-4 border-2 border-stone-950 border-t-transparent rounded-full animate-spin" />
                   <span>Doğrulanıyor...</span>
@@ -843,10 +877,10 @@ export default function AdminPage() {
             <div className="mt-6 pt-5 border-t border-stone-800/80 space-y-2">
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-emerald-400 font-medium">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>256-bit Kriptografik Oturum Koruması</span>
+                <span>PBKDF2 & HMAC-SHA256 Oturum Koruması</span>
               </div>
               <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-                5 hatalı denemede otomatik IP kilidi uygulanır. Yönetici işlemleri doğrudan tarayıcınızda ve şifreli oturumunuzda korunur; harici backend/sunucu veri sızıntılarına karşı tam korumalıdır.
+                5 hatalı denemede otomatik IP ve hesap kilidi uygulanır. Oturumlar HttpOnly imzalı çerez ve veritabanı sürüm doğrulaması ile korunur.
               </p>
             </div>
           </form>
@@ -872,7 +906,7 @@ export default function AdminPage() {
                   Yönetim Masası
                 </span>
               </h1>
-              <p className="text-[11px] text-stone-400">Google Cloud / Firebase Entegre</p>
+              <p className="text-[11px] text-stone-400">Cloudflare D1 SQL + Firebase Telemetri</p>
             </div>
           </div>
 
@@ -2908,7 +2942,7 @@ export default function AdminPage() {
                 </div>
 
                 <button
-                  onClick={loadOrders}
+                  onClick={() => { void loadOrders(); }}
                   disabled={isLoadingOrders}
                   className="bg-stone-900 hover:bg-stone-800 text-white px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
                 >
@@ -3259,6 +3293,21 @@ export default function AdminPage() {
                         </div>
                       );
                     })}
+                    {hasMoreOrders && (
+                      <div className="pt-2 flex items-center justify-between text-xs text-stone-500">
+                        <span>
+                          Gösterilen: {orders.length} / {ordersTotal} sipariş
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => loadOrders(ordersPage + 1, true)}
+                          disabled={isLoadingOrders}
+                          className="bg-stone-900 hover:bg-stone-800 text-white font-semibold px-4 py-2 rounded-xl text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          {isLoadingOrders ? "Yükleniyor..." : "Daha Fazla Sipariş Yükle"}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })()}

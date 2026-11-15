@@ -4,6 +4,7 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
+import { runWithWorkerContext, type WorkerRuntimeBindings } from "../../src/lib/runtime-env.ts";
 import { NextRequest } from "./next-server-shim.ts";
 import * as adminAuthRoute from "../../src/app/api/admin/auth/route.ts";
 import * as adminRefundRoute from "../../src/app/api/admin/refund/route.ts";
@@ -26,34 +27,36 @@ import * as paymentTokenRoute from "../../src/app/api/payment/token/route.ts";
 import * as productsRoute from "../../src/app/api/products/route.ts";
 import * as settingsRoute from "../../src/app/api/settings/route.ts";
 
+type RouteHandler = (req: NextRequest) => Promise<Response>;
+
 type RouteModule = {
-  GET?: (req: any) => Promise<Response>;
-  POST?: (req: any) => Promise<Response>;
-  PATCH?: (req: any) => Promise<Response>;
-  DELETE?: (req: any) => Promise<Response>;
+  GET?: RouteHandler;
+  POST?: RouteHandler;
+  PATCH?: RouteHandler;
+  DELETE?: RouteHandler;
 };
 
 const API_ROUTES: Record<string, RouteModule> = {
-  "/api/admin/auth": adminAuthRoute,
-  "/api/admin/refund": adminRefundRoute,
-  "/api/auth/address": authAddressRoute,
-  "/api/auth/captcha": authCaptchaRoute,
-  "/api/auth/forgot-password": authForgotPasswordRoute,
-  "/api/auth/login": authLoginRoute,
-  "/api/auth/logout": authLogoutRoute,
-  "/api/auth/me": authMeRoute,
-  "/api/auth/otp": authOtpRoute,
-  "/api/auth/register": authRegisterRoute,
-  "/api/auth/resend-code": authResendCodeRoute,
-  "/api/auth/reset-password": authResetPasswordRoute,
-  "/api/auth/verify-email": authVerifyEmailRoute,
-  "/api/coupons/validate": couponsValidateRoute,
-  "/api/orders/return-request": ordersReturnRequestRoute,
-  "/api/orders": ordersRoute,
-  "/api/payment/callback": paymentCallbackRoute,
-  "/api/payment/token": paymentTokenRoute,
-  "/api/products": productsRoute,
-  "/api/settings": settingsRoute,
+  "/api/admin/auth": adminAuthRoute as unknown as RouteModule,
+  "/api/admin/refund": adminRefundRoute as unknown as RouteModule,
+  "/api/auth/address": authAddressRoute as unknown as RouteModule,
+  "/api/auth/captcha": authCaptchaRoute as unknown as RouteModule,
+  "/api/auth/forgot-password": authForgotPasswordRoute as unknown as RouteModule,
+  "/api/auth/login": authLoginRoute as unknown as RouteModule,
+  "/api/auth/logout": authLogoutRoute as unknown as RouteModule,
+  "/api/auth/me": authMeRoute as unknown as RouteModule,
+  "/api/auth/otp": authOtpRoute as unknown as RouteModule,
+  "/api/auth/register": authRegisterRoute as unknown as RouteModule,
+  "/api/auth/resend-code": authResendCodeRoute as unknown as RouteModule,
+  "/api/auth/reset-password": authResetPasswordRoute as unknown as RouteModule,
+  "/api/auth/verify-email": authVerifyEmailRoute as unknown as RouteModule,
+  "/api/coupons/validate": couponsValidateRoute as unknown as RouteModule,
+  "/api/orders/return-request": ordersReturnRequestRoute as unknown as RouteModule,
+  "/api/orders": ordersRoute as unknown as RouteModule,
+  "/api/payment/callback": paymentCallbackRoute as unknown as RouteModule,
+  "/api/payment/token": paymentTokenRoute as unknown as RouteModule,
+  "/api/products": productsRoute as unknown as RouteModule,
+  "/api/settings": settingsRoute as unknown as RouteModule,
 };
 
 function applySecurityHeaders(response: Response, pathname: string): Response {
@@ -77,71 +80,78 @@ function applySecurityHeaders(response: Response, pathname: string): Response {
   });
 }
 
-export default {
-  async fetch(request: Request, env: Record<string, any>): Promise<Response> {
-    const g = globalThis as any;
-    if (!g.process) {
-      g.process = { env: {} };
-    } else if (!g.process.env) {
-      g.process.env = {};
-    }
-    for (const [k, v] of Object.entries(env || {})) {
-      if (typeof v === "string") {
-        g.process.env[k] = v;
-      }
-    }
+async function handleRequest(request: Request, env: WorkerRuntimeBindings): Promise<Response> {
+  const url = new URL(request.url);
+  const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
-    const url = new URL(request.url);
-    const pathname = url.pathname.replace(/\/+$/, "") || "/";
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    const homeUrl = new URL("/", request.url);
+    return applySecurityHeaders(
+      new Response(null, {
+        status: 307,
+        headers: { Location: String(homeUrl) },
+      }),
+      pathname
+    );
+  }
 
-    // 1. Block public /admin path with 307 redirect to home
-    if (pathname === "/admin" || pathname.startsWith("/admin/")) {
-      const homeUrl = new URL("/", request.url);
+  const routeModule = API_ROUTES[pathname];
+  if (routeModule) {
+    const method = request.method.toUpperCase() as keyof RouteModule;
+    const handler = routeModule[method];
+    if (!handler) {
       return applySecurityHeaders(
-        new Response(null, {
-          status: 307,
-          headers: { Location: String(homeUrl) },
+        new Response(JSON.stringify({ error: "Method Not Allowed" }), {
+          status: 405,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
         }),
         pathname
       );
     }
 
-    // 2. Handle Server API Routes
-    const routeModule = API_ROUTES[pathname];
-    if (routeModule) {
-      const method = request.method.toUpperCase() as keyof RouteModule;
-      const handler = routeModule[method];
-      if (!handler) {
-        return applySecurityHeaders(
-          new Response(JSON.stringify({ error: "Method Not Allowed" }), {
-            status: 405,
-            headers: { "Content-Type": "application/json" },
-          }),
-          pathname
-        );
-      }
+    const nextReq = new NextRequest(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+      // @ts-expect-error duplex required by Fetch Request stream body in Workers
+      duplex: "half",
+    });
 
-      const nextReq = new NextRequest(request.url, {
-        method: request.method,
-        headers: request.headers,
-        body:
-          request.method === "GET" || request.method === "HEAD"
-            ? undefined
-            : request.body,
-        // @ts-ignore
-        duplex: "half",
-      });
-
+    try {
       const apiResp = await handler(nextReq);
       return applySecurityHeaders(apiResp, pathname);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Internal Server Error";
+      const isConfigErr =
+        msg.startsWith("D1_BINDING_MISSING") || msg.startsWith("MISSING_OR_WEAK_SECRET");
+      console.error(`[Worker API Error] ${method} ${pathname}:`, msg);
+      return applySecurityHeaders(
+        new Response(
+          JSON.stringify({
+            error: isConfigErr
+              ? "Sunucu yapılandırması eksik veya veritabanı bağlantısı kurulamadı."
+              : "Sunucu hatası oluştu.",
+          }),
+          {
+            status: isConfigErr ? 503 : 500,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          }
+        ),
+        pathname
+      );
     }
+  }
 
-    // 3. Delegate static pages & assets to Cloudflare Pages ASSETS
-    if (env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
-      const assetResp = await env.ASSETS.fetch(request);
-      return applySecurityHeaders(assetResp, pathname);
-    }
+  if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
+    const assetResp = await env.ASSETS.fetch(request);
+    return applySecurityHeaders(assetResp, pathname);
+  }
 
-    return new Response("Not Found", { status: 404 });
+  return new Response("Not Found", { status: 404 });
+}
+
+export default {
+  async fetch(request: Request, env: WorkerRuntimeBindings): Promise<Response> {
+    return runWithWorkerContext(env, () => handleRequest(request, env));
   },
 };

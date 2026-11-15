@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPaytrCallbackHash } from "@/lib/payment-service";
+import { getEnv } from "@/lib/runtime-env";
 import {
   deductStockForOrder,
   findOrderByNumber,
@@ -49,8 +50,8 @@ export async function POST(request: NextRequest) {
       } catch {}
     }
 
-    const merchantKey = process.env.PAYTR_MERCHANT_KEY?.trim();
-    const merchantSalt = process.env.PAYTR_MERCHANT_SALT?.trim();
+    const merchantKey = getEnv("PAYTR_MERCHANT_KEY");
+    const merchantSalt = getEnv("PAYTR_MERCHANT_SALT");
 
     if (!merchantKey || !merchantSalt) {
       return NextResponse.json(

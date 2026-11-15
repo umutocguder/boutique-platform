@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CustomerUser, Order, OrderItem } from "@/types";
 import { verifyCartPrices } from "@/lib/payment-service";
-import { isAdminRequest } from "@/lib/crypto-auth";
+import { isAdminRequest } from "@/lib/admin-request";
 import { encryptSensitiveField } from "@/lib/auth/crypto";
 import {
   getAuthService,
@@ -18,11 +18,13 @@ import {
   deductStockForOrder,
   findOrderByNumber,
   hasCustomerPreviousPaidOrders,
-  loadAllOrders,
   loadCurrentProductsCatalog,
   loadCurrentSettings,
+  loadOrdersForCustomer,
+  loadOrdersPage,
   saveOrderRecord,
 } from "@/lib/order-store";
+import type { OrdersPageQuery } from "@/lib/order-store";
 import { sendOrderConfirmationEmail, sendOrderShippedEmail } from "@/lib/order-mailer";
 
 const UNAUTHORIZED_RESPONSE = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -48,26 +50,11 @@ export async function GET(request: NextRequest) {
       return UNAUTHORIZED_RESPONSE();
     }
 
-    const allOrders = await loadAllOrders();
-    const customerEmail = (customer.email || "").trim().toLowerCase();
-    const savedPhones = new Set(
-      (customer.savedAddresses || [])
-        .map((addr) => normalizePhoneDigits(addr.phone))
-        .filter((digits) => digits.length === 10)
-    );
+    const savedPhones = (customer.savedAddresses || [])
+      .map((addr) => addr.phone)
+      .filter((p): p is string => Boolean(p));
 
-    const customerOrders = allOrders.filter((order) => {
-      const orderEmail = (order.customerEmail || "").trim().toLowerCase();
-      if (customerEmail && orderEmail && orderEmail === customerEmail) {
-        return true;
-      }
-      const orderPhoneDigits = normalizePhoneDigits(order.customerPhone);
-      if (orderPhoneDigits.length === 10 && savedPhones.has(orderPhoneDigits)) {
-        return true;
-      }
-      return false;
-    });
-
+    const customerOrders = await loadOrdersForCustomer(customer.email, savedPhones);
     return NextResponse.json({ orders: customerOrders.map(sanitizeOrderForClient) });
   }
 
@@ -82,8 +69,25 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ order: sanitizeOrderForClient(order) });
   }
 
-  const orders = await loadAllOrders();
-  return NextResponse.json({ orders: orders.map(sanitizeOrderForClient) });
+  const page = Math.max(1, Number(searchParams.get("page") || "1") || 1);
+  const limit = Math.min(200, Math.max(1, Number(searchParams.get("limit") || "50") || 50));
+  const filterParam = searchParams.get("filter") as OrdersPageQuery["filter"] | null;
+  const search = searchParams.get("q") || undefined;
+
+  const result = await loadOrdersPage({
+    page,
+    limit,
+    filter: filterParam || "all",
+    search,
+  });
+
+  return NextResponse.json({
+    orders: result.orders.map(sanitizeOrderForClient),
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
+    hasMore: result.hasMore,
+  });
 }
 
 export async function POST(request: NextRequest) {

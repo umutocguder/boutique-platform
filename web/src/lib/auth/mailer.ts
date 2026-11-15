@@ -6,7 +6,8 @@
 
 import crypto from "node:crypto";
 import tls from "node:tls";
-import { firestoreSetDoc, isFirestoreConfigured } from "../firestore-rest.ts";
+import { getD1Database, getEnv, isCloudflareWorkerRuntime } from "../runtime-env.ts";
+import { randomId } from "./crypto.ts";
 import type { MailMessage, Mailer } from "./types.ts";
 
 export function computeMailRelaySignature(to: string, subject: string, text: string, secret: string): string {
@@ -14,13 +15,8 @@ export function computeMailRelaySignature(to: string, subject: string, text: str
 }
 
 export function isLiveEmailProviderConfigured(): boolean {
-  const hasResend = Boolean(process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim().length > 0);
-  const hasSmtp = Boolean(
-    process.env.SMTP_USER &&
-      process.env.SMTP_USER.trim().length > 0 &&
-      process.env.SMTP_PASS &&
-      process.env.SMTP_PASS.trim().length > 0
-  );
+  const hasResend = Boolean(getEnv("RESEND_API_KEY"));
+  const hasSmtp = Boolean(getEnv("SMTP_USER") && getEnv("SMTP_PASS"));
   return hasResend || hasSmtp;
 }
 
@@ -92,7 +88,9 @@ async function sendViaSmtpTls(params: {
     const fail = (err: Error) => {
       try {
         socket.destroy();
-      } catch {}
+      } catch {
+        // Ignore socket cleanup failures
+      }
       reject(err);
     };
 
@@ -155,72 +153,43 @@ async function sendViaSmtpTls(params: {
   });
 }
 
+async function recordOutboxEvent(params: {
+  recipient: string;
+  subject: string;
+  status: "sent" | "failed";
+  provider: string;
+  errorMessage?: string;
+}): Promise<void> {
+  try {
+    const db = await getD1Database();
+    await db
+      .prepare(
+        `INSERT INTO mail_outbox (id, recipient, subject, status, provider, error_message, sent_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        `mail-${randomId(8)}`,
+        params.recipient,
+        params.subject,
+        params.status,
+        params.provider,
+        params.errorMessage ?? null,
+        Date.now()
+      )
+      .run();
+  } catch (err) {
+    console.error("[Mailer] Failed to record outbox audit entry:", err);
+  }
+}
+
 export class ProductionMailer implements Mailer {
   async send(message: MailMessage, options?: { skipRelay?: boolean }): Promise<void> {
     const normalizedTo = message.to.trim().toLowerCase();
 
-    const codeMatch = message.text.match(/\b(\d{6})\b/);
-    if (isFirestoreConfigured()) {
-      try {
-        await firestoreSetDoc("misbetyy_mail_outbox", `outbox_${normalizedTo.replace(/[^a-z0-9]/g, "_")}`, {
-          to: normalizedTo,
-          subject: message.subject,
-          code: codeMatch ? codeMatch[1] : null,
-          sentAt: Date.now(),
-        });
-      } catch {}
-    }
-
-    const smtpUser = process.env.SMTP_USER?.trim();
-    const smtpPass = process.env.SMTP_PASS?.trim().replace(/\s+/g, "");
-    if (smtpUser && smtpPass) {
-      const smtpHost = process.env.SMTP_HOST?.trim() || "smtp.gmail.com";
-      const smtpPort = Number(process.env.SMTP_PORT || "465");
-      const fromName = process.env.MAIL_FROM_NAME?.trim() || "Miss Betyy Butik";
-      const fromEmail = process.env.MAIL_FROM_EMAIL?.trim() || smtpUser;
-
-      try {
-        await sendViaSmtpTls({
-          host: smtpHost,
-          port: smtpPort,
-          user: smtpUser,
-          pass: smtpPass,
-          fromName,
-          fromEmail,
-          to: normalizedTo,
-          subject: message.subject,
-          text: message.text,
-          html: message.html,
-        });
-        return;
-      } catch (smtpError) {
-        if (options?.skipRelay) {
-          throw smtpError;
-        }
-        const signature = computeMailRelaySignature(normalizedTo, message.subject, message.text, smtpPass);
-        const relayUrl = process.env.MAIL_RELAY_URL?.trim() || "https://missbetyy.com/api/auth/otp";
-        const relayRes = await fetch(relayUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "relay_mail",
-            to: normalizedTo,
-            subject: message.subject,
-            text: message.text,
-            html: message.html,
-            signature,
-          }),
-        });
-        if (!relayRes.ok) {
-          throw smtpError;
-        }
-        return;
-      }
-    }
-
-    const resendKey = process.env.RESEND_API_KEY?.trim();
+    // 1. Prefer HTTP-based Resend API (works natively in Cloudflare Workers & Node.js)
+    const resendKey = getEnv("RESEND_API_KEY");
     if (resendKey) {
-      const fromAddress = process.env.MAIL_FROM?.trim() || "Miss Betyy Butik <bildirim@missbetyy.com>";
+      const fromAddress = getEnv("MAIL_FROM") || "Miss Betyy Butik <bildirim@missbetyy.com>";
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -237,11 +206,110 @@ export class ProductionMailer implements Mailer {
       });
 
       if (!response.ok) {
+        await recordOutboxEvent({
+          recipient: normalizedTo,
+          subject: message.subject,
+          status: "failed",
+          provider: "resend",
+          errorMessage: `RESEND_HTTP_${response.status}`,
+        });
         throw new Error(`RESEND_HTTP_${response.status}`);
       }
+
+      await recordOutboxEvent({
+        recipient: normalizedTo,
+        subject: message.subject,
+        status: "sent",
+        provider: "resend",
+      });
       return;
     }
 
+    // 2. External Mail Relay (for edge workers when only an external SMTP relay endpoint is provided)
+    const smtpUser = getEnv("SMTP_USER");
+    const smtpPass = getEnv("SMTP_PASS")?.replace(/\s+/g, "");
+    const externalRelayUrl = getEnv("MAIL_RELAY_URL");
+
+    if (isCloudflareWorkerRuntime() && externalRelayUrl && smtpPass && !options?.skipRelay) {
+      const signature = computeMailRelaySignature(normalizedTo, message.subject, message.text, smtpPass);
+      const relayRes = await fetch(externalRelayUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "relay_mail",
+          to: normalizedTo,
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+          signature,
+        }),
+      });
+      if (!relayRes.ok) {
+        await recordOutboxEvent({
+          recipient: normalizedTo,
+          subject: message.subject,
+          status: "failed",
+          provider: "relay",
+          errorMessage: `RELAY_HTTP_${relayRes.status}`,
+        });
+        throw new Error(`RELAY_HTTP_${relayRes.status}`);
+      }
+      await recordOutboxEvent({
+        recipient: normalizedTo,
+        subject: message.subject,
+        status: "sent",
+        provider: "relay",
+      });
+      return;
+    }
+
+    // 3. Direct TLS SMTP (for Node.js / container environments)
+    if (smtpUser && smtpPass && !isCloudflareWorkerRuntime()) {
+      const smtpHost = getEnv("SMTP_HOST") || "smtp.gmail.com";
+      const smtpPort = Number(getEnv("SMTP_PORT") || "465");
+      const fromName = getEnv("MAIL_FROM_NAME") || "Miss Betyy Butik";
+      const fromEmail = getEnv("MAIL_FROM_EMAIL") || smtpUser;
+
+      try {
+        await sendViaSmtpTls({
+          host: smtpHost,
+          port: smtpPort,
+          user: smtpUser,
+          pass: smtpPass,
+          fromName,
+          fromEmail,
+          to: normalizedTo,
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        });
+        await recordOutboxEvent({
+          recipient: normalizedTo,
+          subject: message.subject,
+          status: "sent",
+          provider: "smtp_tls",
+        });
+        return;
+      } catch (smtpError) {
+        const errMsg = smtpError instanceof Error ? smtpError.message : "SMTP_ERROR";
+        await recordOutboxEvent({
+          recipient: normalizedTo,
+          subject: message.subject,
+          status: "failed",
+          provider: "smtp_tls",
+          errorMessage: errMsg,
+        });
+        throw smtpError;
+      }
+    }
+
+    await recordOutboxEvent({
+      recipient: normalizedTo,
+      subject: message.subject,
+      status: "failed",
+      provider: "none",
+      errorMessage: "MAIL_PROVIDER_NOT_CONFIGURED",
+    });
     throw new Error("MAIL_PROVIDER_NOT_CONFIGURED");
   }
 }

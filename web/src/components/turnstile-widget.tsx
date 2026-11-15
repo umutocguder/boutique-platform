@@ -6,118 +6,38 @@
 
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useRef, useMemo, memo } from "react";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { ShieldCheck } from "lucide-react";
 
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (
-        container: string | HTMLElement,
-        options: {
-          sitekey: string;
-          action?: string;
-          cdata?: string;
-          callback?: (token: string) => void;
-          "error-callback"?: (error: unknown) => void;
-          "expired-callback"?: () => void;
-          theme?: "light" | "dark" | "auto";
-          size?: "normal" | "compact" | "flexible";
-          retry?: "auto" | "never";
-          "refresh-expired"?: "auto" | "manual" | "never";
-        }
-      ) => string;
-      reset: (widgetId?: string) => void;
-      remove: (widgetId?: string) => void;
-      getResponse: (widgetId?: string) => string | undefined;
-      ready: (callback: () => void) => void;
-    };
-  }
-}
-
 interface TurnstileWidgetProps {
+  id?: string;
   action?: string;
   onVerify: (token: string) => void;
   onExpire?: () => void;
 }
 
-export function TurnstileWidget({ action = "login", onVerify, onExpire }: TurnstileWidgetProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const widgetIdRef = useRef<string | null>(null);
-
-  // Keep references fresh without triggering useEffect re-runs
-  const onVerifyRef = useRef(onVerify);
-  onVerifyRef.current = onVerify;
-
-  const onExpireRef = useRef(onExpire);
-  onExpireRef.current = onExpire;
+export const TurnstileWidget = memo(function TurnstileWidget({
+  id,
+  action = "login",
+  onVerify,
+  onExpire,
+}: TurnstileWidgetProps) {
+  const turnstileRef = useRef<TurnstileInstance | null>(null);
 
   const siteKey =
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ||
     process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY?.trim();
 
-  useEffect(() => {
-    if (!siteKey || !containerRef.current) return;
-
-    let isMounted = true;
-    let pollInterval: NodeJS.Timeout | null = null;
-
-    const renderWidget = () => {
-      if (!isMounted || !containerRef.current || !window.turnstile) return;
-      if (widgetIdRef.current) return; // Prevent duplicate instantiation
-
-      try {
-        widgetIdRef.current = window.turnstile.render(containerRef.current, {
-          sitekey: siteKey,
-          action,
-          theme: "light",
-          size: "normal",
-          callback: (token: string) => {
-            if (isMounted) {
-              onVerifyRef.current(token);
-            }
-          },
-          "expired-callback": () => {
-            if (isMounted && onExpireRef.current) {
-              onExpireRef.current();
-            }
-          },
-          "error-callback": (err: unknown) => {
-            console.warn("[Cloudflare Turnstile] Widget error:", err);
-          },
-        });
-      } catch (err) {
-        console.warn("[Cloudflare Turnstile] render failed:", err);
-      }
-    };
-
-    if (window.turnstile) {
-      renderWidget();
-    } else {
-      let attempts = 0;
-      pollInterval = setInterval(() => {
-        attempts += 1;
-        if (window.turnstile) {
-          if (pollInterval) clearInterval(pollInterval);
-          renderWidget();
-        } else if (attempts > 30) {
-          if (pollInterval) clearInterval(pollInterval);
-          console.warn("[Cloudflare Turnstile] Script timed out waiting to initialize.");
-        }
-      }, 100);
-    }
-
-    return () => {
-      isMounted = false;
-      if (pollInterval) clearInterval(pollInterval);
-      if (widgetIdRef.current && window.turnstile) {
-        try {
-          window.turnstile.remove(widgetIdRef.current);
-        } catch {}
-        widgetIdRef.current = null;
-      }
-    };
-  }, [siteKey, action]); // Only re-run when siteKey or action explicitly changes!
+  const options = useMemo(
+    () => ({
+      action,
+      theme: "light" as const,
+      size: "normal" as const,
+      retry: "auto" as const,
+    }),
+    [action]
+  );
 
   if (!siteKey) {
     return (
@@ -129,12 +49,18 @@ export function TurnstileWidget({ action = "login", onVerify, onExpire }: Turnst
   }
 
   return (
-    <div className="flex flex-col items-center justify-center my-2">
-      <div
-        id={`cf-turnstile-${action}`}
-        ref={containerRef}
-        className="min-h-[65px] flex items-center justify-center"
+    <div className="flex flex-col items-center justify-center my-2 min-h-[65px]">
+      <Turnstile
+        id={id || `turnstile-${action}`}
+        ref={turnstileRef}
+        siteKey={siteKey}
+        options={options}
+        onSuccess={onVerify}
+        onExpire={onExpire}
+        onError={(err) => {
+          console.warn("[Cloudflare Turnstile] Widget error:", err);
+        }}
       />
     </div>
   );
-}
+});

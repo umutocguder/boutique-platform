@@ -384,6 +384,8 @@ export default function CustomerAuthModal() {
         aria-hidden="true"
       />
       <TurnstileWidget
+        key={`cf-turnstile-${action}`}
+        id={`cf-turnstile-${action}`}
         action={action}
         onVerify={handleTurnstileVerify}
         onExpire={handleTurnstileExpire}

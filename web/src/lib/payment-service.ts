@@ -5,6 +5,7 @@
  */
 
 import type { CartItem, CouponConfig } from "../types/index.ts";
+import { getEnv } from "./runtime-env.ts";
 import { DEFAULT_STORE_PRODUCTS, getProductSizeStock } from "./store-service.ts";
 import type { StoreProduct } from "./store-service.ts";
 
@@ -57,9 +58,9 @@ export interface PaytrConfig {
  * Checks whether live/sandbox PayTR Virtual POS credentials are configured.
  */
 export function isPaytrConfigured(): boolean {
-  const merchantId = process.env.PAYTR_MERCHANT_ID?.trim();
-  const merchantKey = process.env.PAYTR_MERCHANT_KEY?.trim();
-  const merchantSalt = process.env.PAYTR_MERCHANT_SALT?.trim();
+  const merchantId = getEnv("PAYTR_MERCHANT_ID");
+  const merchantKey = getEnv("PAYTR_MERCHANT_KEY");
+  const merchantSalt = getEnv("PAYTR_MERCHANT_SALT");
   return Boolean(merchantId && merchantKey && merchantSalt);
 }
 
@@ -68,10 +69,10 @@ export function isPaytrConfigured(): boolean {
  */
 export function getPaytrConfig(): PaytrConfig {
   return {
-    merchantId: (process.env.PAYTR_MERCHANT_ID || "").trim(),
-    merchantKey: (process.env.PAYTR_MERCHANT_KEY || "").trim(),
-    merchantSalt: (process.env.PAYTR_MERCHANT_SALT || "").trim(),
-    testMode: process.env.PAYTR_TEST_MODE === "1" ? 1 : 0,
+    merchantId: getEnv("PAYTR_MERCHANT_ID") || "",
+    merchantKey: getEnv("PAYTR_MERCHANT_KEY") || "",
+    merchantSalt: getEnv("PAYTR_MERCHANT_SALT") || "",
+    testMode: getEnv("PAYTR_TEST_MODE") === "1" ? 1 : 0,
   };
 }
 

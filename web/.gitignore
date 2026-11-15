@@ -1,3 +1,4 @@
 .wrangler/
 out/
 .vercel
+.env*

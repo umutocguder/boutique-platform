@@ -1,0 +1,237 @@
+/**
+ * Created by 11Hopem
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11Hopem Proprietary License.
+ */
+
+import {
+  createSignedSessionToken,
+  DEFAULT_SESSION_DURATION_MS,
+  verifySignedSessionToken,
+} from "../crypto-auth.ts";
+import { logger } from "../../telemetry/logger.ts";
+import { burnPasswordCheck, verifyPassword } from "./crypto.ts";
+import { D1AuthStore } from "./d1-store.ts";
+
+const ADMIN_MAX_ATTEMPTS = 5;
+const ADMIN_WINDOW_SECONDS = 15 * 60;
+const ADMIN_LOCK_SECONDS = 15 * 60;
+
+export interface AdminAuthResult {
+  status: number;
+  body: Record<string, unknown>;
+  headers?: Record<string, string>;
+  sessionToken?: string;
+  maxAgeSeconds?: number;
+  clearSession?: boolean;
+}
+
+export async function verifyAdminSessionFromToken(token?: string): Promise<AdminAuthResult> {
+  if (!token) {
+    return { status: 401, body: { authenticated: false } };
+  }
+
+  try {
+    const result = await verifySignedSessionToken(token);
+    if (!result.valid || !result.payload || !result.payload.sub) {
+      return {
+        status: 401,
+        body: { authenticated: false, error: result.error || "Geçersiz oturum." },
+      };
+    }
+
+    const admin = await new D1AuthStore().findAdminById(result.payload.sub);
+    if (!admin || !admin.isActive || admin.tokenVersion !== (result.payload.tokenVersion ?? 0)) {
+      return {
+        status: 401,
+        body: { authenticated: false, error: "Oturum geçersiz kılındı." },
+      };
+    }
+
+    return {
+      status: 200,
+      body: {
+        authenticated: true,
+        expiresAt: result.payload.expiresAt,
+        admin: {
+          email: admin.email,
+          fullName: admin.fullName,
+          role: admin.role,
+        },
+      },
+    };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Auth error";
+    return { status: 503, body: { authenticated: false, error: msg } };
+  }
+}
+
+export async function loginAdminWithPassword(input: {
+  email: unknown;
+  password: unknown;
+  ip: string;
+}): Promise<AdminAuthResult> {
+  const now = Date.now();
+  const store = new D1AuthStore();
+  const rawEmail = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const rawPassword = typeof input.password === "string" ? input.password : "";
+
+  if (!rawEmail || !rawEmail.includes("@") || !rawPassword) {
+    return {
+      status: 400,
+      body: { success: false, error: "Yönetici e-posta adresi ve parola gereklidir." },
+    };
+  }
+
+  const ipKey = `admin:login:ip:${input.ip}`;
+  const emailKey = `admin:login:email:${rawEmail}`;
+
+  try {
+    const [ipThrottle, emailThrottle] = await Promise.all([
+      store.getThrottle(ipKey),
+      store.getThrottle(emailKey),
+    ]);
+
+    const lockedUntil = Math.max(ipThrottle?.lockedUntil ?? 0, emailThrottle?.lockedUntil ?? 0);
+    if (lockedUntil > now) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((lockedUntil - now) / 1000));
+      return {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSeconds) },
+        body: {
+          success: false,
+          error: `Çok fazla hatalı deneme yapıldı. Güvenlik nedeniyle erişim kilitlendi. Lütfen ${retryAfterSeconds} saniye sonra tekrar deneyiniz.`,
+        },
+      };
+    }
+
+    const admin = await store.findAdminByEmail(rawEmail);
+    let isValid = false;
+
+    if (admin && admin.isActive) {
+      isValid = await verifyPassword(rawPassword, admin.passwordSalt, admin.passwordHash);
+    } else {
+      await burnPasswordCheck(rawPassword);
+    }
+
+    if (!isValid || !admin) {
+      const [ipState, emailState] = await Promise.all([
+        store.registerFailure(ipKey, ADMIN_MAX_ATTEMPTS * 2, ADMIN_WINDOW_SECONDS, ADMIN_LOCK_SECONDS),
+        store.registerFailure(emailKey, ADMIN_MAX_ATTEMPTS, ADMIN_WINDOW_SECONDS, ADMIN_LOCK_SECONDS),
+      ]);
+
+      const maxLockedUntil = Math.max(ipState.lockedUntil ?? 0, emailState.lockedUntil ?? 0);
+      const remainingAttempts = Math.max(0, ADMIN_MAX_ATTEMPTS - emailState.failures);
+      const isLocked = maxLockedUntil > now;
+      const retryAfterSeconds = isLocked
+        ? Math.max(1, Math.ceil((maxLockedUntil - now) / 1000))
+        : ADMIN_LOCK_SECONDS;
+
+      await store.writeAudit({
+        event: "ADMIN_LOGIN_FAILED",
+        email: rawEmail,
+        ip: input.ip,
+        meta: { remainingAttempts, isLocked },
+      });
+
+      logger.trackAdminAction("ADMIN_LOGIN_FAILED", {
+        ip: input.ip,
+        email: rawEmail,
+        remainingAttempts,
+        isLocked,
+      });
+
+      if (isLocked) {
+        return {
+          status: 429,
+          headers: { "Retry-After": String(retryAfterSeconds) },
+          body: {
+            success: false,
+            error: `Çok fazla hatalı deneme yapıldı! Güvenlik nedeniyle panel ${retryAfterSeconds} saniye kilitlendi.`,
+          },
+        };
+      }
+
+      return {
+        status: 401,
+        body: {
+          success: false,
+          error: `E-posta veya parola hatalı! Kalan deneme hakkı: ${remainingAttempts}`,
+        },
+      };
+    }
+
+    await Promise.all([
+      store.clearThrottle(ipKey),
+      store.clearThrottle(emailKey),
+      store.updateAdminLastLogin(admin.id),
+      store.writeAudit({
+        event: "ADMIN_LOGIN_SUCCESS",
+        email: admin.email,
+        ip: input.ip,
+        meta: { role: admin.role },
+      }),
+    ]);
+
+    const token = await createSignedSessionToken({
+      role: "admin",
+      sub: admin.id,
+      email: admin.email,
+      tokenVersion: admin.tokenVersion,
+      issuedAt: now,
+      expiresAt: now + DEFAULT_SESSION_DURATION_MS,
+      boutiqueId: "b_misbetyy",
+    });
+
+    logger.trackAdminAction("ADMIN_LOGIN_SUCCESS", { ip: input.ip, email: admin.email });
+
+    return {
+      status: 200,
+      sessionToken: token,
+      maxAgeSeconds: Math.floor(DEFAULT_SESSION_DURATION_MS / 1000),
+      body: {
+        success: true,
+        message: "Yönetici girişi başarıyla doğrulandı.",
+        admin: {
+          email: admin.email,
+          fullName: admin.fullName,
+          role: admin.role,
+        },
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Yönetici doğrulama servisi kullanılamıyor.";
+    logger.error("ADMIN_AUTH_ERROR", { error: message, ip: input.ip });
+    return {
+      status: 503,
+      body: { success: false, error: message },
+    };
+  }
+}
+
+export async function logoutAdminSession(
+  token: string | undefined,
+  revokeAll: boolean
+): Promise<AdminAuthResult> {
+  if (revokeAll && token) {
+    try {
+      const verified = await verifySignedSessionToken(token);
+      if (verified.valid && verified.payload?.sub) {
+        await new D1AuthStore().bumpAdminTokenVersion(verified.payload.sub);
+      }
+    } catch (err) {
+      console.error("[Admin Auth] Failed to revoke all sessions:", err);
+    }
+  }
+
+  logger.trackAdminAction("ADMIN_LOGOUT");
+
+  return {
+    status: 200,
+    clearSession: true,
+    body: {
+      success: true,
+      message: "Oturum başarıyla kapatıldı.",
+    },
+  };
+}

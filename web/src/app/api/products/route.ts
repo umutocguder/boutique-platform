@@ -5,22 +5,28 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { StoreProduct } from "@/lib/store-service";
-import { isAdminRequest } from "@/lib/crypto-auth";
+import type { StoreProduct } from "@/lib/store-service";
+import { isAdminRequest } from "@/lib/admin-request";
 import {
+  deleteSingleProductById,
   loadProductsCatalogWithMeta,
   persistProductsCatalog,
   resetProductsCatalog,
 } from "@/lib/order-store";
 
 export async function GET() {
-  const { products, customized } = await loadProductsCatalogWithMeta();
+  try {
+    const { products, customized } = await loadProductsCatalogWithMeta();
 
-  return NextResponse.json({
-    products,
-    customized,
-    count: products.length,
-  });
+    return NextResponse.json({
+      products,
+      customized,
+      count: products.length,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Katalog okunamadı";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -68,14 +74,11 @@ export async function DELETE(req: NextRequest) {
     }
 
     if (id) {
-      const { products: current } = await loadProductsCatalogWithMeta();
-      const filtered = current.filter((p) => p.id !== id);
-      await persistProductsCatalog(filtered, true);
-
+      const remainingCount = await deleteSingleProductById(id);
       return NextResponse.json({
         success: true,
         message: `ID ${id} ürünü silindi`,
-        count: filtered.length,
+        count: remainingCount,
       });
     }
 

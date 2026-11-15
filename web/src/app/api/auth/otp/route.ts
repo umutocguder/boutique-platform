@@ -7,13 +7,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthService, getRequestIp, toNextResponse } from "@/lib/auth/runtime";
 import { ProductionMailer, computeMailRelaySignature } from "@/lib/auth/mailer";
+import { getEnv } from "@/lib/runtime-env";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
     if (body.action === "relay_mail") {
-      const smtpPass = process.env.SMTP_PASS?.trim().replace(/\s+/g, "") || "";
+      const smtpPass = getEnv("SMTP_PASS")?.replace(/\s+/g, "") || "";
       if (!smtpPass || typeof body.to !== "string" || typeof body.subject !== "string" || typeof body.text !== "string") {
         return NextResponse.json({ success: false, error: "Invalid relay request" }, { status: 400 });
       }

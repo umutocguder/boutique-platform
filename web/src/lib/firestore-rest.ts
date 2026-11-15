@@ -5,6 +5,7 @@
  */
 
 import crypto from "node:crypto";
+import { getEnv } from "./runtime-env.ts";
 
 interface ServiceAccountCredentials {
   project_id: string;
@@ -21,12 +22,12 @@ let cachedCredentials: ServiceAccountCredentials | null | undefined;
 let cachedToken: TokenCache | null = null;
 
 function loadCredentials(): ServiceAccountCredentials | null {
-  if (cachedCredentials !== undefined) return cachedCredentials;
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw || !raw.trim()) {
+  const raw = getEnv("FIREBASE_SERVICE_ACCOUNT_JSON");
+  if (!raw) {
     cachedCredentials = null;
     return null;
   }
+  if (cachedCredentials) return cachedCredentials;
   try {
     const cleaned = raw.trim().replace(/^['"]|['"]$/g, "");
     const parsed = JSON.parse(cleaned) as ServiceAccountCredentials;
