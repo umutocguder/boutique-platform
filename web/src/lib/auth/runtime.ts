@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { isFirestoreConfigured } from "../firestore-rest.ts";
+import { anonymizeCustomerOrders } from "../order-store.ts";
 import { randomId } from "./crypto.ts";
 import { FirestoreAuthStore } from "./firestore-store.ts";
 import { ProductionMailer } from "./mailer.ts";
@@ -71,6 +72,19 @@ class FallbackMemoryAuthStore implements AuthStore {
   async updateCustomer(id: string, patch: CustomerPatch): Promise<void> {
     const customer = this.customers.get(id);
     if (customer) Object.assign(customer, patch);
+  }
+
+  async anonymizeCustomer(id: string, _email: string): Promise<void> {
+    const customer = this.customers.get(id);
+    if (!customer) return;
+    customer.email = `deleted_${id}@anonymized.local`;
+    customer.fullName = "KVKK Kapsamında Anonim";
+    customer.passwordHash = "";
+    customer.passwordSalt = "";
+    customer.emailVerifiedAt = null;
+    customer.savedAddresses = [];
+    customer.tokenVersion += 1;
+    customer.anonymizedAt = new Date().toISOString();
   }
 
   async bumpTokenVersion(id: string): Promise<number> {
@@ -171,7 +185,7 @@ class FallbackMemoryAuthStore implements AuthStore {
 let cachedService: AuthService | null = null;
 let cachedStoreMode: "firestore" | "memory" | null = null;
 
-function resolveMasterSecret(): string {
+export function resolveMasterSecret(): string {
   const configured = process.env.CUSTOMER_SESSION_SECRET || process.env.ADMIN_SESSION_SECRET;
   if (configured && configured.trim().length >= 32) {
     return configured.trim();
@@ -193,6 +207,9 @@ export function getAuthService(): AuthService {
     masterSecret: resolveMasterSecret(),
     requireCaptcha: true,
     autoVerifyOnRegister: false,
+    onAccountAnonymized: async (email, phones) => {
+      await anonymizeCustomerOrders(email, phones);
+    },
   });
   cachedStoreMode = desiredMode;
   return cachedService;

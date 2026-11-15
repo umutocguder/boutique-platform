@@ -94,7 +94,8 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "telemetry">("orders");
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState<boolean>(false);
-  const [orderFilter, setOrderFilter] = useState<"all" | "paid" | "refunded" | "pending" | "cancelled">("all");
+  const [orderFilter, setOrderFilter] = useState<"all" | "paid" | "returns" | "refunded" | "pending" | "cancelled">("all");
+  const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
 
   // PayTR Refund Modal state
   const [selectedOrderForRefund, setSelectedOrderForRefund] = useState<any | null>(null);
@@ -413,15 +414,23 @@ export default function AdminPage() {
     }
   };
 
-  const handleUpdateOrderStatus = async (orderNumber: string, status: string) => {
+  const handleUpdateOrderStatus = async (orderNumber: string, status: string, trackingNumber?: string) => {
     try {
       const res = await fetch("/api/orders", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber, orderStatus: status })
+        body: JSON.stringify({
+          orderNumber,
+          orderStatus: status,
+          ...(trackingNumber !== undefined ? { trackingNumber } : {}),
+        }),
       });
       if (res.ok) {
-        showSuccessToast(`Sipariş durumu '${status}' olarak güncellendi.`);
+        showSuccessToast(
+          trackingNumber
+            ? `Kargo takip no kaydedildi ve müşteri bilgilendirildi.`
+            : `Sipariş durumu '${status}' olarak güncellendi.`
+        );
         loadOrders();
       }
     } catch {
@@ -429,12 +438,29 @@ export default function AdminPage() {
     }
   };
 
-  const handleOpenRefundModal = (order: any) => {
+  const handleUpdateReturnRequestStatus = async (orderNumber: string, status: "approved" | "rejected") => {
+    try {
+      const res = await fetch("/api/orders/return-request", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderNumber, status }),
+      });
+      if (res.ok) {
+        showSuccessToast(status === "rejected" ? "İade talebi reddedildi." : "İade talebi onaylandı.");
+        loadOrders();
+      }
+    } catch {
+      alert("İade talebi güncellenemedi.");
+    }
+  };
+
+  const handleOpenRefundModal = (order: any, presetAmount?: number, presetReason?: string) => {
     setSelectedOrderForRefund(order);
     const alreadyRefunded = Number(order.refundAmount || 0);
     const remaining = Math.max(0, Number((order.totalAmount - alreadyRefunded).toFixed(2)));
-    setRefundAmountInput(String(remaining));
-    setRefundReasonInput("Müşteri iade talebi");
+    const initialAmount = presetAmount && presetAmount > 0 ? Math.min(remaining, presetAmount) : remaining;
+    setRefundAmountInput(String(initialAmount));
+    setRefundReasonInput(presetReason || "Müşteri iade talebi");
     setRefundError("");
   };
 
@@ -1627,6 +1653,155 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {/* Coupons & Easy Return Agreement Card */}
+            <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+                <div>
+                  <h3 className="text-sm font-bold text-stone-900">Kupon Kodları & Anlaşmalı Kargo İade Kodu</h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Ödeme ekranında müşterilerin kullanabileceği kuponları ve Kolay İade kargo anlaşma kodunu yönetin.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextCoupons = [
+                      ...(settings.coupons || []),
+                      {
+                        code: `BUTIK${Math.floor(10 + Math.random() * 89)}`,
+                        type: "percent" as const,
+                        value: 10,
+                        minOrderAmount: 0,
+                        active: true,
+                        firstOrderOnly: false,
+                        description: "Özel indirim kuponu",
+                      },
+                    ];
+                    setSettings({ ...settings, coupons: nextCoupons });
+                  }}
+                  className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  + Yeni Kupon Ekle
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-stone-700 mb-1">Anlaşmalı Kargo Firması</label>
+                  <input
+                    type="text"
+                    value={settings.returnAgreement?.carrierName || "Aras Kargo"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        returnAgreement: {
+                          carrierName: e.target.value,
+                          agreementCode: settings.returnAgreement?.agreementCode || "21094829",
+                          policyDays: settings.returnAgreement?.policyDays || 14,
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-stone-700 mb-1">Butik Anlaşmalı Kargo İade Kodu</label>
+                  <input
+                    type="text"
+                    value={settings.returnAgreement?.agreementCode || "21094829"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        returnAgreement: {
+                          carrierName: settings.returnAgreement?.carrierName || "Aras Kargo",
+                          agreementCode: e.target.value,
+                          policyDays: settings.returnAgreement?.policyDays || 14,
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl font-mono font-bold outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {(settings.coupons || []).map((coupon, cIdx) => (
+                  <div key={`${coupon.code}-${cIdx}`} className="grid grid-cols-12 gap-2 items-center bg-stone-50 p-2.5 rounded-xl border border-stone-200 text-xs">
+                    <input
+                      type="text"
+                      value={coupon.code}
+                      onChange={(e) => {
+                        const next = [...(settings.coupons || [])];
+                        next[cIdx] = { ...next[cIdx], code: e.target.value.toUpperCase() };
+                        setSettings({ ...settings, coupons: next });
+                      }}
+                      className="col-span-3 px-2 py-1.5 bg-white border border-stone-200 rounded-lg font-mono font-bold uppercase"
+                      placeholder="KOD"
+                    />
+                    <select
+                      value={coupon.type}
+                      onChange={(e) => {
+                        const next = [...(settings.coupons || [])];
+                        next[cIdx] = { ...next[cIdx], type: e.target.value as "percent" | "fixed" };
+                        setSettings({ ...settings, coupons: next });
+                      }}
+                      className="col-span-2 px-2 py-1.5 bg-white border border-stone-200 rounded-lg"
+                    >
+                      <option value="percent">% Yüzde</option>
+                      <option value="fixed">₺ Sabit</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      value={coupon.value}
+                      onChange={(e) => {
+                        const next = [...(settings.coupons || [])];
+                        next[cIdx] = { ...next[cIdx], value: Number(e.target.value) || 0 };
+                        setSettings({ ...settings, coupons: next });
+                      }}
+                      className="col-span-2 px-2 py-1.5 bg-white border border-stone-200 rounded-lg font-mono"
+                      placeholder="Değer"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={coupon.minOrderAmount || 0}
+                      onChange={(e) => {
+                        const next = [...(settings.coupons || [])];
+                        next[cIdx] = { ...next[cIdx], minOrderAmount: Number(e.target.value) || 0 };
+                        setSettings({ ...settings, coupons: next });
+                      }}
+                      className="col-span-2 px-2 py-1.5 bg-white border border-stone-200 rounded-lg font-mono"
+                      title="Minimum Sepet Tutarı (₺)"
+                      placeholder="Min ₺"
+                    />
+                    <label className="col-span-2 flex items-center gap-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={coupon.active}
+                        onChange={(e) => {
+                          const next = [...(settings.coupons || [])];
+                          next[cIdx] = { ...next[cIdx], active: e.target.checked };
+                          setSettings({ ...settings, coupons: next });
+                        }}
+                      />
+                      <span>Aktif</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = (settings.coupons || []).filter((_, i) => i !== cIdx);
+                        setSettings({ ...settings, coupons: next });
+                      }}
+                      className="col-span-1 text-rose-600 hover:underline font-bold cursor-pointer text-right"
+                    >
+                      Sil
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* Save Button */}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -2768,6 +2943,17 @@ export default function AdminPage() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setOrderFilter("returns")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                    orderFilter === "returns"
+                      ? "bg-[#701238] text-white shadow-xs"
+                      : "bg-pink-50 text-[#701238] hover:bg-pink-100 border border-pink-200"
+                  }`}
+                >
+                  Kolay İade Talepleri ({orders.filter((o) => Boolean(o.returnRequest)).length})
+                </button>
+                <button
+                  type="button"
                   onClick={() => setOrderFilter("refunded")}
                   className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
                     orderFilter === "refunded"
@@ -2804,6 +2990,7 @@ export default function AdminPage() {
               {(() => {
                 const displayedOrders = orders.filter((ord) => {
                   if (orderFilter === "paid") return ord.paymentStatus === "paid";
+                  if (orderFilter === "returns") return Boolean(ord.returnRequest);
                   if (orderFilter === "refunded") return ord.paymentStatus === "refunded" || (ord.refundAmount && ord.refundAmount > 0);
                   if (orderFilter === "pending") return ord.paymentStatus === "pending";
                   if (orderFilter === "cancelled") return ord.orderStatus === "cancelled";
@@ -2895,6 +3082,87 @@ export default function AdminPage() {
                                 <option value="cancelled">İptal Edildi</option>
                               </select>
                             </div>
+                          </div>
+
+                          {/* Customer Easy Return Request Action Card */}
+                          {ord.returnRequest && (
+                            <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-3.5 text-xs text-stone-900 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <span className="font-bold text-[#701238]">
+                                    Müşteri Kolay İade Talebi ({ord.returnRequest.id})
+                                  </span>
+                                  <span className="ml-2 px-2 py-0.5 rounded-full bg-white border border-amber-300 font-bold text-[11px]">
+                                    {ord.returnRequest.status}
+                                  </span>
+                                </div>
+                                <span className="font-mono font-bold text-stone-700">
+                                  {ord.returnRequest.returnCarrier}: {ord.returnRequest.returnShippingCode}
+                                </span>
+                              </div>
+                              <div className="text-stone-700">
+                                <strong>Neden:</strong> {ord.returnRequest.reason} ·{" "}
+                                <strong>Talep Tutarı:</strong> {ord.returnRequest.requestedAmount} ₺
+                                {ord.returnRequest.note ? ` · Not: ${ord.returnRequest.note}` : ""}
+                              </div>
+                              {(ord.returnRequest.status === "requested" || ord.returnRequest.status === "approved") &&
+                                canBeRefunded && (
+                                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleOpenRefundModal(
+                                          ord,
+                                          ord.returnRequest.requestedAmount,
+                                          `Kolay İade Onayı: ${ord.returnRequest.reason}`
+                                        )
+                                      }
+                                      className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold cursor-pointer"
+                                    >
+                                      İadeyi Onayla & PayTR İadesini Yap ({ord.returnRequest.requestedAmount} ₺)
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleUpdateReturnRequestStatus(ord.orderNumber, "rejected")
+                                      }
+                                      className="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg font-bold cursor-pointer"
+                                    >
+                                      Talebi Reddet
+                                    </button>
+                                  </div>
+                                )}
+                            </div>
+                          )}
+
+                          {/* Kargo Takip Numarası & Hızlı Kargola Bar */}
+                          <div className="flex flex-wrap items-center gap-2 bg-white border border-stone-200 rounded-xl p-2.5 text-xs">
+                            <span className="font-bold text-stone-700">Kargo Takip Kodu / Linki:</span>
+                            <input
+                              type="text"
+                              value={trackingDrafts[ord.orderNumber] ?? ord.trackingNumber ?? ""}
+                              onChange={(e) =>
+                                setTrackingDrafts((prev) => ({
+                                  ...prev,
+                                  [ord.orderNumber]: e.target.value,
+                                }))
+                              }
+                              placeholder="Örn: ARAS92817263 veya takip linki"
+                              className="flex-1 min-w-[200px] px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg font-mono text-xs outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateOrderStatus(
+                                  ord.orderNumber,
+                                  "shipped",
+                                  (trackingDrafts[ord.orderNumber] ?? ord.trackingNumber ?? "").trim()
+                                )
+                              }
+                              className="px-3 py-1.5 bg-stone-900 hover:bg-[#701238] text-white rounded-lg font-bold cursor-pointer"
+                            >
+                              Kargoya Verildi & E-posta Gönder
+                            </button>
                           </div>
 
                           {/* PayTR Refund Summary Banner if previously refunded */}

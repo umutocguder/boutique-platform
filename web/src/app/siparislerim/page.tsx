@@ -21,9 +21,28 @@ import {
   AlertCircle,
   X,
   RefreshCw,
+  RotateCcw,
+  Trash2,
+  Copy,
+  Truck,
 } from "lucide-react";
 import { useCustomerAuth } from "@/context/customer-auth-context";
 import type { Order } from "@/types";
+
+const RETURN_REASONS = [
+  "Beden Uymadı / Kalıp Sorunu",
+  "Ürün Kusurlu / Defolu Geldi",
+  "Renk / Model Beklediğim Gibi Değil",
+  "Yanlış Ürün Gönderildi",
+  "14 Günlük Cayma Hakkımı Kullanıyorum",
+];
+
+const RETURN_STATUS_LABELS: Record<string, { label: string; className: string }> = {
+  requested: { label: "İade Talebi Alındı — Kargo Bekleniyor", className: "bg-amber-50 text-amber-800 border-amber-200" },
+  approved: { label: "Paket Onaylandı — İade İşleniyor", className: "bg-sky-50 text-sky-800 border-sky-200" },
+  rejected: { label: "İade Talebi Reddedildi", className: "bg-rose-50 text-rose-700 border-rose-200" },
+  completed: { label: "Ücret İadesi Tamamlandı", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+};
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
   received: "Sipariş Alındı",
@@ -46,7 +65,7 @@ function maskIdentityNumber(value?: string): string {
 }
 
 export default function MyOrdersPage() {
-  const { customer, isAuthenticated, openAuthModal, saveAddress } = useCustomerAuth();
+  const { customer, isAuthenticated, openAuthModal, saveAddress, refreshCustomer } = useCustomerAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -62,6 +81,22 @@ export default function MyOrdersPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState("");
   const [editSuccess, setEditSuccess] = useState("");
+
+  // Easy Return Request Modal State
+  const [returnTargetOrder, setReturnTargetOrder] = useState<Order | null>(null);
+  const [returnItemIds, setReturnItemIds] = useState<string[]>([]);
+  const [returnReason, setReturnReason] = useState(RETURN_REASONS[0]);
+  const [returnNote, setReturnNote] = useState("");
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
+  const [returnError, setReturnError] = useState("");
+  const [copiedCodeOrder, setCopiedCodeOrder] = useState<string | null>(null);
+
+  // KVKK Forget Me Modal State
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [kvkkSuccessMessage, setKvkkSuccessMessage] = useState("");
 
   const savedInfo = customer?.savedAddresses?.[0];
 
@@ -157,6 +192,114 @@ export default function MyOrdersPage() {
     };
   }, [isAuthenticated]);
 
+  const isEligibleForEasyReturn = (order: Order): boolean => {
+    if (order.paymentStatus !== "paid" || order.orderStatus !== "delivered") {
+      return false;
+    }
+    if (order.returnRequest && order.returnRequest.status !== "rejected") {
+      return false;
+    }
+    const elapsedDays = (Date.now() - new Date(order.createdAt).getTime()) / 86_400_000;
+    return elapsedDays <= 14;
+  };
+
+  const openReturnModal = (order: Order) => {
+    setReturnTargetOrder(order);
+    setReturnItemIds(order.items.map((i) => i.id));
+    setReturnReason(RETURN_REASONS[0]);
+    setReturnNote("");
+    setReturnError("");
+  };
+
+  const toggleReturnItem = (itemId: string) => {
+    setReturnItemIds((prev) =>
+      prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
+    );
+  };
+
+  const handleSubmitReturnRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!returnTargetOrder) return;
+    if (returnItemIds.length === 0) {
+      setReturnError("Lütfen iade etmek istediğiniz en az bir ürünü seçiniz.");
+      return;
+    }
+
+    setIsSubmittingReturn(true);
+    setReturnError("");
+    try {
+      const res = await fetch("/api/orders/return-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          orderNumber: returnTargetOrder.orderNumber,
+          itemIds: returnItemIds,
+          reason: returnReason,
+          note: returnNote,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setReturnError(data.error || "İade talebi oluşturulamadı.");
+        return;
+      }
+
+      if (data.order) {
+        setOrders((prev) =>
+          prev.map((ord) => (ord.orderNumber === data.order.orderNumber ? data.order : ord))
+        );
+      }
+      setReturnTargetOrder(null);
+    } catch {
+      setReturnError("Bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+    } finally {
+      setIsSubmittingReturn(false);
+    }
+  };
+
+  const handleCopyReturnCode = async (orderNumber: string, code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCodeOrder(orderNumber);
+      setTimeout(() => setCopiedCodeOrder(null), 2000);
+    } catch {}
+  };
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deletePassword) {
+      setDeleteError("Onay için mevcut şifrenizi giriniz.");
+      return;
+    }
+    setIsDeletingAccount(true);
+    setDeleteError("");
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ password: deletePassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setDeleteError(data.error || "Hesap silme işlemi tamamlanamadı.");
+        return;
+      }
+      setIsDeleteModalOpen(false);
+      setDeletePassword("");
+      setOrders([]);
+      setKvkkSuccessMessage(
+        data.message || "Hesabınız silindi ve kişisel verileriniz KVKK kapsamında anonimleştirildi."
+      );
+      await refreshCustomer();
+    } catch {
+      setDeleteError("Bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-stone-50 text-stone-800 font-sans">
       <header className="bg-white border-b border-stone-200">
@@ -175,6 +318,12 @@ export default function MyOrdersPage() {
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         {!isAuthenticated ? (
           <div className="bg-white rounded-3xl p-8 border border-stone-200 text-center space-y-3">
+            {kvkkSuccessMessage && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-800 font-medium text-left flex items-center gap-2 mb-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{kvkkSuccessMessage}</span>
+              </div>
+            )}
             <User className="w-10 h-10 text-[#d82b7d] mx-auto" />
             <p className="text-sm text-stone-700">Siparişlerinizi görmek için giriş yapınız.</p>
             <button
@@ -260,9 +409,23 @@ export default function MyOrdersPage() {
                       </div>
                     </div>
                   </div>
-                  <p className="text-[11px] text-stone-400">
-                    Bu bilgiler siparişlerinizde otomatik doldurulur. İstediğiniz zaman "Bilgileri Düzenle" butonundan güncelleyebilirsiniz.
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+                    <p className="text-[11px] text-stone-400">
+                      Bu bilgiler siparişlerinizde otomatik doldurulur. İstediğiniz zaman &quot;Bilgileri Düzenle&quot; butonundan güncelleyebilirsiniz.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeletePassword("");
+                        setDeleteError("");
+                        setIsDeleteModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Hesabımı Sil (KVKK Beni Unut)</span>
+                    </button>
+                  </div>
                 </>
               ) : (
                 <form onSubmit={handleSaveInfo} className="space-y-3.5 pt-2 border-t border-stone-100">
@@ -425,6 +588,56 @@ export default function MyOrdersPage() {
                       </span>
                       <span className="font-bold text-[#d82b7d]">Toplam: {order.totalAmount} ₺</span>
                     </div>
+
+                    {order.returnRequest && (
+                      <div className="mt-2 p-3.5 bg-amber-50/70 border border-amber-200 rounded-2xl text-xs space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-stone-900 flex items-center gap-1.5">
+                            <Truck className="w-3.5 h-3.5 text-[#701238]" />
+                            <span>Kolay İade Kodu & Durum</span>
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${(RETURN_STATUS_LABELS[order.returnRequest.status] || RETURN_STATUS_LABELS.requested).className}`}>
+                            {(RETURN_STATUS_LABELS[order.returnRequest.status] || RETURN_STATUS_LABELS.requested).label}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2">
+                          <div>
+                            <span className="text-[10px] text-stone-500 block">Anlaşmalı Kargo İade Kodu</span>
+                            <span className="font-mono font-bold text-sm text-[#701238]">
+                              {order.returnRequest.returnCarrier}: {order.returnRequest.returnShippingCode}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyReturnCode(order.orderNumber, order.returnRequest!.returnShippingCode)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-stone-100 hover:bg-stone-200 rounded-lg text-[11px] font-bold text-stone-800 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>{copiedCodeOrder === order.orderNumber ? "Kopyalandı" : "Kodu Kopyala"}</span>
+                          </button>
+                        </div>
+                        <div className="text-[11px] text-stone-600 flex flex-wrap justify-between gap-2">
+                          <span>Neden: <strong>{order.returnRequest.reason}</strong></span>
+                          <span>Talep Tutarı: <strong>{order.returnRequest.requestedAmount} ₺</strong></span>
+                        </div>
+                      </div>
+                    )}
+
+                    {isEligibleForEasyReturn(order) && (
+                      <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-stone-500">
+                          6502 Sayılı Tüketici Kanunu kapsamında 14 gün cayma hakkı
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openReturnModal(order)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-stone-900 hover:bg-[#701238] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Kolay İade Talebi Oluştur</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -432,6 +645,165 @@ export default function MyOrdersPage() {
           </>
         )}
       </main>
+
+      {/* Easy Return Modal */}
+      {returnTargetOrder && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-stone-200">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+              <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-[#d82b7d]" />
+                <span>Kolay İade Talebi ({returnTargetOrder.orderNumber})</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReturnTargetOrder(null)}
+                className="p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {returnError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700">
+                {returnError}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitReturnRequest} className="space-y-4 text-xs">
+              <div className="space-y-1.5">
+                <label className="font-bold text-stone-700 block">İade Edilecek Ürünler</label>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {returnTargetOrder.items.map((item) => (
+                    <label
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={returnItemIds.includes(item.id)}
+                          onChange={() => toggleReturnItem(item.id)}
+                          className="rounded text-[#701238]"
+                        />
+                        <span className="font-semibold text-stone-900">
+                          {item.productTitle} ({item.size}/{item.color}) × {item.quantity}
+                        </span>
+                      </span>
+                      <span className="font-bold text-stone-700">{item.subtotal} ₺</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-stone-700 block mb-1">İade Nedeni</label>
+                <select
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900"
+                >
+                  {RETURN_REASONS.map((reason) => (
+                    <option key={reason} value={reason}>
+                      {reason}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-stone-700 block mb-1">Ek Açıklama (İsteğe Bağlı)</label>
+                <textarea
+                  rows={2}
+                  value={returnNote}
+                  onChange={(e) => setReturnNote(e.target.value)}
+                  placeholder="Kısa not ekleyebilirsiniz..."
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setReturnTargetOrder(null)}
+                  className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl font-bold cursor-pointer"
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingReturn}
+                  className="px-4 py-2 bg-[#701238] hover:bg-[#590e2c] text-white rounded-xl font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingReturn ? "Oluşturuluyor..." : "Kargo İade Kodu Al"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* KVKK Beni Unut Modal */}
+      {isDeleteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-rose-200">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+              <h3 className="text-sm font-bold text-rose-700 flex items-center gap-2">
+                <Trash2 className="w-4 h-4" />
+                <span>KVKK Hesap Silme (Beni Unut)</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsDeleteModalOpen(false)}
+                className="p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-stone-600 leading-relaxed">
+              Hesabınızı sildiğinizde adınız, e-posta adresiniz, telefon numaranız, adresleriniz ve şifreli T.C. Kimlik Numaranız kalıcı olarak anonimleştirilir. Yasal muhasebe kayıtları dışında kişisel veriniz tutulmaz ve bu işlem geri alınamaz.
+            </p>
+
+            {deleteError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700">
+                {deleteError}
+              </div>
+            )}
+
+            <form onSubmit={handleDeleteAccount} className="space-y-3 text-xs">
+              <div>
+                <label className="font-bold text-stone-700 block mb-1">Güvenlik Onayı İçin Mevcut Şifreniz</label>
+                <input
+                  type="password"
+                  required
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteModalOpen(false)}
+                  className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl font-bold cursor-pointer"
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="submit"
+                  disabled={isDeletingAccount}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {isDeletingAccount ? "Siliniyor..." : "Hesabımı Kalıcı Olarak Sil"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

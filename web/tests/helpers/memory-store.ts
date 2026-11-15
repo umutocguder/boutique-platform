@@ -67,6 +67,19 @@ export class MemoryAuthStore implements AuthStore {
     if (customer) Object.assign(customer, patch);
   }
 
+  async anonymizeCustomer(id: string, _email: string) {
+    const customer = this.customers.get(id);
+    if (!customer) return;
+    customer.email = `deleted_${id}@anonymized.local`;
+    customer.fullName = "KVKK Kapsamında Anonim";
+    customer.passwordHash = "";
+    customer.passwordSalt = "";
+    customer.emailVerifiedAt = null;
+    customer.savedAddresses = [];
+    customer.tokenVersion += 1;
+    customer.anonymizedAt = new Date(this.now()).toISOString();
+  }
+
   async bumpTokenVersion(id: string) {
     const customer = this.customers.get(id);
     if (!customer) return 0;

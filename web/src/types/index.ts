@@ -106,11 +106,42 @@ export interface CustomerAddress {
   phone: string;
   email: string;
   identityNumber?: string;
+  encryptedIdentityNumber?: string;
   city: string;
   district: string;
   address: string;
   postalCode?: string;
   orderNote?: string;
+}
+
+export interface CouponConfig {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minOrderAmount?: number;
+  active: boolean;
+  firstOrderOnly?: boolean;
+  expiresAt?: string;
+  description?: string;
+}
+
+export interface ReturnAgreementConfig {
+  carrierName: string;
+  agreementCode: string;
+  policyDays: number;
+}
+
+export interface ReturnRequest {
+  id: string;
+  status: 'requested' | 'approved' | 'rejected' | 'completed';
+  itemIds: string[];
+  reason: string;
+  note?: string;
+  returnCarrier: string;
+  returnShippingCode: string;
+  requestedAmount: number;
+  requestedAt: string;
+  resolvedAt?: string;
 }
 
 export interface OrderItem {
@@ -123,6 +154,7 @@ export interface OrderItem {
   unitPrice: number;
   quantity: number;
   subtotal: number;
+  imageUrl?: string;
 }
 
 export interface Order {
@@ -132,6 +164,7 @@ export interface Order {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
+  encryptedIdentityNumber?: string;
   shippingAddress: string;
   shippingCity: string;
   shippingDistrict?: string;
@@ -143,12 +176,16 @@ export interface Order {
   totalAmount: number;
   shippingFee: number;
   discountAmount: number;
+  couponCode?: string;
   trackingNumber?: string;
+  stockDeducted?: boolean;
   items: OrderItem[];
   createdAt: string;
   refundAmount?: number;
   refundedAt?: string;
   refundReason?: string;
   paytrReferenceNo?: string;
+  returnRequest?: ReturnRequest;
+  anonymizedAt?: string;
 }
 

@@ -5,10 +5,26 @@
  */
 
 import { NextRequest } from "next/server";
-import { getAuthService, getSessionTokenFromRequest, toNextResponse } from "@/lib/auth/runtime";
+import {
+  getAuthService,
+  getRequestIp,
+  getSessionTokenFromRequest,
+  toNextResponse,
+} from "@/lib/auth/runtime";
 
 export async function GET(request: NextRequest) {
   const token = getSessionTokenFromRequest(request);
   const result = await getAuthService().me(token);
+  return toNextResponse(result);
+}
+
+export async function DELETE(request: NextRequest) {
+  const token = getSessionTokenFromRequest(request);
+  const body = await request.json().catch(() => ({}));
+  const ip = getRequestIp(request);
+  const result = await getAuthService().deleteAccount(token, {
+    password: (body as Record<string, unknown>)?.password,
+    ip,
+  });
   return toNextResponse(result);
 }

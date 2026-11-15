@@ -12,8 +12,16 @@ import {
   requestPaytrIframeToken,
   verifyCartPrices,
 } from "@/lib/payment-service";
-import { loadCurrentProductsCatalog } from "@/lib/order-store";
-import { getRequestIp } from "@/lib/auth/runtime";
+import {
+  hasCustomerPreviousPaidOrders,
+  loadCurrentProductsCatalog,
+  loadCurrentSettings,
+} from "@/lib/order-store";
+import {
+  getAuthService,
+  getRequestIp,
+  getSessionTokenFromRequest,
+} from "@/lib/auth/runtime";
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,10 +35,35 @@ export async function POST(request: NextRequest) {
       address,
       city,
       district,
+      couponCode,
     } = body;
 
-    const catalog = await loadCurrentProductsCatalog();
-    const validation = verifyCartPrices(items, catalog);
+    let resolvedEmail = typeof email === "string" && email.includes("@") ? email.trim() : "";
+    if (!resolvedEmail) {
+      try {
+        const token = getSessionTokenFromRequest(request);
+        if (token) {
+          const meResult = await getAuthService().me(token);
+          const customer = meResult.body?.customer as { email?: string } | undefined;
+          if (customer?.email) {
+            resolvedEmail = customer.email.trim();
+          }
+        }
+      } catch {}
+    }
+
+    const [catalog, settings, hasPreviousOrders] = await Promise.all([
+      loadCurrentProductsCatalog(),
+      loadCurrentSettings(),
+      hasCustomerPreviousPaidOrders(resolvedEmail, phone, orderNumber),
+    ]);
+
+    const validation = verifyCartPrices(items, catalog, {
+      couponCode: typeof couponCode === "string" ? couponCode : undefined,
+      coupons: settings.coupons,
+      hasPreviousOrders,
+      freeShippingThreshold: settings.freeShippingThreshold,
+    });
     if (!validation.valid || !validation.summary) {
       return NextResponse.json(
         { success: false, error: validation.error || "Sepet doğrulanamadı." },
@@ -41,10 +74,7 @@ export async function POST(request: NextRequest) {
     const displayOrderNumber = String(orderNumber || `MB-2026-${Math.floor(1000 + Math.random() * 9000)}`).trim();
     const safeMerchantOid = formatPaytrMerchantOid(displayOrderNumber);
     const userIp = getRequestIp(request);
-    const customerEmail =
-      typeof email === "string" && email.includes("@")
-        ? email.trim()
-        : "musteri@missbetyy.com";
+    const customerEmail = resolvedEmail || "musteri@missbetyy.com";
 
     const paymentAmountKurus = Math.round(validation.summary.totalAmount * 100);
     const userBasketBase64 = buildPaytrBasketBase64(validation.summary);

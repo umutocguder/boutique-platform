@@ -126,6 +126,39 @@ export class FirestoreAuthStore implements AuthStore {
     }
   }
 
+  async anonymizeCustomer(id: string, email: string): Promise<void> {
+    const emailKey = hashKey(email);
+    try {
+      await firestoreDeleteDoc(EMAIL_INDEX_COLLECTION, emailKey);
+    } catch {}
+
+    const anonymizedEmail = `deleted_${hashKey(`${id}:${this.now()}`).slice(0, 16)}@anonymized.local`;
+    const nowIso = new Date(this.now()).toISOString();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const meta = await firestoreGetDocWithMeta<CustomerRecord>(CUSTOMERS_COLLECTION, id);
+      if (!meta) return;
+      const updated: CustomerRecord = {
+        ...meta.data,
+        email: anonymizedEmail,
+        fullName: "KVKK Kapsamında Anonim",
+        passwordHash: "",
+        passwordSalt: "",
+        emailVerifiedAt: null,
+        savedAddresses: [],
+        tokenVersion: (meta.data.tokenVersion || 0) + 1,
+        anonymizedAt: nowIso,
+      };
+      const saved = await firestoreSetDoc(
+        CUSTOMERS_COLLECTION,
+        id,
+        updated,
+        { email: updated.email, createdAt: updated.createdAt },
+        meta.updateTime
+      );
+      if (saved) return;
+    }
+  }
+
   async bumpTokenVersion(id: string): Promise<number> {
     for (let attempt = 0; attempt < 4; attempt++) {
       const meta = await firestoreGetDocWithMeta<CustomerRecord>(CUSTOMERS_COLLECTION, id);

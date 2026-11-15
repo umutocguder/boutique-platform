@@ -6,7 +6,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPaytrCallbackHash } from "@/lib/payment-service";
-import { findOrderByNumber, saveOrderRecord } from "@/lib/order-store";
+import {
+  deductStockForOrder,
+  findOrderByNumber,
+  saveOrderRecord,
+} from "@/lib/order-store";
+import { sendOrderConfirmationEmail } from "@/lib/order-mailer";
 
 /**
  * PayTR iFrame API - Step 2 (Bildirim URL / Callback Endpoint)
@@ -103,16 +108,23 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      await saveOrderRecord({
-        ...existing,
-        paymentStatus: status === "success" ? "paid" : "failed",
-        orderStatus:
-          status === "success"
-            ? existing.orderStatus === "cancelled"
-              ? "received"
-              : existing.orderStatus
-            : "cancelled",
-      });
+      const isSuccess = status === "success";
+      const baseOrder = isSuccess ? await deductStockForOrder(existing) : existing;
+      const updatedOrder = {
+        ...baseOrder,
+        paymentStatus: isSuccess ? ("paid" as const) : ("failed" as const),
+        orderStatus: isSuccess
+          ? existing.orderStatus === "cancelled"
+            ? ("received" as const)
+            : existing.orderStatus
+          : ("cancelled" as const),
+      };
+
+      await saveOrderRecord(updatedOrder);
+
+      if (isSuccess) {
+        await sendOrderConfirmationEmail(updatedOrder);
+      }
     }
 
     return new NextResponse("OK", {

@@ -8,15 +8,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { CustomerUser, Order, OrderItem } from "@/types";
 import { verifyCartPrices } from "@/lib/payment-service";
 import { isAdminRequest } from "@/lib/crypto-auth";
-import { getAuthService, getSessionTokenFromRequest } from "@/lib/auth/runtime";
+import { encryptSensitiveField } from "@/lib/auth/crypto";
 import {
+  getAuthService,
+  getSessionTokenFromRequest,
+  resolveMasterSecret,
+} from "@/lib/auth/runtime";
+import {
+  deductStockForOrder,
   findOrderByNumber,
+  hasCustomerPreviousPaidOrders,
   loadAllOrders,
   loadCurrentProductsCatalog,
+  loadCurrentSettings,
   saveOrderRecord,
 } from "@/lib/order-store";
+import { sendOrderConfirmationEmail, sendOrderShippedEmail } from "@/lib/order-mailer";
 
 const UNAUTHORIZED_RESPONSE = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+function sanitizeOrderForClient(order: Order): Order {
+  const { encryptedIdentityNumber: _encrypted, ...rest } = order;
+  return rest;
+}
 
 function normalizePhoneDigits(phone?: string): string {
   return String(phone || "").replace(/\D/g, "").slice(-10);
@@ -54,7 +68,7 @@ export async function GET(request: NextRequest) {
       return false;
     });
 
-    return NextResponse.json({ orders: customerOrders });
+    return NextResponse.json({ orders: customerOrders.map(sanitizeOrderForClient) });
   }
 
   const { searchParams } = new URL(request.url);
@@ -65,11 +79,11 @@ export async function GET(request: NextRequest) {
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
-    return NextResponse.json({ order });
+    return NextResponse.json({ order: sanitizeOrderForClient(order) });
   }
 
   const orders = await loadAllOrders();
-  return NextResponse.json({ orders });
+  return NextResponse.json({ orders: orders.map(sanitizeOrderForClient) });
 }
 
 export async function POST(request: NextRequest) {
@@ -80,12 +94,14 @@ export async function POST(request: NextRequest) {
       customerName,
       customerEmail,
       customerPhone,
+      identityNumber,
       shippingAddress,
       shippingCity,
       shippingDistrict,
       shippingPostalCode,
       notes,
       paymentMethod,
+      couponCode,
       items,
     } = body;
 
@@ -104,8 +120,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const currentCatalog = await loadCurrentProductsCatalog();
-    const cartValidation = verifyCartPrices(items, currentCatalog);
+    let resolvedCustomerEmail = customerEmail ? String(customerEmail).trim() : "";
+    if (!resolvedCustomerEmail) {
+      try {
+        const token = getSessionTokenFromRequest(request);
+        if (token) {
+          const meResult = await getAuthService().me(token);
+          const sessionCustomer = meResult.status === 200 ? (meResult.body.customer as CustomerUser | null) : null;
+          if (sessionCustomer?.email) {
+            resolvedCustomerEmail = sessionCustomer.email.trim();
+          }
+        }
+      } catch {}
+    }
+
+    const [currentCatalog, settings, hasPreviousOrders] = await Promise.all([
+      loadCurrentProductsCatalog(),
+      loadCurrentSettings(),
+      hasCustomerPreviousPaidOrders(resolvedCustomerEmail, cleanPhone),
+    ]);
+
+    const cartValidation = verifyCartPrices(items, currentCatalog, {
+      couponCode: typeof couponCode === "string" ? couponCode : undefined,
+      coupons: settings.coupons,
+      hasPreviousOrders,
+      freeShippingThreshold: settings.freeShippingThreshold,
+    });
 
     if (!cartValidation.valid || !cartValidation.summary) {
       return NextResponse.json(
@@ -133,21 +173,14 @@ export async function POST(request: NextRequest) {
       unitPrice: item.unitPrice,
       quantity: item.quantity,
       subtotal: item.subtotal,
+      ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
     }));
 
-    let resolvedCustomerEmail = customerEmail ? String(customerEmail).trim() : "";
-    if (!resolvedCustomerEmail) {
-      try {
-        const token = getSessionTokenFromRequest(request);
-        if (token) {
-          const meResult = await getAuthService().me(token);
-          const sessionCustomer = meResult.status === 200 ? (meResult.body.customer as CustomerUser | null) : null;
-          if (sessionCustomer?.email) {
-            resolvedCustomerEmail = sessionCustomer.email.trim();
-          }
-        }
-      } catch {}
-    }
+    const cleanIdentityNumber =
+      typeof identityNumber === "string" ? identityNumber.replace(/\D/g, "").slice(0, 11) : "";
+    const encryptedIdentityNumber = cleanIdentityNumber
+      ? encryptSensitiveField(cleanIdentityNumber, resolveMasterSecret())
+      : undefined;
 
     const newOrder: Order = {
       id: orderId,
@@ -156,6 +189,7 @@ export async function POST(request: NextRequest) {
       customerName: String(customerName).trim(),
       customerEmail: resolvedCustomerEmail,
       customerPhone: cleanPhone,
+      ...(encryptedIdentityNumber ? { encryptedIdentityNumber } : {}),
       shippingAddress: String(shippingAddress).trim(),
       shippingCity: shippingCity ? String(shippingCity).trim() : "Konya",
       shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : "Karatay",
@@ -166,7 +200,8 @@ export async function POST(request: NextRequest) {
       orderStatus: "received",
       totalAmount: summary.totalAmount,
       shippingFee: summary.shippingFee,
-      discountAmount: 0,
+      discountAmount: summary.discountAmount,
+      ...(summary.couponCode ? { couponCode: summary.couponCode } : {}),
       items: orderItems,
       createdAt: new Date().toISOString(),
     };
@@ -176,7 +211,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: "Order placed successfully",
-      order: newOrder,
+      order: sanitizeOrderForClient(newOrder),
     });
   } catch (error) {
     console.error("Order creation error:", error);
@@ -205,18 +240,32 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    const updated: Order = {
+    let updated: Order = {
       ...existing,
       orderStatus: orderStatus ?? existing.orderStatus,
       paymentStatus: paymentStatus ?? existing.paymentStatus,
       trackingNumber: trackingNumber ?? existing.trackingNumber,
     };
 
+    const newlyPaid = updated.paymentStatus === "paid" && existing.paymentStatus !== "paid";
+    const newlyShipped = updated.orderStatus === "shipped" && existing.orderStatus !== "shipped";
+
+    if (newlyPaid) {
+      updated = await deductStockForOrder(updated);
+    }
+
     await saveOrderRecord(updated);
+
+    if (newlyPaid) {
+      await sendOrderConfirmationEmail(updated);
+    }
+    if (newlyShipped) {
+      await sendOrderShippedEmail(updated);
+    }
 
     return NextResponse.json({
       success: true,
-      order: updated,
+      order: sanitizeOrderForClient(updated),
     });
   } catch {
     return NextResponse.json({ error: "Failed to update order" }, { status: 500 });

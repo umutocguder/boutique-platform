@@ -14,10 +14,46 @@ const LEGACY_PBKDF2_ITERATIONS = 210000;
 const PBKDF2_KEY_LENGTH = 64;
 const PBKDF2_DIGEST = "sha512";
 
-export type KeyPurpose = "session" | "otp" | "captcha";
+export type KeyPurpose = "session" | "otp" | "captcha" | "pii";
 
 export function deriveKey(masterSecret: string, purpose: KeyPurpose): string {
   return crypto.createHmac("sha256", masterSecret).update(`mb-auth:${purpose}`).digest("hex");
+}
+
+function piiCipherKey(masterSecret: string): Buffer {
+  return crypto.createHmac("sha256", masterSecret).update("mb-auth:pii:aes256gcm").digest();
+}
+
+export function encryptSensitiveField(plaintext: string, masterSecret: string): string {
+  const clean = String(plaintext || "").trim();
+  if (!clean) return "";
+  if (clean.startsWith("enc:v1:")) return clean;
+  const key = piiCipherKey(masterSecret);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(clean, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `enc:v1:${iv.toString("hex")}:${authTag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+export function decryptSensitiveField(value: string, masterSecret: string): string {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (!raw.startsWith("enc:v1:")) return raw;
+  const parts = raw.split(":");
+  if (parts.length !== 5) return "";
+  try {
+    const iv = Buffer.from(parts[2], "hex");
+    const authTag = Buffer.from(parts[3], "hex");
+    const encrypted = Buffer.from(parts[4], "hex");
+    const key = piiCipherKey(masterSecret);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(authTag);
+    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+    return decrypted.toString("utf8");
+  } catch {
+    return "";
+  }
 }
 
 export async function hashPassword(password: string): Promise<{ salt: string; hash: string }> {

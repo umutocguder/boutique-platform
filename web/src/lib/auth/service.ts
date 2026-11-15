@@ -9,7 +9,9 @@ import { issueCaptcha, verifyCaptcha } from "./captcha.ts";
 import { verifyTurnstile } from "./turnstile.ts";
 import {
   burnPasswordCheck,
+  decryptSensitiveField,
   deriveKey,
+  encryptSensitiveField,
   hashPassword,
   hmacHex,
   randomOtpCode,
@@ -55,6 +57,7 @@ export interface AuthServiceDeps {
   now?: () => number;
   requireCaptcha?: boolean;
   autoVerifyOnRegister?: boolean;
+  onAccountAnonymized?: (email: string, phones: string[]) => Promise<void>;
 }
 
 export interface CaptchaInput {
@@ -119,12 +122,23 @@ function cleanText(raw: unknown, maxLength: number): string {
   return raw.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
 
-function toPublicUser(customer: CustomerRecord): CustomerUser {
+function toPublicUser(customer: CustomerRecord, masterSecret: string): CustomerUser {
+  const savedAddresses: CustomerAddress[] = (customer.savedAddresses || []).map((addr) => {
+    const { encryptedIdentityNumber, ...rest } = addr;
+    const decryptedId = encryptedIdentityNumber
+      ? decryptSensitiveField(encryptedIdentityNumber, masterSecret)
+      : addr.identityNumber || "";
+    return {
+      ...rest,
+      identityNumber: decryptedId,
+    };
+  });
+
   return {
     id: customer.id,
     fullName: customer.fullName,
     email: customer.email,
-    savedAddresses: customer.savedAddresses,
+    savedAddresses,
     createdAt: customer.createdAt,
   };
 }
@@ -382,7 +396,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           body: {
             success: true,
             needsVerification: false,
-            customer: toPublicUser(customer),
+            customer: toPublicUser(customer, deps.masterSecret),
             email,
             message: "Hesabınız başarıyla oluşturuldu.",
           },
@@ -455,7 +469,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       const verified = { ...customer, emailVerifiedAt: verifiedAt };
       return {
         status: 200,
-        body: { success: true, customer: toPublicUser(verified) },
+        body: { success: true, customer: toPublicUser(verified, deps.masterSecret) },
         session: openSession(verified),
       };
     },
@@ -538,7 +552,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           const verifiedCustomer = { ...customer, emailVerifiedAt: verifiedAt, lastLoginAt: verifiedAt };
           return {
             status: 200,
-            body: { success: true, customer: toPublicUser(verifiedCustomer) },
+            body: { success: true, customer: toPublicUser(verifiedCustomer, deps.masterSecret) },
             session: openSession(verifiedCustomer),
           };
         }
@@ -559,7 +573,7 @@ export function createAuthService(deps: AuthServiceDeps) {
 
       return {
         status: 200,
-        body: { success: true, customer: toPublicUser(customer) },
+        body: { success: true, customer: toPublicUser(customer, deps.masterSecret) },
         session: openSession(customer),
       };
     },
@@ -636,7 +650,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       const remaining = auth.claims.exp - now();
       return {
         status: 200,
-        body: { authenticated: true, customer: toPublicUser(auth.customer) },
+        body: { authenticated: true, customer: toPublicUser(auth.customer, deps.masterSecret) },
         session: remaining < AUTH_LIMITS.sessionTtlMs / 2 ? openSession(auth.customer) : null,
       };
     },
@@ -658,8 +672,11 @@ export function createAuthService(deps: AuthServiceDeps) {
       if (!auth) return { status: 401, body: { success: false, error: "Oturum açmanız gerekiyor." }, clearSession: !!token };
 
       const phone = cleanText(raw.phone, 20);
-      const identityNumber =
+      const rawIdentityNumber =
         typeof raw.identityNumber === "string" ? raw.identityNumber.replace(/\D/g, "").slice(0, 11) : "";
+      const encryptedIdentityNumber = rawIdentityNumber
+        ? encryptSensitiveField(rawIdentityNumber, deps.masterSecret)
+        : "";
       const rawFullName = cleanText(raw.fullName, 80);
       const updatedFullName = rawFullName && rawFullName.length >= 2 ? rawFullName : auth.customer.fullName;
 
@@ -667,7 +684,7 @@ export function createAuthService(deps: AuthServiceDeps) {
         fullName: updatedFullName,
         phone,
         email: auth.customer.email,
-        identityNumber,
+        ...(encryptedIdentityNumber ? { encryptedIdentityNumber } : {}),
         city: cleanText(raw.city, 60),
         district: cleanText(raw.district, 60),
         address: cleanText(raw.address, 300),
@@ -694,7 +711,59 @@ export function createAuthService(deps: AuthServiceDeps) {
 
       return {
         status: 200,
-        body: { success: true, customer: toPublicUser(updatedCustomer) },
+        body: { success: true, customer: toPublicUser(updatedCustomer, deps.masterSecret) },
+      };
+    },
+
+    async deleteAccount(
+      token: string | undefined | null,
+      input: { password?: unknown; ip: string }
+    ): Promise<AuthResult> {
+      const auth = await authenticate(token);
+      if (!auth) {
+        return {
+          status: 401,
+          body: { success: false, error: "Hesap silme işlemi için oturum açmanız gerekiyor." },
+          clearSession: !!token,
+        };
+      }
+
+      const password = typeof input.password === "string" ? input.password : "";
+      if (!password) {
+        return fail(400, "KVKK hesap silme onayı için mevcut şifrenizi girmelisiniz.");
+      }
+
+      const passwordOk = await verifyPassword(
+        password,
+        auth.customer.passwordSalt,
+        auth.customer.passwordHash
+      );
+      if (!passwordOk) {
+        await audit("kvkk_delete_wrong_password", auth.customer.email, input.ip);
+        return fail(401, "Girdiğiniz şifre hatalı.");
+      }
+
+      const phones = (auth.customer.savedAddresses || [])
+        .map((a) => String(a.phone || "").replace(/\D/g, "").slice(-10))
+        .filter((d) => d.length === 10);
+      const customerEmail = auth.customer.email;
+
+      await store.anonymizeCustomer(auth.customer.id, customerEmail);
+      await audit("kvkk_account_anonymized", customerEmail, input.ip);
+
+      if (deps.onAccountAnonymized) {
+        try {
+          await deps.onAccountAnonymized(customerEmail, phones);
+        } catch {}
+      }
+
+      return {
+        status: 200,
+        body: {
+          success: true,
+          message: "Hesabınız kalıcı olarak silindi ve kişisel verileriniz KVKK kapsamında anonimleştirildi.",
+        },
+        clearSession: true,
       };
     },
   };

@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/crypto-auth";
 import { requestPaytrRefund, formatPaytrMerchantOid } from "@/lib/payment-service";
 import { findOrderByNumber, saveOrderRecord } from "@/lib/order-store";
+import { sendOrderRefundedEmail } from "@/lib/order-mailer";
 import type { Order } from "@/types";
 
 const UNAUTHORIZED_RESPONSE = () =>
@@ -107,9 +108,19 @@ export async function POST(request: NextRequest) {
       refundedAt: new Date().toISOString(),
       refundReason: reason ? String(reason).trim() : "Yönetici Masası İadesi",
       paytrReferenceNo: refundResult.referenceNo || `REF-${Date.now()}`,
+      ...(order.returnRequest
+        ? {
+            returnRequest: {
+              ...order.returnRequest,
+              status: "completed",
+              resolvedAt: new Date().toISOString(),
+            },
+          }
+        : {}),
     };
 
     await saveOrderRecord(updatedOrder);
+    await sendOrderRefundedEmail(updatedOrder);
 
     return NextResponse.json({
       success: true,

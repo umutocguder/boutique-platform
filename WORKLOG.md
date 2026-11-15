@@ -4,6 +4,30 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 13:52] E-Ticaret Üretim Özellikleri ve KVKK Uyumluluğu (6 Modül)
+- **Uygulanan Özellikler**:
+  1. **İşlemsel HTML E-Postalar (`web/src/lib/auth/email-templates.ts`, `web/src/lib/order-mailer.ts`)**:
+     - `orderConfirmationEmail`: PayTR ödeme onayı anında ürün görselleri, teslimat adresi ve indirim/toplam kırılımı ile gönderilir.
+     - `orderShippedEmail`: Yönetici masasında `shipped` durumuna geçirildiğinde kargo takip kodu/linki ile gönderilir.
+     - `orderRefundedEmail`: PayTR iade işlemi tamamlandığında iade tutarı ve PayTR referans numarası ile gönderilir.
+  2. **Müşteri Kolay İade Talebi & Anlaşmalı Kargo Kodu (`web/src/app/api/orders/return-request/route.ts`, `web/src/app/siparislerim/page.tsx`, `web/src/app/yonetici-masasi-mb2026/page.tsx`)**:
+     - 6502 Sayılı Tüketici Kanunu kapsamında 14 gün cayma hakkı doğrulaması (`delivered` + `paid`).
+     - Müşteri `/siparislerim` ekranından ürün ve neden seçip **Anlaşmalı Kargo İade Kodu** (`Aras Kargo: 21094829` veya ayarlanabilir kod) alır.
+     - Yönetici masasında *"Kolay İade Talepleri"* filtresi ve *"İadeyi Onayla & PayTR İadesini Yap"* aksiyonu eklendi.
+  3. **T.C. Kimlik No (TCKN) AES-256-GCM Şifrelemesi (`web/src/lib/auth/crypto.ts`, `web/src/lib/auth/service.ts`, `web/src/app/api/orders/route.ts`)**:
+     - Müşteri adresleri ve sipariş kayıtlarında düz metin TCKN saklanması kaldırıldı; sunucu tarafında `encryptSensitiveField` (`enc:v1:...`) ile `encryptedIdentityNumber` olarak saklanır, yalnızca oturum açık müşteri DTO'sunda çözülür.
+  4. **KVKK "Beni Unut" Hesap Silme & Anonimleştirme (`web/src/app/api/auth/me/route.ts`, `web/src/lib/auth/service.ts`, `web/src/lib/order-store.ts`, `web/src/app/siparislerim/page.tsx`)**:
+     - Parola onaylı `DELETE /api/auth/me` uç noktası ile müşteri hesabı, e-posta arama indeksi, adres/TCKN verileri ve oturumlar kalıcı olarak silinir; geçmiş siparişlerdeki müşteri PII alanları anonimleştirilir.
+  5. **Otomatik Varyant Stok Düşümü (`web/src/lib/order-store.ts`, `web/src/lib/payment-service.ts`, `web/src/app/api/products/route.ts`, `web/src/app/api/payment/callback/route.ts`)**:
+     - Ödeme öncesi varyant/beden stok kontrolü (`getProductSizeStock`), PayTR callback başarısında tekil (`stockDeducted`) stok eksiltme ve tüm stoklar sıfırlandığında `inStock: false` işaretlemesi eklendi; `/api/products` ortak katalog deposunu kullanacak şekilde sadeleştirildi.
+  6. **Sunucu Doğrulamalı Kupon Motoru (`web/src/app/api/coupons/validate/route.ts`, `web/src/lib/payment-service.ts`, `web/src/app/checkout/page.tsx`, `web/src/app/yonetici-masasi-mb2026/page.tsx`)**:
+     - `BETTY10` (%10) ve `ILKSIPARIS` (500 ₺ üzeri ilk siparişte 100 ₺) varsayılan kuponları eklendi.
+     - `/checkout` ekranında canlı kupon doğrulama, sunucu tarafında PayTR `user_basket` kuruş eşitleme (`buildPaytrBasketBase64`) ve yönetici panelinden kupon/anlaşmalı kargo yönetimi sağlandı.
+- **Doğrulama**:
+  - `web/tests/ecommerce-features.test.ts` eklendi; `npm test` (89/89 geçer) ve `npm run build` hatasız tamamlandı.
+
+---
+
 ### [2026-11-15 13:40] Cloudflare Turnstile Entegrasyonu (Google reCAPTCHA Yerine Cloudflare Geçişi)
 - **Mimari Karar (Umut'un Talimatı)**:
   - Google reCAPTCHA yerine Miss Betyy'nin mevcut Cloudflare altyapısıyla tam uyumlu, gizlilik dostu (KVKK uyumlu), sürtünmesiz ve akıllı **Cloudflare Turnstile** mimarisine geçildi.

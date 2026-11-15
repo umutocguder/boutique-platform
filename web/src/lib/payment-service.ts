@@ -4,8 +4,9 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
-import type { CartItem } from "../types/index.ts";
-import { DEFAULT_STORE_PRODUCTS } from "./store-service.ts";
+import type { CartItem, CouponConfig } from "../types/index.ts";
+import { DEFAULT_STORE_PRODUCTS, getProductSizeStock } from "./store-service.ts";
+import type { StoreProduct } from "./store-service.ts";
 
 export interface VerifiedCartSummary {
   items: Array<{
@@ -19,9 +20,27 @@ export interface VerifiedCartSummary {
     imageUrl?: string;
   }>;
   subtotal: number;
+  discountAmount: number;
+  discountedSubtotal: number;
+  couponCode?: string;
   shippingFee: number;
   totalAmount: number;
   isFreeShipping: boolean;
+}
+
+export interface CouponApplicationResult {
+  valid: boolean;
+  discountAmount: number;
+  couponCode?: string;
+  description?: string;
+  error?: string;
+}
+
+export interface VerifyCartOptions {
+  couponCode?: string;
+  coupons?: CouponConfig[];
+  hasPreviousOrders?: boolean;
+  freeShippingThreshold?: number;
 }
 
 export const FREE_SHIPPING_THRESHOLD = 1000;
@@ -99,16 +118,126 @@ function bytesToBase64(bytes: Uint8Array | ArrayBuffer): string {
   return btoa(binary);
 }
 
+export function validateAndApplyCoupon(
+  subtotal: number,
+  couponCode?: string,
+  coupons?: CouponConfig[],
+  hasPreviousOrders = false
+): CouponApplicationResult {
+  const code = String(couponCode || "").trim().toUpperCase();
+  if (!code) {
+    return { valid: true, discountAmount: 0 };
+  }
+
+  const catalog = Array.isArray(coupons) ? coupons : [];
+  const matched = catalog.find((c) => c && c.code.trim().toUpperCase() === code);
+  if (!matched || !matched.active) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      error: "Geçersiz veya aktif olmayan kupon kodu.",
+    };
+  }
+
+  if (matched.expiresAt) {
+    const expiryMs = new Date(matched.expiresAt).getTime();
+    if (!Number.isNaN(expiryMs) && expiryMs < Date.now()) {
+      return {
+        valid: false,
+        discountAmount: 0,
+        error: "Bu kupon kodunun kullanım süresi dolmuştur.",
+      };
+    }
+  }
+
+  if (matched.firstOrderOnly && hasPreviousOrders) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      error: "Bu kupon yalnızca ilk siparişinizde geçerlidir.",
+    };
+  }
+
+  if (matched.minOrderAmount && subtotal < matched.minOrderAmount) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      error: `Bu kupon en az ${matched.minOrderAmount} TL tutarındaki sepetlerde geçerlidir.`,
+    };
+  }
+
+  const rawDiscount =
+    matched.type === "percent"
+      ? (subtotal * Math.min(100, Math.max(0, Number(matched.value) || 0))) / 100
+      : Math.max(0, Number(matched.value) || 0);
+  const discountAmount = Math.min(subtotal, Math.round(rawDiscount * 100) / 100);
+
+  return {
+    valid: true,
+    discountAmount,
+    couponCode: matched.code.trim().toUpperCase(),
+    description: matched.description,
+  };
+}
+
 /**
  * Encodes verified cart items and shipping fee into PayTR's required Base64 JSON array format:
  * [[itemName, unitPriceStr, quantity], ...]
  */
 export function buildPaytrBasketBase64(summary: VerifiedCartSummary): string {
-  const basketRows: Array<[string, string, number]> = summary.items.map((item) => [
-    `${item.title} (${item.size}/${item.color})`.slice(0, 100),
-    item.unitPrice.toFixed(2),
-    item.quantity,
-  ]);
+  const basketRows: Array<[string, string, number]> = [];
+  const hasDiscount = Number(summary.discountAmount) > 0 && summary.items.length > 0;
+
+  if (!hasDiscount) {
+    for (const item of summary.items) {
+      basketRows.push([
+        `${item.title} (${item.size}/${item.color})`.slice(0, 100),
+        item.unitPrice.toFixed(2),
+        item.quantity,
+      ]);
+    }
+  } else {
+    const subtotalKurus = Math.max(1, Math.round(summary.subtotal * 100));
+    const targetProductKurus = Math.max(
+      0,
+      Math.round((summary.discountedSubtotal ?? summary.subtotal - summary.discountAmount) * 100)
+    );
+    const ratio = targetProductKurus / subtotalKurus;
+    const itemEntries = summary.items.map((item) => {
+      const scaledUnitKurus = Math.max(0, Math.floor(Math.round(item.unitPrice * 100) * ratio));
+      return {
+        label: `${item.title} (${item.size}/${item.color})`.slice(0, 100),
+        unitKurus: scaledUnitKurus,
+        quantity: item.quantity,
+      };
+    });
+
+    const assignedKurus = itemEntries.reduce((sum, entry) => sum + entry.unitKurus * entry.quantity, 0);
+    let remainder = targetProductKurus - assignedKurus;
+
+    for (let i = 0; i < itemEntries.length; i += 1) {
+      const entry = itemEntries[i];
+      if (remainder !== 0 && i === 0) {
+        if (entry.quantity === 1) {
+          basketRows.push([
+            entry.label,
+            (Math.max(0, entry.unitKurus + remainder) / 100).toFixed(2),
+            1,
+          ]);
+        } else {
+          basketRows.push([entry.label, (entry.unitKurus / 100).toFixed(2), entry.quantity - 1]);
+          basketRows.push([
+            entry.label,
+            (Math.max(0, entry.unitKurus + remainder) / 100).toFixed(2),
+            1,
+          ]);
+        }
+        remainder = 0;
+      } else {
+        basketRows.push([entry.label, (entry.unitKurus / 100).toFixed(2), entry.quantity]);
+      }
+    }
+  }
 
   if (summary.shippingFee > 0) {
     basketRows.push([
@@ -127,7 +256,8 @@ export function buildPaytrBasketBase64(summary: VerifiedCartSummary): string {
  */
 export function verifyCartPrices(
   cartItems: CartItem[],
-  customProductsCatalog?: any[]
+  customProductsCatalog?: StoreProduct[],
+  options?: VerifyCartOptions
 ): { valid: boolean; summary?: VerifiedCartSummary; error?: string } {
   if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
     return { valid: false, error: "Cart is empty" };
@@ -160,6 +290,24 @@ export function verifyCartPrices(
       };
     }
 
+    const size = item.size || "Standart";
+    const color = item.color || "Standart";
+    const availableStock = getProductSizeStock(matchedProduct, size, color);
+    if (typeof availableStock === "number") {
+      if (availableStock <= 0) {
+        return {
+          valid: false,
+          error: `'${matchedProduct.title}' (${color} / ${size}) stoğu tükenmiştir.`
+        };
+      }
+      if (qty > availableStock) {
+        return {
+          valid: false,
+          error: `'${matchedProduct.title}' (${color} / ${size}) için en fazla ${availableStock} adet stok mevcuttur.`
+        };
+      }
+    }
+
     // Always use actual product discountPrice if available, otherwise regular price
     const genuinePrice = matchedProduct.discountPrice && matchedProduct.discountPrice > 0
       ? matchedProduct.discountPrice
@@ -171,8 +319,8 @@ export function verifyCartPrices(
     verifiedItems.push({
       productId: matchedProduct.id,
       title: matchedProduct.title,
-      size: item.size || "Standart",
-      color: item.color || "Standart",
+      size,
+      color,
       quantity: qty,
       unitPrice: genuinePrice,
       subtotal: itemSubtotal,
@@ -180,15 +328,37 @@ export function verifyCartPrices(
     });
   }
 
-  const isFreeShipping = computedSubtotal >= FREE_SHIPPING_THRESHOLD;
+  const couponResult = validateAndApplyCoupon(
+    computedSubtotal,
+    options?.couponCode,
+    options?.coupons,
+    Boolean(options?.hasPreviousOrders)
+  );
+  if (!couponResult.valid) {
+    return {
+      valid: false,
+      error: couponResult.error || "Kupon kodu geçersiz.",
+    };
+  }
+
+  const discountAmount = couponResult.discountAmount;
+  const discountedSubtotal = Math.max(
+    0,
+    Math.round((computedSubtotal - discountAmount) * 100) / 100
+  );
+  const threshold = options?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD;
+  const isFreeShipping = discountedSubtotal >= threshold;
   const shippingFee = isFreeShipping ? 0 : STANDARD_SHIPPING_FEE;
-  const totalAmount = computedSubtotal + shippingFee;
+  const totalAmount = Math.round((discountedSubtotal + shippingFee) * 100) / 100;
 
   return {
     valid: true,
     summary: {
       items: verifiedItems,
       subtotal: computedSubtotal,
+      discountAmount,
+      discountedSubtotal,
+      ...(couponResult.couponCode ? { couponCode: couponResult.couponCode } : {}),
       shippingFee,
       totalAmount,
       isFreeShipping

@@ -22,6 +22,8 @@ import {
   FileText,
   AlertCircle,
   Building,
+  Tag,
+  X,
 } from "lucide-react";
 import { useCart } from "@/context/cart-context";
 import { useCustomerAuth } from "@/context/customer-auth-context";
@@ -34,7 +36,22 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const { items, totalPrice, shippingFee, clearCart } = useCart();
   const { customer, isAuthenticated, openAuthModal, saveAddress } = useCustomerAuth();
-  const grandTotal = totalPrice + shippingFee;
+
+  // Coupon State
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    description?: string;
+    discountAmount: number;
+    shippingFee: number;
+    totalAmount: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState("");
+  const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
+
+  const effectiveShippingFee = appliedCoupon ? appliedCoupon.shippingFee : shippingFee;
+  const couponDiscount = appliedCoupon ? appliedCoupon.discountAmount : 0;
+  const grandTotal = appliedCoupon ? appliedCoupon.totalAmount : totalPrice + shippingFee;
 
   // Form Fields
   const [fullName, setFullName] = useState("");
@@ -113,6 +130,53 @@ function CheckoutContent() {
       }
     }
   }, [customer]);
+
+  const handleApplyCoupon = async () => {
+    const trimmed = couponInput.trim().toUpperCase();
+    if (!trimmed) {
+      setCouponError("Lütfen bir kupon kodu giriniz.");
+      return;
+    }
+    setCouponError("");
+    setIsValidatingCoupon(true);
+    try {
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: items.map((item) => ({
+            productId: item.productId,
+            title: item.title,
+            size: item.size,
+            color: item.color,
+            price: item.price,
+            quantity: item.quantity,
+          })),
+          couponCode: trimmed,
+          email,
+          phone,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        setAppliedCoupon(null);
+        setCouponError(data.error || "Kupon kodu geçersiz.");
+        return;
+      }
+      setAppliedCoupon({
+        code: data.couponCode || trimmed,
+        description: data.description,
+        discountAmount: data.discountAmount,
+        shippingFee: data.shippingFee,
+        totalAmount: data.totalAmount,
+      });
+      setCouponInput(data.couponCode || trimmed);
+    } catch {
+      setCouponError("Kupon doğrulanırken bağlantı hatası oluştu.");
+    } finally {
+      setIsValidatingCoupon(false);
+    }
+  };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,6 +259,7 @@ function CheckoutContent() {
           city: customerData.city,
           district: customerData.district,
           billingAddress: billingPayload,
+          couponCode: appliedCoupon?.code,
           items: cartItemsPayload,
         }),
       });
@@ -219,10 +284,11 @@ function CheckoutContent() {
         billingDistrict: billingPayload.district,
         notes: sanitizeInput(orderNote),
         paymentMethod: "credit_card",
+        couponCode: appliedCoupon?.code,
         items: cartItemsPayload,
         totalAmount: tokenData.totalAmount ?? grandTotal,
-        shippingFee,
-        discountAmount: 0,
+        shippingFee: effectiveShippingFee,
+        discountAmount: couponDiscount,
         paymentStatus: "pending",
       };
 
@@ -704,18 +770,76 @@ function CheckoutContent() {
                 ))}
               </div>
 
+              {/* Discount Coupon Box */}
+              <div className="pt-3 border-t border-stone-100 space-y-2">
+                <label className="text-[11px] font-bold text-stone-700 flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-[#d82b7d]" />
+                  <span>İndirim Kuponu</span>
+                </label>
+                {appliedCoupon ? (
+                  <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-xs">
+                    <div>
+                      <span className="font-bold text-emerald-800">{appliedCoupon.code}</span>
+                      <span className="text-emerald-700 ml-1.5">(-{appliedCoupon.discountAmount} ₺)</span>
+                      {appliedCoupon.description && (
+                        <p className="text-[10px] text-emerald-600">{appliedCoupon.description}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponInput("");
+                        setCouponError("");
+                      }}
+                      className="p-1 text-emerald-700 hover:text-red-600 cursor-pointer"
+                      aria-label="Kuponu Kaldır"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder="Örn: BETTY10"
+                      className="flex-1 px-3 py-2 text-xs uppercase bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] text-stone-900"
+                    />
+                    <button
+                      type="button"
+                      disabled={isValidatingCoupon}
+                      onClick={handleApplyCoupon}
+                      className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {isValidatingCoupon ? "..." : "Uygula"}
+                    </button>
+                  </div>
+                )}
+                {couponError && (
+                  <p className="text-[11px] text-red-600 font-medium">{couponError}</p>
+                )}
+              </div>
+
               <div className="pt-3 border-t border-stone-100 space-y-2 text-xs">
                 <div className="flex justify-between text-stone-600">
                   <span>Ara Toplam:</span>
                   <span className="font-semibold text-stone-900">{totalPrice} ₺</span>
                 </div>
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Kupon İndirimi ({appliedCoupon?.code}):</span>
+                    <span className="font-bold">-{couponDiscount} ₺</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-stone-600">
                   <span>Kargo Ücreti:</span>
                   <span className="font-semibold text-stone-900">
-                    {shippingFee === 0 ? (
+                    {effectiveShippingFee === 0 ? (
                       <span className="text-emerald-700 font-bold">Ücretsiz</span>
                     ) : (
-                      `${shippingFee} ₺`
+                      `${effectiveShippingFee} ₺`
                     )}
                   </span>
                 </div>

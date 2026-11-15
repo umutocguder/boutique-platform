@@ -4,8 +4,8 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
-import type { Boutique, Product, ColorVariant } from "../types/index.ts";
-export type { ColorVariant };
+import type { Boutique, Product, ColorVariant, CouponConfig, ReturnAgreementConfig } from "../types/index.ts";
+export type { ColorVariant, CouponConfig, ReturnAgreementConfig };
 
 export interface AnnouncementBarConfig {
   enabled: boolean;
@@ -51,6 +51,8 @@ export interface BoutiqueSettings extends Boutique {
   showcases: ShowcaseBanner[];
   freeShippingThreshold: number;
   logoFont?: LogoFontOption;
+  coupons?: CouponConfig[];
+  returnAgreement?: ReturnAgreementConfig;
 }
 
 export type StoreProduct = Product & {
@@ -79,6 +81,30 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   paymentMethods: ["256-Bit SSL 3D Secure Ödeme", "WhatsApp Canlı Sipariş"],
   googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya",
   freeShippingThreshold: 1500,
+  coupons: [
+    {
+      code: "BETTY10",
+      type: "percent",
+      value: 10,
+      minOrderAmount: 0,
+      active: true,
+      description: "Tüm ürünlerde %10 sepet indirimi"
+    },
+    {
+      code: "ILKSIPARIS",
+      type: "fixed",
+      value: 100,
+      minOrderAmount: 500,
+      active: true,
+      firstOrderOnly: true,
+      description: "500 ₺ ve üzeri ilk siparişlerde 100 ₺ indirim"
+    }
+  ],
+  returnAgreement: {
+    carrierName: "Aras Kargo",
+    agreementCode: "21094829",
+    policyDays: 14
+  },
   announcement: {
     enabled: true,
     text: "TÜM TÜRKİYE'YE AYNI GÜN HIZLI KARGO • 1.500 TL VE ÜZERİ TÜM SİPARİŞLERDE KARGO BEDAVA!",
@@ -476,7 +502,13 @@ export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | nul
       : DEFAULT_BOUTIQUE_SETTINGS.heroBanner,
     showcases: Array.isArray(saved.showcases) && saved.showcases.length > 0
       ? saved.showcases
-      : DEFAULT_BOUTIQUE_SETTINGS.showcases
+      : DEFAULT_BOUTIQUE_SETTINGS.showcases,
+    coupons: Array.isArray(saved.coupons)
+      ? saved.coupons
+      : DEFAULT_BOUTIQUE_SETTINGS.coupons,
+    returnAgreement: saved.returnAgreement
+      ? { ...DEFAULT_BOUTIQUE_SETTINGS.returnAgreement!, ...saved.returnAgreement }
+      : DEFAULT_BOUTIQUE_SETTINGS.returnAgreement
   };
 }
 

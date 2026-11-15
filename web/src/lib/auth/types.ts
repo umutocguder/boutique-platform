@@ -16,6 +16,7 @@ export interface CustomerRecord {
   savedAddresses: CustomerAddress[];
   tokenVersion: number;
   lastLoginAt: string | null;
+  anonymizedAt?: string | null;
   createdAt: string;
 }
 
@@ -67,6 +68,7 @@ export interface AuthStore {
     passwordSalt: string;
   }): Promise<CustomerRecord>;
   updateCustomer(id: string, patch: CustomerPatch): Promise<void>;
+  anonymizeCustomer(id: string, email: string): Promise<void>;
   bumpTokenVersion(id: string): Promise<number>;
   createOtp(input: { email: string; purpose: OtpPurpose; codeHash: string; expiresAt: number }): Promise<void>;
   getLatestOtp(email: string, purpose: OtpPurpose): Promise<OtpRecord | null>;
