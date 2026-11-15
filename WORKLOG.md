@@ -4,6 +4,27 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 16:30] Tam Cloudflare D1 İlişkisel Veritabanı Geçişi, Fail-Closed Güvenlik & E-Posta + Parola Yönetici Yetkilendirmesi
+- **Veritabanı Mimarisi (`Cloudflare D1: misbetyy-db` · `EEUR`)**:
+  - Tek doküman Firestore JSON blob + in-memory/dosya fallback kalıntıları tamamen kaldırılarak ilişkisel **Cloudflare D1 (`misbetyy-db`, `820f576d-d391-41fc-aef1-98d585566798`)** mimarisine geçildi (`web/migrations/0001_initial_schema.sql`, `web/wrangler.toml`).
+  - Normalize edilmiş tablolar: `boutique_settings`, `products`, `product_stock`, `orders`, `order_items`, `customers`, `admin_users`, `otp_codes`, `throttles`, `captcha_used`, `audit_logs`, `mail_outbox`.
+  - Yerel testler ve yerel geliştirme için Node `node:sqlite` tabanlı `LocalSqliteD1Adapter` (`web/src/lib/d1/sqlite-adapter.ts`) eklendi; CI Node `22` ile güncellendi (`.github/workflows/ci-cd.yml`).
+  - `AsyncLocalStorage` ile istek bazlı `DB` ve env bağlamı (`web/src/lib/runtime-env.ts`, `web/scripts/cf-worker/entry.ts`); eksik D1 binding veya secret durumunda sessiz yedekleme yerine açık `500/503` hata döndüren **fail-closed** sınır oluşturuldu.
+  - Atomik koşullu SQL stok düşümü (`stock_deducted` kilidi + `stock >= qty`), sayfalı sipariş listeleme (`GET /api/orders?page=&limit=&filter=&q=`) ve yönetici masasında *"Daha Fazla Sipariş Yükle"* pagination desteği eklendi.
+- **Yönetici Kimlik Doğrulaması & Güvenlik Sertleştirme**:
+  - Sabit kodlanmış `"2026"` PIN ve hardcoded session secret fallback'leri tamamen kaldırıldı (`web/src/lib/crypto-auth.ts`, `web/src/lib/auth/runtime.ts`, `web/src/lib/auth/turnstile.ts`).
+  - `admin_users` tablosu üzerinden **E-posta + PBKDF2-SHA512 Parola** doğrulaması, `tokenVersion` oturum iptali (`?all=true`), D1 brute-force kilitlemesi ve `ADMIN_SESSION_SECRET` / `CUSTOMER_SESSION_SECRET` (>= 32 karakter) zorunluluğu getirildi (`web/src/lib/auth/admin-auth-service.ts`, `web/src/lib/admin-request.ts`, `web/src/app/api/admin/auth/route.ts`, `web/src/app/yonetici-masasi-mb2026/page.tsx`).
+  - Müşteri OTP/bildirim mail gönderiminde CF Worker kendini çağıran sonsuz döngü (self-relay) kaldırıldı (`web/src/lib/auth/mailer.ts`); D1 `mail_outbox` durum günlüğü eklendi (plaintext OTP kaydedilmez, CF Workers üzerinde harici teslimat için `RESEND_API_KEY` tercih edilir).
+- **Veri Göçü & Temizlik**:
+  - `web/scripts/migrateFirestoreToD1.ts` ile canlı Firestore verileri (`11` ürün kataloğu, ayarlar, `6` sipariş/kalem, `9` müşteri) ve ilk `owner` yönetici hesabı (`admin@missbetyy.com`) uzaktaki `misbetyy-db`'ye aktarıldı.
+  - Eski kullanılmayan `web/src/lib/supabase.ts`, `@supabase/supabase-js` bağımlılığı, `web/src/lib/auth/firestore-store.ts` ve `backend/supabase/` tamamen kaldırıldı.
+  - Firebase `hopem-software-cloud` telemetri/loglama altyapısı korundu.
+- **Doğrulama**:
+  - `npm test`: **94/94** test geçti (`d1-migration.test.ts` dahil).
+  - `npx tsc --noEmit` & `node scripts/buildCloudflarePages.mjs`: Sıfır TypeScript hatası, `out/_worker.js` (`201.2kb`) derlendi.
+
+---
+
 ### [2026-11-15 14:03] Vercel Artefaktlarının Tamamen Temizlenmesi ve Cloudflare Pages Üretim Geçişi
 - **Temizlik & Mimari**:
   - Yerel çalışma alanındaki kalıntı Vercel dosyaları (`web/.vercel/`, `web/.env.vercel.tmp`, `web/.env.vercel.prod.tmp`, kök `.env.local` içindeki `VERCEL_OIDC_TOKEN`) ve `web/.env.local` içindeki Vercel CLI metadata satırları kaldırıldı.
