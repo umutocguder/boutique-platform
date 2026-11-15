@@ -4,6 +4,29 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 12:30] Kayıtlı Bilgileri Düzenleme, Giriş & Kayıtta Captcha Entegrasyonu ve Kayıt Onay E-postası
+- **Tamamlanan Geliştirmeler**:
+  1. **Kayıtlı Bilgileri Düzenleme Modülü (`/siparislerim`, `web/src/app/siparislerim/page.tsx`)**:
+     - "Kayıtlı Bilgilerim" bölümüne "Bilgileri Düzenle" (`Edit3`) aksiyon butonu eklendi.
+     - Tıklandığında Ad Soyad, Telefon, T.C. Kimlik No, İl, İlçe, Açık Adres ve Posta Kodu alanlarını içeren interaktif form açılır.
+     - Hesap güvenliği gereği e-posta adresi salt okunur tutulur.
+     - `useCustomerAuth().saveAddress` üzerinden `POST /api/auth/address` uç noktasına gönderilir; sunucuda hem müşteri adı (`fullName`) hem de kayıtlı adres listesi (`savedAddresses`) güncellenir ve arayüzde anında senkronize edilir.
+     - Başarı (`CheckCircle2`) ve hata (`AlertCircle`) bildirimleri, form doğrulama ve kaydetme animasyonları entegre edildi.
+  2. **Giriş Yaparken Captcha Doğrulaması (`web/src/components/customer-auth-modal.tsx`, `web/src/lib/auth/runtime.ts`)**:
+     - Giriş formuna dinamik matematiksel Captcha alanı entegre edildi (`fetchCaptcha`).
+     - Şık pembe marka kimliğine uygun soru kartı (`... = ?`), tek tıkla yeni soru üreten "Yenile" butonu (`RefreshCw`) ve sayısal cevap alanı eklendi.
+     - `runtime.ts` içinde `requireCaptcha: true` yapılarak sunucu tarafında HMAC imzası ve tek kullanımlık nonce doğrulaması zorunlu kılındı. Hatalı cevapta soru otomatik yenilenir.
+  3. **Kayıt Olurken Onay E-postası ve Captcha (`autoVerifyOnRegister: false`)**:
+     - Kayıt formuna Captcha güvenlik sorusu entegre edildi; doğrulanmadan kayıt başlatılamaz.
+     - `runtime.ts` içinde `autoVerifyOnRegister: false` olarak ayarlandı; yeni kayıt olan kullanıcıya 6 haneli OTP kodu üretilir ve e-posta onayı gönderilir.
+     - E-posta onaylanmadan oturum açılması engellenir; kullanıcı 6 haneli kodu girerek hesabını anında aktifleştirir.
+     - `web/src/lib/auth/mailer.ts` içerisine Firestore `misbetyy_mail_outbox` koleksiyonu kaydı eklendi, böylece üretilen tüm doğrulama kodları kalıcı olarak arşivlenir.
+  4. **Test ve Derleme**:
+     - 79/79 birim testi sıfır hata ile geçti (`npm test`).
+     - Next.js 15 App Router üretim derlemesi (`npm run build`) 35/35 statik/dinamik sayfa başarıyla tamamlandı.
+
+---
+
 ### [2026-11-12 17:10] PayTR Bildirim URL (Callback URL) Safari Üzerinden Otomatik Tanımlandı ve Canlı Ödeme Doğrulandı
 - **Tespit Edilen Hata ve Kök Neden**:
   - Müşteri checkout ekranında PayTR ödeme adımına geçtiğinde: *"Bildirim Adresi (URL) bilgisi eksik, entegrasyona devam edebilmeniz için bu bilgi mutlaka gereklidir. PayTR Mağaza Paneli > Ayarlar sayfasından bildirim adresini tanımlayınız"* hatası alıyordu.

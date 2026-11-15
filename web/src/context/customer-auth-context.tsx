@@ -69,7 +69,7 @@ interface CustomerAuthContextType {
     newPasswordConfirm: string;
   }) => Promise<AuthActionResponse>;
   logout: () => Promise<void>;
-  saveAddress: (address: CustomerAddress) => Promise<void>;
+  saveAddress: (address: CustomerAddress) => Promise<{ success: boolean; error?: string }>;
   refreshCustomer: () => Promise<void>;
 }
 
@@ -321,7 +321,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     setCustomer(null);
   };
 
-  const saveAddress = async (addr: CustomerAddress) => {
+  const saveAddress = async (addr: CustomerAddress): Promise<{ success: boolean; error?: string }> => {
     try {
       const res = await fetch("/api/auth/address", {
         method: "POST",
@@ -329,13 +329,17 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         credentials: "include",
         body: JSON.stringify(addr),
       });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await res.json();
+      if (res.ok && data.success) {
         if (data.customer) {
           setCustomer(data.customer);
         }
+        return { success: true };
       }
-    } catch {}
+      return { success: false, error: data.error || "Adres kaydedilemedi." };
+    } catch {
+      return { success: false, error: "Bağlantı hatası oluştu. Lütfen tekrar deneyiniz." };
+    }
   };
 
   return (

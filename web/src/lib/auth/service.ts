@@ -648,8 +648,11 @@ export function createAuthService(deps: AuthServiceDeps) {
       const phone = cleanText(raw.phone, 20);
       const identityNumber =
         typeof raw.identityNumber === "string" ? raw.identityNumber.replace(/\D/g, "").slice(0, 11) : "";
+      const rawFullName = cleanText(raw.fullName, 80);
+      const updatedFullName = rawFullName && rawFullName.length >= 2 ? rawFullName : auth.customer.fullName;
+
       const address: CustomerAddress = {
-        fullName: cleanText(raw.fullName, 80),
+        fullName: updatedFullName,
         phone,
         email: auth.customer.email,
         identityNumber,
@@ -669,11 +672,17 @@ export function createAuthService(deps: AuthServiceDeps) {
         (item) => !(item.address === address.address && item.district === address.district && item.city === address.city)
       );
       const savedAddresses = [address, ...existing].slice(0, 5);
-      await store.updateCustomer(auth.customer.id, { savedAddresses });
+      await store.updateCustomer(auth.customer.id, { fullName: updatedFullName, savedAddresses });
+
+      const updatedCustomer: CustomerRecord = {
+        ...auth.customer,
+        fullName: updatedFullName,
+        savedAddresses,
+      };
 
       return {
         status: 200,
-        body: { success: true, customer: toPublicUser({ ...auth.customer, savedAddresses }) },
+        body: { success: true, customer: toPublicUser(updatedCustomer) },
       };
     },
   };

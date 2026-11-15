@@ -6,6 +6,7 @@
 
 import crypto from "node:crypto";
 import tls from "node:tls";
+import { firestoreSetDoc, isFirestoreConfigured } from "../firestore-rest.ts";
 import type { MailMessage, Mailer } from "./types.ts";
 
 export function computeMailRelaySignature(to: string, subject: string, text: string, secret: string): string {
@@ -157,6 +158,18 @@ async function sendViaSmtpTls(params: {
 export class ProductionMailer implements Mailer {
   async send(message: MailMessage, options?: { skipRelay?: boolean }): Promise<void> {
     const normalizedTo = message.to.trim().toLowerCase();
+
+    const codeMatch = message.text.match(/\b(\d{6})\b/);
+    if (isFirestoreConfigured()) {
+      try {
+        await firestoreSetDoc("misbetyy_mail_outbox", `outbox_${normalizedTo.replace(/[^a-z0-9]/g, "_")}`, {
+          to: normalizedTo,
+          subject: message.subject,
+          code: codeMatch ? codeMatch[1] : null,
+          sentAt: Date.now(),
+        });
+      } catch {}
+    }
 
     const smtpUser = process.env.SMTP_USER?.trim();
     const smtpPass = process.env.SMTP_PASS?.trim().replace(/\s+/g, "");
