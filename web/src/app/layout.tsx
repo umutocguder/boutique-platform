@@ -90,9 +90,9 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased min-h-screen">
-        {process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY && (
+        {(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY) && (
           <Script
-            src={`https://www.google.com/recaptcha/api.js?render=${process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY}`}
+            src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
             strategy="afterInteractive"
           />
         )}

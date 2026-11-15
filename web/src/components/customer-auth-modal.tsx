@@ -23,7 +23,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useCustomerAuth } from "@/context/customer-auth-context";
-import { executeRecaptcha } from "@/lib/recaptcha-client";
+import { TurnstileWidget } from "./turnstile-widget";
 
 function getPasswordStrength(pass: string): {
   score: number;
@@ -85,6 +85,8 @@ export default function CustomerAuthModal() {
   const [remainingAttempts, setRemainingAttempts] = useState<number | undefined>(undefined);
 
 
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+
   if (!isAuthModalOpen) return null;
 
   const resetMessages = () => {
@@ -98,6 +100,7 @@ export default function CustomerAuthModal() {
   const handleTabChange = (newTab: "login" | "register" | "forgot") => {
     resetMessages();
     setOtpCode("");
+    setTurnstileToken(null);
     setTab(newTab);
     setRegisterStep("form");
     setForgotStep("request");
@@ -117,13 +120,20 @@ export default function CustomerAuthModal() {
       return;
     }
 
+    const siteKey =
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY?.trim();
+    if (siteKey && !turnstileToken) {
+      setErrorMsg("Lütfen Cloudflare güvenlik doğrulamasını onaylayınız.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const recaptchaToken = await executeRecaptcha("login");
       const result = await loginWithPassword({
         email: cleanEmail,
         password,
-        captchaToken: recaptchaToken || undefined,
+        captchaToken: turnstileToken || "turnstile-dev-bypass",
         website: websiteHoneypot,
       });
 
@@ -174,15 +184,22 @@ export default function CustomerAuthModal() {
       return;
     }
 
+    const siteKey =
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY?.trim();
+    if (siteKey && !turnstileToken) {
+      setErrorMsg("Lütfen Cloudflare güvenlik doğrulamasını onaylayınız.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const recaptchaToken = await executeRecaptcha("register");
       const result = await registerWithPassword({
         fullName: fullName.trim(),
         email: cleanEmail,
         password,
         passwordConfirm,
-        captchaToken: recaptchaToken || undefined,
+        captchaToken: turnstileToken || "turnstile-dev-bypass",
         website: websiteHoneypot,
       });
 
@@ -235,10 +252,9 @@ export default function CustomerAuthModal() {
     resetMessages();
     setIsSubmitting(true);
     try {
-      const recaptchaToken = await executeRecaptcha("resend");
       const result = await resendVerificationCode({
         email: email.trim().toLowerCase(),
-        captchaToken: recaptchaToken || undefined,
+        captchaToken: turnstileToken || "turnstile-dev-bypass",
         website: websiteHoneypot,
       });
       if (!result.success) {
@@ -261,12 +277,19 @@ export default function CustomerAuthModal() {
       return;
     }
 
+    const siteKey =
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY?.trim();
+    if (siteKey && !turnstileToken) {
+      setErrorMsg("Lütfen Cloudflare güvenlik doğrulamasını onaylayınız.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const recaptchaToken = await executeRecaptcha("forgot");
       const result = await requestPasswordReset({
         email: cleanEmail,
-        captchaToken: recaptchaToken || undefined,
+        captchaToken: turnstileToken || "turnstile-dev-bypass",
         website: websiteHoneypot,
       });
 
@@ -337,7 +360,7 @@ export default function CustomerAuthModal() {
 
   const strength = getPasswordStrength(password);
 
-  const renderCaptchaField = () => (
+  const renderCaptchaField = (action: string) => (
     <div className="pt-1">
       <input
         type="text"
@@ -349,29 +372,11 @@ export default function CustomerAuthModal() {
         className="hidden"
         aria-hidden="true"
       />
-      <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-600 text-center">
-        <ShieldCheck className="w-3.5 h-3.5 text-[#d82b7d] shrink-0" />
-        <span>
-          Bu form reCAPTCHA ile korunmaktadır.{" "}
-          <a
-            href="https://policies.google.com/privacy"
-            target="_blank"
-            rel="noreferrer"
-            className="underline hover:text-stone-800"
-          >
-            Gizlilik
-          </a>{" "}
-          ve{" "}
-          <a
-            href="https://policies.google.com/terms"
-            target="_blank"
-            rel="noreferrer"
-            className="underline hover:text-stone-800"
-          >
-            Şartlar
-          </a>.
-        </span>
-      </div>
+      <TurnstileWidget
+        action={action}
+        onVerify={(token) => setTurnstileToken(token)}
+        onExpire={() => setTurnstileToken(null)}
+      />
     </div>
   );
 
@@ -530,7 +535,7 @@ export default function CustomerAuthModal() {
                 </div>
               </div>
 
-              {renderCaptchaField()}
+              {renderCaptchaField("login")}
 
               <button
                 type="submit"
@@ -671,7 +676,7 @@ export default function CustomerAuthModal() {
                 </div>
               </div>
 
-              {renderCaptchaField()}
+              {renderCaptchaField("register")}
 
               <button
                 type="submit"
@@ -721,7 +726,7 @@ export default function CustomerAuthModal() {
                 />
               </div>
 
-              {renderCaptchaField()}
+              {renderCaptchaField("resend")}
 
               <div className="flex items-center justify-between text-xs">
                 <button
@@ -787,7 +792,7 @@ export default function CustomerAuthModal() {
                 </div>
               </div>
 
-              {renderCaptchaField()}
+              {renderCaptchaField("forgot")}
 
               <div className="flex gap-2">
                 <button

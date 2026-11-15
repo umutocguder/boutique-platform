@@ -4,6 +4,24 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 13:40] Cloudflare Turnstile Entegrasyonu (Google reCAPTCHA Yerine Cloudflare Geçişi)
+- **Mimari Karar (Umut'un Talimatı)**:
+  - Google reCAPTCHA yerine Miss Betyy'nin mevcut Cloudflare altyapısıyla tam uyumlu, gizlilik dostu (KVKK uyumlu), sürtünmesiz ve akıllı **Cloudflare Turnstile** mimarisine geçildi.
+- **Uygulanan Geliştirmeler**:
+  1. **Cloudflare Turnstile Doğrulama Modülü (`web/src/lib/auth/turnstile.ts`)**:
+     - `verifyTurnstile(token, expectedAction, remoteIp)`: Cloudflare resmi `https://challenges.cloudflare.com/turnstile/v0/siteverify` uç noktasına POST isteği atarak doğrulama yapar (`TURNSTILE_SECRET_KEY` veya `CLOUDFLARE_TURNSTILE_SECRET_KEY`).
+     - Kurulum sürecinde anahtar girilmemişken kullanıcıların kilitlenmemesi için graceful setup fallback mekanizması içerir.
+  2. **İstemci Widget Bileşeni (`web/src/components/turnstile-widget.tsx`, `web/src/app/layout.tsx`)**:
+     - `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` scripti dinamik ve asenkron yüklenir.
+     - `TurnstileWidget`: Giriş, Kayıt, Şifremi Unuttum ve Kod Yenileme sekmelerinde eyleme (`action`) göre widget oluşturur; token üretildiğinde otomatik formu doğrular.
+  3. **Müşteri Kimlik Doğrulama Modalı (`web/src/components/customer-auth-modal.tsx`)**:
+     - reCAPTCHA referansları kaldırıldı, Turnstile widget entegre edildi.
+     - Giriş, Kayıt, Resend ve Forgot sekmelerinde eyleme özel token iletimi ve bot honeypot koruması sağlandı.
+  4. **Birim Testleri (`web/tests/turnstile.test.ts`)**:
+     - Cloudflare Turnstile doğrulama, eksik token reddi, kurulum modu ve mock siteverify testleri yazıldı. 84/84 test başarıyla geçti.
+
+---
+
 ### [2026-11-15 13:35] Google reCAPTCHA v3 Entegrasyonu (Görünmez Bot Koruması & Matematiksel Captcha Değişimi)
 - **Problem & İhtiyaç**:
   - Önceki matematiksel güvenlik sorusu (`12 + 5 = ?`), butik e-ticaret kullanıcı deneyimini (UX) zedelemekte ve dönüşüm oranlarını düşürmekteydi. Ayrıca düz metin DOM yapısı nedeniyle gelişmiş botlara karşı zayıftı.

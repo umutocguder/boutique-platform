@@ -6,7 +6,7 @@
 
 import type { CustomerAddress, CustomerUser } from "../../types/index.ts";
 import { issueCaptcha, verifyCaptcha } from "./captcha.ts";
-import { verifyRecaptcha } from "./recaptcha.ts";
+import { verifyTurnstile } from "./turnstile.ts";
 import {
   burnPasswordCheck,
   deriveKey,
@@ -223,8 +223,8 @@ export function createAuthService(deps: AuthServiceDeps) {
       return verifyCaptcha(keys.captcha, store, now(), input.captchaToken, input.captchaAnswer);
     }
 
-    // Google reCAPTCHA v3 verification
-    return verifyRecaptcha(input.captchaToken, expectedAction, remoteIp);
+    // Cloudflare Turnstile verification
+    return verifyTurnstile(input.captchaToken, expectedAction, remoteIp);
   }
 
   const captchaFailure = () =>
