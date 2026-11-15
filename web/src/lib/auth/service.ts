@@ -6,6 +6,7 @@
 
 import type { CustomerAddress, CustomerUser } from "../../types/index.ts";
 import { issueCaptcha, verifyCaptcha } from "./captcha.ts";
+import { verifyRecaptcha } from "./recaptcha.ts";
 import {
   burnPasswordCheck,
   deriveKey,
@@ -199,7 +200,11 @@ export function createAuthService(deps: AuthServiceDeps) {
   const requireCaptcha = deps.requireCaptcha !== false;
   const autoVerifyOnRegister = deps.autoVerifyOnRegister === true;
 
-  async function passCaptcha(input: CaptchaInput): Promise<boolean> {
+  async function passCaptcha(
+    input: CaptchaInput,
+    expectedAction?: string,
+    remoteIp?: string
+  ): Promise<boolean> {
     if (typeof input.website === "string" && input.website.length > 0) return false;
     if (!requireCaptcha) {
       if (
@@ -212,11 +217,18 @@ export function createAuthService(deps: AuthServiceDeps) {
       }
       return true;
     }
-    return verifyCaptcha(keys.captcha, store, now(), input.captchaToken, input.captchaAnswer);
+
+    // Backwards compatibility for math challenge (used in tests or fallback)
+    if (typeof input.captchaAnswer === "string" && input.captchaAnswer.trim().length > 0) {
+      return verifyCaptcha(keys.captcha, store, now(), input.captchaToken, input.captchaAnswer);
+    }
+
+    // Google reCAPTCHA v3 verification
+    return verifyRecaptcha(input.captchaToken, expectedAction, remoteIp);
   }
 
   const captchaFailure = () =>
-    fail(400, "Güvenlik sorusu doğrulanamadı. Lütfen yeni soruyu çözüp tekrar deneyin.", { captchaRequired: true });
+    fail(400, "Güvenlik doğrulaması tamamlanamadı. Lütfen sayfayı yenileyip tekrar deneyiniz.", { captchaRequired: true });
 
   function codeHash(email: string, purpose: OtpPurpose, code: string): string {
     return hmacHex(keys.otp, `${email}:${purpose}:${code}`);
@@ -292,7 +304,7 @@ export function createAuthService(deps: AuthServiceDeps) {
     async register(input: RegisterInput): Promise<AuthResult> {
       const limited = await hit("register", input.ip);
       if (limited) return limited;
-      if (!(await passCaptcha(input))) return captchaFailure();
+      if (!(await passCaptcha(input, "register", input.ip))) return captchaFailure();
 
       const fullName = cleanText(input.fullName, 80);
       if (fullName.length < 2) return fail(400, "Lütfen adınızı ve soyadınızı giriniz.");
@@ -451,7 +463,7 @@ export function createAuthService(deps: AuthServiceDeps) {
     async resendCode(input: EmailOnlyInput): Promise<AuthResult> {
       const limited = await hit("resend", input.ip);
       if (limited) return limited;
-      if (!(await passCaptcha(input))) return captchaFailure();
+      if (!(await passCaptcha(input, "resend", input.ip))) return captchaFailure();
 
       const email = normalizeEmail(input.email);
       if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
@@ -471,7 +483,7 @@ export function createAuthService(deps: AuthServiceDeps) {
     async login(input: LoginInput): Promise<AuthResult> {
       const limited = await hit("login", input.ip, AUTH_LIMITS.loginHitMax);
       if (limited) return limited;
-      if (!(await passCaptcha(input))) return captchaFailure();
+      if (!(await passCaptcha(input, "login", input.ip))) return captchaFailure();
 
       const email = normalizeEmail(input.email);
       if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
@@ -555,7 +567,7 @@ export function createAuthService(deps: AuthServiceDeps) {
     async forgotPassword(input: EmailOnlyInput): Promise<AuthResult> {
       const limited = await hit("forgot", input.ip);
       if (limited) return limited;
-      if (!(await passCaptcha(input))) return captchaFailure();
+      if (!(await passCaptcha(input, "forgot", input.ip))) return captchaFailure();
 
       const email = normalizeEmail(input.email);
       if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");

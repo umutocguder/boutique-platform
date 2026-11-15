@@ -4,6 +4,30 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 13:35] Google reCAPTCHA v3 Entegrasyonu (Görünmez Bot Koruması & Matematiksel Captcha Değişimi)
+- **Problem & İhtiyaç**:
+  - Önceki matematiksel güvenlik sorusu (`12 + 5 = ?`), butik e-ticaret kullanıcı deneyimini (UX) zedelemekte ve dönüşüm oranlarını düşürmekteydi. Ayrıca düz metin DOM yapısı nedeniyle gelişmiş botlara karşı zayıftı.
+- **Uygulanan Çözüm & Mimari**:
+  1. **Google reCAPTCHA v3 Doğrulama Modülü (`web/src/lib/auth/recaptcha.ts`)**:
+     - `verifyRecaptcha(token, action, remoteIp)`: Google'ın resmi `https://www.google.com/recaptcha/api/siteverify` uç noktasına POST isteği ile token, action ve IP doğrulaması yapar.
+     - Varsayılan minimum risk skoru `0.5` (`RECAPTCHA_MIN_SCORE`).
+     - Kurulum / geçiş sürecinde `RECAPTCHA_SECRET_KEY` tanımlı değilken siteyi kilitlememesi için güvenli geliştirme moduna (graceful fallback) sahiptir.
+  2. **İstemci Entegrasyonu & Görünmez Yükleme (`web/src/lib/recaptcha-client.ts`, `web/src/app/layout.tsx`)**:
+     - `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` mevcut olduğunda `next/script` (`afterInteractive`) ile Google reCAPTCHA scripti asenkron yüklenir.
+     - `executeRecaptcha(action)` fonksiyonu (`login`, `register`, `resend`, `forgot`) eylemleri için `grecaptcha.execute()` çağırır ve token üretir.
+  3. **Müşteri Giriş & Kayıt Modalı Revizyonu (`web/src/components/customer-auth-modal.tsx`)**:
+     - Matematiksel soru kutusu, giriş alanı ve yenileme butonu kaldırıldı.
+     - Form gönderilirken arka planda token alınır ve isteğe eklenir.
+     - Google hizmet şartları ve gizlilik politikası resmi bildirim metni eklendi.
+     - Gizli honeypot alanı (`website`) bot tuzaklaması için korunmaya devam etmektedir.
+  4. **Geriye Dönük Uyumluluk & Servis Katmanı (`web/src/lib/auth/service.ts`)**:
+     - Eski matematiksel yanıt (`captchaAnswer`) gelirse geriye dönük HMAC doğrulaması çalışır; reCAPTCHA token geldiğinde ise Google siteverify doğrulanır.
+     - Mevcut testler (81 test) bozulmadan korundu.
+  5. **Birim Testler (`web/tests/recaptcha.test.ts`)**:
+     - 3 yeni test suiti (eksik token reddi, kurulum modu geçişi, mock siteverify yanıtları, bot skor reddi ve eylem uyuşmazlığı kontrolü) eklendi. Toplam test sayısı 84/84 başarılı.
+
+---
+
 ### [2026-11-15 13:30] Mimari Karar: Vercel'den Tamamen Ayrılma ve Google Cloud / Firebase Geçiş Planı
 - **Alınan Karar (Umut'un Bağlayıcı Talimatı)**:
   - *"vercel kullanamyacaktık ya hani bunu unutma mdye de yaz komple vercelden ayrılmamız lazım."*
