@@ -14,6 +14,7 @@ This project is a multi-tenant dynamic website, branding studio, and social medi
 4. **AI Context Handoff:** Keep `WORKLOG.md` updated with technical decisions, affected files, and next steps after each completed task.
 5. **Production Verification on Custom Domain:** From now on, any changes made directly or via task boards must be deployed to and verified directly on `https://missbetyy.com` (not generic Vercel URLs). Only after successful live verification on `https://missbetyy.com` should tasks/cards be moved to the "Yayında" (Live/Done) column.
 6. **E-Commerce & Payment Security Rule (#1 Priority):** The platform is transitioning to native e-commerce with full checkout. ZERO cardholder data may touch our servers (PCI-DSS compliance via licensed 3D Secure iFrame/hosted checkout). All cart prices and discounts must be verified strictly server-side before initiating payment. Webhooks must use HMAC-SHA256 signature verification.
+7. **Complete Migration Away From Vercel (MANDATORY ARCHITECTURAL DECISION):** Vercel is being completely abandoned across all personal and boutique projects (Umut's explicit directive: *"komple vercelden ayrılmamız lazım"*). All infrastructure is migrating to Google Cloud / Firebase Hosting / Cloud Run (`hopem-software-cloud`). Zero proprietary Vercel dependencies may be added; 100% portable standard Next.js / containerized architecture must be preserved. Production verification remains strictly on `https://missbetyy.com`.
 
 ---
 

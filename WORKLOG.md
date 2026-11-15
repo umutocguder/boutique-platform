@@ -4,6 +4,19 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 13:30] Mimari Karar: Vercel'den Tamamen Ayrılma ve Google Cloud / Firebase Geçiş Planı
+- **Alınan Karar (Umut'un Bağlayıcı Talimatı)**:
+  - *"vercel kullanamyacaktık ya hani bunu unutma mdye de yaz komple vercelden ayrılmamız lazım."*
+  - Yüzde Yüz Spor (`ydyspor.web.app`), Osman Savaş Akademi (`osman-savas-akademi.web.app`) ve TemaVIP (`temavipegitim.web.app`) projelerinde olduğu gibi Vercel kalıcı olarak terk ediliyor.
+  - Altyapı Google Cloud / Firebase Hosting (`hopem-software-cloud`) ve bağımsız Docker / Cloud Run mimarisine taşınacak.
+- **Uygulanan Değişiklikler**:
+  1. `/Users/umut/ai-context/kurallar/vercelden-ayrilma-ve-firebase-cloud-gecisi.md` kuralı yazıldı ve `00-oku-once.md` fihristine eklendi.
+  2. Eski `vercel-deploy-temiz-domain.md` kuralı GEÇERSİZ / TERK EDİLDİ olarak işaretlendi.
+  3. `AGENTS.md` içerisine 7. Kural ("Complete Migration Away From Vercel") eklendi.
+  4. Platform mimarisinde hiçbir Vercel'e özel proprietary kod bulunmadığı (Next.js 15 App Router standart SSR ve API route yapısı) teyit edildi.
+
+---
+
 ### [2026-11-15 13:05] Yönetici Girişi PIN Doğrulaması ve PayTR Sanal POS İade (Refund) API & Yönetici Masası Arayüzü
 - **Tamamlanan Geliştirmeler**:
   1. **Yönetici Giriş Bilgileri & Oturum Güvenliği**:
