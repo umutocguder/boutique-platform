@@ -14,9 +14,12 @@ import {
   sanitizePaytrEmail,
   buildPaytrBasketBase64,
   isPaytrConfigured,
+  createPaytrRefundTokenHash,
+  requestPaytrRefund,
   FREE_SHIPPING_THRESHOLD,
   STANDARD_SHIPPING_FEE,
 } from '../src/lib/payment-service.ts';
+import cryptoNode from 'node:crypto';
 import type { CartItem } from '../src/types/index.ts';
 
 const MOCK_CATALOG = [
@@ -194,3 +197,43 @@ test('Payment Security: HMAC token hash and callback verification', async () => 
 
   assert.strictEqual(isFakeVerified, false);
 });
+
+test('PayTR Refund: createPaytrRefundTokenHash produces matching HMAC-SHA256 Base64 hash', async () => {
+  const merchantId = "987654";
+  const merchantOid = "MB20268888";
+  const returnAmount = "150.75";
+  const merchantSalt = "test_salt_mb";
+  const merchantKey = "test_key_mb";
+
+  const tokenHash = await createPaytrRefundTokenHash({
+    merchantId,
+    merchantOid,
+    returnAmount,
+    merchantSalt,
+    merchantKey,
+  });
+
+  const expectedStr = `${merchantId}${merchantOid}${returnAmount}${merchantSalt}`;
+  const expectedHash = cryptoNode
+    .createHmac("sha256", merchantKey)
+    .update(expectedStr)
+    .digest("base64");
+
+  assert.strictEqual(tokenHash, expectedHash);
+});
+
+test('PayTR Refund: requestPaytrRefund fails safely when credentials are unconfigured', async () => {
+  const prevId = process.env.PAYTR_MERCHANT_ID;
+  delete process.env.PAYTR_MERCHANT_ID;
+
+  const result = await requestPaytrRefund({
+    merchantOid: "MB20261111",
+    returnAmount: 100,
+  });
+
+  assert.strictEqual(result.success, false);
+  assert.match(result.error || "", /not configured/i);
+
+  if (prevId) process.env.PAYTR_MERCHANT_ID = prevId;
+});
+

@@ -416,3 +416,132 @@ export async function requestPaytrIframeToken(
     };
   }
 }
+
+export interface PaytrRefundRequest {
+  merchantOid: string;
+  returnAmount: number;
+  referenceNo?: string;
+}
+
+export interface PaytrRefundResult {
+  success: boolean;
+  merchantOid?: string;
+  returnAmount?: number;
+  referenceNo?: string;
+  errNo?: string;
+  error?: string;
+  rawResponse?: any;
+}
+
+/**
+ * Creates PayTR Refund API signature hash (HMAC-SHA256 Base64).
+ * Formula: base64(hmac_sha256(merchant_id + merchant_oid + return_amount + merchant_salt, merchant_key))
+ */
+export async function createPaytrRefundTokenHash(params: {
+  merchantId: string;
+  merchantOid: string;
+  returnAmount: string;
+  merchantSalt: string;
+  merchantKey: string;
+}): Promise<string> {
+  const hashStr = `${params.merchantId}${params.merchantOid}${params.returnAmount}${params.merchantSalt}`;
+
+  const encoder = new TextEncoder();
+  const keyData = encoder.encode(params.merchantKey);
+  const msgData = encoder.encode(hashStr);
+
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    keyData,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign("HMAC", cryptoKey, msgData);
+  return bytesToBase64(signature);
+}
+
+/**
+ * Executes a refund (full or partial) via PayTR Refund API (https://www.paytr.com/odeme/iade).
+ */
+export async function requestPaytrRefund(
+  req: PaytrRefundRequest
+): Promise<PaytrRefundResult> {
+  const config = getPaytrConfig();
+  if (!config.merchantId || !config.merchantKey || !config.merchantSalt) {
+    return {
+      success: false,
+      error: "PayTR API credentials are not configured.",
+    };
+  }
+
+  const merchantOid = formatPaytrMerchantOid(req.merchantOid);
+  const returnAmountNum = Math.max(0.01, Number(req.returnAmount) || 0);
+  const returnAmountStr = returnAmountNum.toFixed(2);
+
+  try {
+    const paytrToken = await createPaytrRefundTokenHash({
+      merchantId: config.merchantId,
+      merchantOid,
+      returnAmount: returnAmountStr,
+      merchantSalt: config.merchantSalt,
+      merchantKey: config.merchantKey,
+    });
+
+    const formData = new URLSearchParams({
+      merchant_id: config.merchantId,
+      merchant_oid: merchantOid,
+      return_amount: returnAmountStr,
+      paytr_token: paytrToken,
+    });
+
+    if (req.referenceNo) {
+      formData.append("reference_no", req.referenceNo);
+    }
+
+    const response = await fetch("https://www.paytr.com/odeme/iade", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: formData.toString(),
+    });
+
+    const data = (await response.json()) as {
+      status?: string;
+      return_amount?: string | number;
+      merchant_oid?: string;
+      reference_no?: string;
+      err_no?: string;
+      err_msg?: string;
+    };
+
+    if (data.status === "success") {
+      return {
+        success: true,
+        merchantOid,
+        returnAmount: returnAmountNum,
+        referenceNo: data.reference_no || req.referenceNo,
+        rawResponse: data,
+      };
+    }
+
+    return {
+      success: false,
+      errNo: data.err_no,
+      error: data.err_msg || "PayTR iade isteği reddedildi.",
+      merchantOid,
+      returnAmount: returnAmountNum,
+      rawResponse: data,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || "PayTR iade servisi bağlantı hatası.",
+      merchantOid,
+      returnAmount: returnAmountNum,
+    };
+  }
+}
+

@@ -38,7 +38,11 @@ import {
   Check,
   Layers,
   Palette,
-  User
+  User,
+  CreditCard,
+  ArrowLeftRight,
+  Undo2,
+  Filter
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -90,6 +94,14 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "telemetry">("orders");
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState<boolean>(false);
+  const [orderFilter, setOrderFilter] = useState<"all" | "paid" | "refunded" | "pending" | "cancelled">("all");
+
+  // PayTR Refund Modal state
+  const [selectedOrderForRefund, setSelectedOrderForRefund] = useState<any | null>(null);
+  const [refundAmountInput, setRefundAmountInput] = useState<string>("");
+  const [refundReasonInput, setRefundReasonInput] = useState<string>("Müşteri iade talebi");
+  const [isProcessingRefund, setIsProcessingRefund] = useState<boolean>(false);
+  const [refundError, setRefundError] = useState<string>("");
 
   // Boutique settings & products state
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
@@ -414,6 +426,63 @@ export default function AdminPage() {
       }
     } catch {
       alert("Sipariş güncellenirken hata oluştu.");
+    }
+  };
+
+  const handleOpenRefundModal = (order: any) => {
+    setSelectedOrderForRefund(order);
+    const alreadyRefunded = Number(order.refundAmount || 0);
+    const remaining = Math.max(0, Number((order.totalAmount - alreadyRefunded).toFixed(2)));
+    setRefundAmountInput(String(remaining));
+    setRefundReasonInput("Müşteri iade talebi");
+    setRefundError("");
+  };
+
+  const handleCloseRefundModal = () => {
+    setSelectedOrderForRefund(null);
+    setRefundAmountInput("");
+    setRefundReasonInput("Müşteri iade talebi");
+    setRefundError("");
+    setIsProcessingRefund(false);
+  };
+
+  const handleProcessRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrderForRefund) return;
+    setRefundError("");
+    setIsProcessingRefund(true);
+
+    const amountNum = Number(refundAmountInput);
+    if (!amountNum || amountNum <= 0) {
+      setRefundError("Lütfen geçerli bir iade tutarı giriniz.");
+      setIsProcessingRefund(false);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/admin/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber: selectedOrderForRefund.orderNumber,
+          returnAmount: amountNum,
+          reason: refundReasonInput,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setRefundError(data.error || "İade işlemi PayTR tarafından reddedildi.");
+        return;
+      }
+
+      showSuccessToast(`${amountNum} ₺ tutarındaki iade PayTR üzerinden başarıyla tamamlandı!`);
+      handleCloseRefundModal();
+      loadOrders();
+    } catch (err: any) {
+      setRefundError(err?.message || "İade isteği gönderilirken sunucu hatası oluştu.");
+    } finally {
+      setIsProcessingRefund(false);
     }
   };
 
@@ -2656,10 +2725,10 @@ export default function AdminPage() {
                 <div>
                   <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
                     <ShoppingBag className="w-5 h-5 text-[#d82b7d]" />
-                    <span>Gelen Online Siparişler</span>
+                    <span>Gelen Online Siparişler & İade Yönetimi</span>
                   </h3>
                   <p className="text-xs text-stone-500 mt-1">
-                    Müşterilerinizin sitemiz üzerinden verdiği siparişler anında buraya düşer.
+                    Siteniz üzerinden verilen siparişler ve PayTR Sanal POS iade işlemleri anlık olarak buradan yönetilir.
                   </p>
                 </div>
 
@@ -2673,134 +2742,463 @@ export default function AdminPage() {
                 </button>
               </div>
 
-              {orders.length === 0 ? (
-                <div className="text-center py-12 text-stone-500 space-y-2">
-                  <ShoppingBag className="w-10 h-10 mx-auto text-stone-300" />
-                  <p className="text-sm font-semibold text-stone-700">Henüz yeni sipariş bulunmuyor</p>
-                  <p className="text-xs text-stone-400">Verilen siparişler kuruşu kuruşuna doğrulanarak bu listede listelenir.</p>
-                </div>
-              ) : (
-                <div className="space-y-4 mt-4">
-                  {orders.map((ord) => (
-                    <div
-                      key={ord.id}
-                      className="p-5 bg-stone-50 rounded-2xl border border-stone-200 hover:border-stone-300 transition-all space-y-4"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono font-bold text-sm text-[#d82b7d] bg-pink-100 px-2 py-0.5 rounded-lg">
-                            {ord.orderNumber}
-                          </span>
-                          <span className="text-xs text-stone-400">
-                            {new Date(ord.createdAt).toLocaleString("tr-TR")}
-                          </span>
-                        </div>
+              {/* Filter tabs */}
+              <div className="flex flex-wrap items-center gap-2 pt-4 pb-2 border-b border-stone-100 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setOrderFilter("all")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                    orderFilter === "all"
+                      ? "bg-stone-900 text-white shadow-xs"
+                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                  }`}
+                >
+                  Tümü ({orders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrderFilter("paid")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                    orderFilter === "paid"
+                      ? "bg-emerald-700 text-white shadow-xs"
+                      : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200"
+                  }`}
+                >
+                  Ödenenler ({orders.filter((o) => o.paymentStatus === "paid").length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrderFilter("refunded")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                    orderFilter === "refunded"
+                      ? "bg-rose-700 text-white shadow-xs"
+                      : "bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200"
+                  }`}
+                >
+                  İade Edilenler ({orders.filter((o) => o.paymentStatus === "refunded" || (o.refundAmount && o.refundAmount > 0)).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrderFilter("pending")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                    orderFilter === "pending"
+                      ? "bg-amber-600 text-white shadow-xs"
+                      : "bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200"
+                  }`}
+                >
+                  Ödeme Bekleyenler ({orders.filter((o) => o.paymentStatus === "pending").length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrderFilter("cancelled")}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                    orderFilter === "cancelled"
+                      ? "bg-stone-700 text-white shadow-xs"
+                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                  }`}
+                >
+                  İptaller ({orders.filter((o) => o.orderStatus === "cancelled").length})
+                </button>
+              </div>
 
-                        <div className="flex items-center gap-2">
-                          {ord.paymentStatus === "paid" ? (
-                            <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800">
-                              Ödendi ({ord.paymentMethod === "credit_card" ? "Kredi Kartı" : "Havale"})
-                            </span>
-                          ) : ord.paymentStatus === "failed" ? (
-                            <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-rose-100 text-rose-800">
-                              Ödeme Başarısız
-                            </span>
-                          ) : (
-                            <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-amber-100 text-amber-800">
-                              Ödeme Bekleniyor
-                            </span>
-                          )}
+              {(() => {
+                const displayedOrders = orders.filter((ord) => {
+                  if (orderFilter === "paid") return ord.paymentStatus === "paid";
+                  if (orderFilter === "refunded") return ord.paymentStatus === "refunded" || (ord.refundAmount && ord.refundAmount > 0);
+                  if (orderFilter === "pending") return ord.paymentStatus === "pending";
+                  if (orderFilter === "cancelled") return ord.orderStatus === "cancelled";
+                  return true;
+                });
 
-                          <select
-                            value={ord.orderStatus}
-                            onChange={(e) => handleUpdateOrderStatus(ord.orderNumber, e.target.value)}
-                            className="text-xs font-semibold bg-white border border-stone-300 rounded-lg px-2.5 py-1 outline-none text-stone-800 cursor-pointer"
-                          >
-                            <option value="received">Alındı</option>
-                            <option value="preparing">Hazırlanıyor</option>
-                            <option value="shipped">Kargoya Verildi</option>
-                            <option value="delivered">Teslim Edildi</option>
-                            <option value="cancelled">İptal Edildi</option>
-                          </select>
-                        </div>
-                      </div>
+                if (displayedOrders.length === 0) {
+                  return (
+                    <div className="text-center py-12 text-stone-500 space-y-2">
+                      <ShoppingBag className="w-10 h-10 mx-auto text-stone-300" />
+                      <p className="text-sm font-semibold text-stone-700">Bu filtrede sipariş bulunamadı</p>
+                      <p className="text-xs text-stone-400">Verilen siparişler kuruşu kuruşuna doğrulanarak bu listede listelenir.</p>
+                    </div>
+                  );
+                }
 
-                      {/* Customer Info & Address */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                        <div className="space-y-1.5 bg-white p-3.5 rounded-xl border border-stone-200">
-                          <h4 className="font-bold text-stone-900 flex items-center gap-1.5">
-                            <User className="w-3.5 h-3.5 text-[#d82b7d]" />
-                            <span>Müşteri Bilgileri</span>
-                          </h4>
-                          <p className="text-stone-700 font-medium">{ord.customerName}</p>
-                          <p className="text-stone-600 font-mono flex items-center gap-1">
-                            <Phone className="w-3 h-3 text-stone-400" />
-                            <a href={`tel:${ord.customerPhone}`} className="hover:underline text-[#d82b7d]">{ord.customerPhone}</a>
-                          </p>
-                          {ord.customerEmail && (
-                            <p className="text-stone-500">{ord.customerEmail}</p>
-                          )}
-                        </div>
+                return (
+                  <div className="space-y-4 mt-4">
+                    {displayedOrders.map((ord) => {
+                      const alreadyRefunded = Number(ord.refundAmount || 0);
+                      const canBeRefunded =
+                        ord.paymentStatus === "paid" ||
+                        (ord.paymentStatus === "refunded" && alreadyRefunded < Number(ord.totalAmount));
 
-                        <div className="space-y-1.5 bg-white p-3.5 rounded-xl border border-stone-200">
-                          <h4 className="font-bold text-stone-900 flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-[#d82b7d]" />
-                            <span>Teslimat Adresi</span>
-                          </h4>
-                          <p className="text-stone-700 leading-relaxed">
-                            {ord.shippingAddress}
-                          </p>
-                          <p className="text-stone-500 font-medium">
-                            {ord.shippingDistrict} / {ord.shippingCity}
-                          </p>
-                          {ord.notes && (
-                            <p className="text-amber-800 bg-amber-50 p-1.5 rounded-lg border border-amber-200/60 mt-1">
-                              <strong>Müşteri Notu:</strong> {ord.notes}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Ordered Products Table */}
-                      <div className="bg-white rounded-xl border border-stone-200 overflow-hidden text-xs">
-                        <div className="p-3 bg-stone-100/70 border-b border-stone-200 font-bold text-stone-700 flex justify-between">
-                          <span>Sipariş Edilen Ürünler</span>
-                          <span>Toplam Tutar</span>
-                        </div>
-                        <div className="divide-y divide-stone-100 p-3 space-y-2">
-                          {ord.items?.map((item: any) => (
-                            <div key={item.id} className="flex items-center justify-between text-stone-800">
-                              <div>
-                                <span className="font-bold text-stone-900">{item.productTitle}</span>
-                                <span className="text-stone-500 ml-2 font-medium">
-                                  (Beden: <strong>{item.size}</strong>, Renk: <strong>{item.color}</strong>)
-                                </span>
-                                <span className="text-stone-400 ml-2">x {item.quantity} adet</span>
-                              </div>
-                              <span className="font-mono font-bold text-stone-900">
-                                {item.subtotal || item.unitPrice * item.quantity} ₺
+                      return (
+                        <div
+                          key={ord.id}
+                          className="p-5 bg-stone-50 rounded-2xl border border-stone-200 hover:border-stone-300 transition-all space-y-4"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
+                            <div className="flex items-center gap-2.5">
+                              <span className="font-mono font-bold text-sm text-[#d82b7d] bg-pink-100 px-2 py-0.5 rounded-lg">
+                                {ord.orderNumber}
+                              </span>
+                              <span className="text-xs text-stone-400">
+                                {new Date(ord.createdAt).toLocaleString("tr-TR")}
                               </span>
                             </div>
-                          ))}
 
-                          <div className="pt-2 flex justify-between text-stone-600">
-                            <span>Kargo Bedeli:</span>
-                            <span>{ord.shippingFee === 0 ? "Ücretsiz" : `${ord.shippingFee} ₺`}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {ord.paymentStatus === "refunded" ? (
+                                <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-rose-100 text-rose-800 flex items-center gap-1">
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>İade Edildi {ord.refundAmount ? `(${ord.refundAmount} ₺)` : ""}</span>
+                                </span>
+                              ) : ord.paymentStatus === "paid" ? (
+                                <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>Ödendi ({ord.paymentMethod === "credit_card" ? "PayTR Sanal POS" : "Havale"})</span>
+                                </span>
+                              ) : ord.paymentStatus === "failed" ? (
+                                <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-rose-100 text-rose-800">
+                                  Ödeme Başarısız
+                                </span>
+                              ) : (
+                                <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-amber-100 text-amber-800">
+                                  Ödeme Bekleniyor
+                                </span>
+                              )}
+
+                              {ord.refundAmount && ord.refundAmount > 0 && ord.paymentStatus !== "refunded" && (
+                                <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-amber-100 text-amber-800">
+                                  Kısmi İade ({ord.refundAmount} ₺)
+                                </span>
+                              )}
+
+                              {/* PayTR Refund Action Button */}
+                              {canBeRefunded && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenRefundModal(ord)}
+                                  className="text-xs px-3 py-1 rounded-lg font-bold bg-stone-900 hover:bg-[#d82b7d] text-white flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                                  title="PayTR Sanal POS üzerinden müşterinin kartına para iadesi yap"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>İade Yap</span>
+                                </button>
+                              )}
+
+                              <select
+                                value={ord.orderStatus}
+                                onChange={(e) => handleUpdateOrderStatus(ord.orderNumber, e.target.value)}
+                                className="text-xs font-semibold bg-white border border-stone-300 rounded-lg px-2.5 py-1 outline-none text-stone-800 cursor-pointer"
+                              >
+                                <option value="received">Alındı</option>
+                                <option value="preparing">Hazırlanıyor</option>
+                                <option value="shipped">Kargoya Verildi</option>
+                                <option value="delivered">Teslim Edildi</option>
+                                <option value="cancelled">İptal Edildi</option>
+                              </select>
+                            </div>
                           </div>
 
-                          <div className="pt-2 flex justify-between text-sm font-extrabold text-[#d82b7d] border-t border-stone-200">
-                            <span>Genel Toplam:</span>
-                            <span>{ord.totalAmount} ₺</span>
+                          {/* PayTR Refund Summary Banner if previously refunded */}
+                          {ord.refundAmount && ord.refundAmount > 0 && (
+                            <div className="bg-rose-50/90 border border-rose-200/90 rounded-xl p-3 text-xs text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <RotateCcw className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                <div>
+                                  <span className="font-bold text-rose-900">PayTR İade İşlemi: </span>
+                                  <span className="font-semibold text-rose-800">{ord.refundAmount} ₺ karta iade edildi.</span>
+                                  {ord.refundReason && <span className="text-stone-600"> — {ord.refundReason}</span>}
+                                </div>
+                              </div>
+                              <div className="text-[11px] text-stone-500 font-mono flex items-center gap-2">
+                                {ord.refundedAt && <span>{new Date(ord.refundedAt).toLocaleString("tr-TR")}</span>}
+                                {ord.paytrReferenceNo && (
+                                  <span className="bg-white border border-stone-200 px-1.5 py-0.5 rounded text-stone-600">
+                                    Ref: {ord.paytrReferenceNo}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Customer Info & Address */}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                            <div className="space-y-1.5 bg-white p-3.5 rounded-xl border border-stone-200">
+                              <h4 className="font-bold text-stone-900 flex items-center gap-1.5">
+                                <User className="w-3.5 h-3.5 text-[#d82b7d]" />
+                                <span>Müşteri Bilgileri</span>
+                              </h4>
+                              <p className="text-stone-700 font-medium">{ord.customerName}</p>
+                              <p className="text-stone-600 font-mono flex items-center gap-1">
+                                <Phone className="w-3 h-3 text-stone-400" />
+                                <a href={`tel:${ord.customerPhone}`} className="hover:underline text-[#d82b7d]">{ord.customerPhone}</a>
+                              </p>
+                              {ord.customerEmail && (
+                                <p className="text-stone-500">{ord.customerEmail}</p>
+                              )}
+                            </div>
+
+                            <div className="space-y-1.5 bg-white p-3.5 rounded-xl border border-stone-200">
+                              <h4 className="font-bold text-stone-900 flex items-center gap-1.5">
+                                <MapPin className="w-3.5 h-3.5 text-[#d82b7d]" />
+                                <span>Teslimat Adresi</span>
+                              </h4>
+                              <p className="text-stone-700 leading-relaxed">
+                                {ord.shippingAddress}
+                              </p>
+                              <p className="text-stone-500 font-medium">
+                                {ord.shippingDistrict} / {ord.shippingCity}
+                              </p>
+                              {ord.notes && (
+                                <p className="text-amber-800 bg-amber-50 p-1.5 rounded-lg border border-amber-200/60 mt-1">
+                                  <strong>Müşteri Notu:</strong> {ord.notes}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Ordered Products Table */}
+                          <div className="bg-white rounded-xl border border-stone-200 overflow-hidden text-xs">
+                            <div className="p-3 bg-stone-100/70 border-b border-stone-200 font-bold text-stone-700 flex justify-between">
+                              <span>Sipariş Edilen Ürünler</span>
+                              <span>Toplam Tutar</span>
+                            </div>
+                            <div className="divide-y divide-stone-100 p-3 space-y-2">
+                              {ord.items?.map((item: any) => (
+                                <div key={item.id} className="flex items-center justify-between text-stone-800">
+                                  <div>
+                                    <span className="font-bold text-stone-900">{item.productTitle}</span>
+                                    <span className="text-stone-500 ml-2 font-medium">
+                                      (Beden: <strong>{item.size}</strong>, Renk: <strong>{item.color}</strong>)
+                                    </span>
+                                    <span className="text-stone-400 ml-2">x {item.quantity} adet</span>
+                                  </div>
+                                  <span className="font-mono font-bold text-stone-900">
+                                    {item.subtotal || item.unitPrice * item.quantity} ₺
+                                  </span>
+                                </div>
+                              ))}
+
+                              <div className="pt-2 flex justify-between text-stone-600">
+                                <span>Kargo Bedeli:</span>
+                                <span>{ord.shippingFee === 0 ? "Ücretsiz" : `${ord.shippingFee} ₺`}</span>
+                              </div>
+
+                              <div className="pt-2 flex justify-between text-sm font-extrabold text-[#d82b7d] border-t border-stone-200">
+                                <span>Genel Toplam:</span>
+                                <span>{ord.totalAmount} ₺</span>
+                              </div>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}
+
+        {/* ================= PAYTR REFUND MODAL ================= */}
+        {selectedOrderForRefund && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
+            <div className="bg-white rounded-3xl border border-stone-200 shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+              {/* Modal Header */}
+              <div className="p-5 border-b border-stone-100 flex items-center justify-between bg-stone-50/80">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-pink-100 text-[#d82b7d] flex items-center justify-center font-bold">
+                    <RotateCcw className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-stone-900 text-sm">PayTR Sanal POS Para İadesi</h3>
+                    <p className="text-xs text-stone-500">Müşterinin kredi/banka kartına doğrudan iade</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCloseRefundModal}
+                  disabled={isProcessingRefund}
+                  className="text-stone-400 hover:text-stone-700 p-1.5 rounded-lg hover:bg-stone-200/50 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Modal Body & Form */}
+              <form onSubmit={handleProcessRefund} className="p-6 space-y-4">
+                {/* Order Summary Box */}
+                <div className="bg-stone-50 rounded-2xl border border-stone-200 p-4 text-xs space-y-2">
+                  <div className="flex justify-between pb-2 border-b border-stone-200/70">
+                    <span className="text-stone-500">Sipariş Numarası:</span>
+                    <span className="font-mono font-bold text-stone-900">{selectedOrderForRefund.orderNumber}</span>
+                  </div>
+                  <div className="flex justify-between pb-2 border-b border-stone-200/70">
+                    <span className="text-stone-500">Müşteri Adı:</span>
+                    <span className="font-bold text-stone-900">{selectedOrderForRefund.customerName}</span>
+                  </div>
+                  <div className="flex justify-between pb-2 border-b border-stone-200/70">
+                    <span className="text-stone-500">Toplam Sipariş Tutarı:</span>
+                    <span className="font-bold font-mono text-stone-900">{selectedOrderForRefund.totalAmount} ₺</span>
+                  </div>
+                  {Number(selectedOrderForRefund.refundAmount || 0) > 0 && (
+                    <div className="flex justify-between pb-2 border-b border-stone-200/70 text-rose-700">
+                      <span>Daha Önce İade Edilen:</span>
+                      <span className="font-bold font-mono">{selectedOrderForRefund.refundAmount} ₺</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-1 font-bold text-[#d82b7d]">
+                    <span>Kalan İade Edilebilir Tutar:</span>
+                    <span className="font-mono text-sm">
+                      {Math.max(
+                        0,
+                        Number(
+                          (
+                            selectedOrderForRefund.totalAmount -
+                            (selectedOrderForRefund.refundAmount || 0)
+                          ).toFixed(2)
+                        )
+                      )}{" "}
+                      ₺
+                    </span>
+                  </div>
+                </div>
+
+                {/* Refund Amount Input */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-stone-800">
+                      İade Edilecek Tutar (₺) <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const remaining = Math.max(
+                            0,
+                            Number(
+                              (
+                                selectedOrderForRefund.totalAmount -
+                                (selectedOrderForRefund.refundAmount || 0)
+                              ).toFixed(2)
+                            )
+                          );
+                          setRefundAmountInput(String(remaining));
+                        }}
+                        className="text-[11px] bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold px-2 py-0.5 rounded cursor-pointer transition-colors"
+                      >
+                        Tam İade
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const remaining = Math.max(
+                            0,
+                            Number(
+                              (
+                                selectedOrderForRefund.totalAmount -
+                                (selectedOrderForRefund.refundAmount || 0)
+                              ).toFixed(2)
+                            )
+                          );
+                          setRefundAmountInput(String(Number((remaining / 2).toFixed(2))));
+                        }}
+                        className="text-[11px] bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold px-2 py-0.5 rounded cursor-pointer transition-colors"
+                      >
+                        %50 Kısmi
+                      </button>
+                    </div>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={Math.max(
+                        0,
+                        Number(
+                          (
+                            selectedOrderForRefund.totalAmount -
+                            (selectedOrderForRefund.refundAmount || 0)
+                          ).toFixed(2)
+                        )
+                      )}
+                      value={refundAmountInput}
+                      onChange={(e) => setRefundAmountInput(e.target.value)}
+                      placeholder="0.00"
+                      required
+                      className="w-full text-base font-bold font-mono bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#d82b7d] focus:bg-white text-stone-900 transition-all"
+                    />
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 font-bold text-sm">₺</span>
+                  </div>
+                </div>
+
+                {/* Refund Reason */}
+                <div>
+                  <label className="block text-xs font-bold text-stone-800 mb-1.5">
+                    İade Nedeni
+                  </label>
+                  <select
+                    value={refundReasonInput}
+                    onChange={(e) => setRefundReasonInput(e.target.value)}
+                    className="w-full text-xs font-semibold bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 outline-none focus:border-[#d82b7d] focus:bg-white text-stone-800 transition-all cursor-pointer"
+                  >
+                    <option value="Müşteri iade talebi">Müşteri iade talebi (Cayma hakkı)</option>
+                    <option value="Beden uymadı / Değişim talebi">Beden uymadı / Değişim talebi</option>
+                    <option value="Ürün kusurlu / hasarlı">Ürün kusurlu / hasarlı</option>
+                    <option value="Stok temin edilemedi">Stok temin edilemedi / İptal</option>
+                    <option value="Müşteri ile anlaşmalı kısmi iade">Müşteri ile anlaşmalı kısmi iade</option>
+                    <option value="Yanlış sipariş / Müşteri vazgeçti">Yanlış sipariş / Müşteri vazgeçti</option>
+                  </select>
+                </div>
+
+                {/* Notice Banner */}
+                <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3 text-xs text-amber-900 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    <strong>Bilgi:</strong> Bu işlem PayTR Sanal POS üzerinden müşterinin kartına doğrudan online para iadesi gerçekleştirecektir. Bankaya bağlı olarak 1-3 iş günü içinde ekstreye yansır.
+                  </p>
+                </div>
+
+                {/* Error message */}
+                {refundError && (
+                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span className="font-semibold">{refundError}</span>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleCloseRefundModal}
+                    disabled={isProcessingRefund}
+                    className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-100 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Vazgeç
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isProcessingRefund}
+                    className="px-5 py-2.5 rounded-xl bg-[#d82b7d] hover:bg-[#b01e61] text-white text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-sm hover:shadow disabled:opacity-50"
+                  >
+                    {isProcessingRefund ? (
+                      <>
+                        <RotateCcw className="w-3.5 h-3.5 animate-spin" />
+                        <span>PayTR İadesi Yapılıyor...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>PayTR ile İadeyi Onayla</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
 
         {/* Footer info */}
         <div className="mt-12 pt-6 border-t border-stone-200/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-400">

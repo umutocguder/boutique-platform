@@ -146,5 +146,9 @@ export interface Order {
   trackingNumber?: string;
   items: OrderItem[];
   createdAt: string;
+  refundAmount?: number;
+  refundedAt?: string;
+  refundReason?: string;
+  paytrReferenceNo?: string;
 }
 

@@ -4,6 +4,43 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 13:05] Yönetici Girişi PIN Doğrulaması ve PayTR Sanal POS İade (Refund) API & Yönetici Masası Arayüzü
+- **Tamamlanan Geliştirmeler**:
+  1. **Yönetici Giriş Bilgileri & Oturum Güvenliği**:
+     - Yönetici Masası URL: `https://missbetyy.com/yonetici-masasi-mb2026`
+     - Yönetici Giriş PIN'i: `2026`
+     - Vercel üretim ortamına `ADMIN_PIN=2026` ve `ADMIN_SESSION_SECRET` eklendi; `crypto-auth.ts` içine esnek fallback tanımlandı.
+     - `POST /api/admin/auth` canlıda çağrılarak PIN `2026` ile HTTP 200 ve `mb_admin_session` çerezi alındığı doğrulandı.
+  2. **PayTR İade API Entegrasyonu (`web/src/lib/payment-service.ts`)**:
+     - `createPaytrRefundTokenHash` fonksiyonu eklendi:
+       `hash_str = merchant_id + merchant_oid + return_amount + merchant_salt`
+       `paytr_token = base64(hmac_sha256(hash_str, merchant_key))`
+     - `requestPaytrRefund` fonksiyonu eklendi:
+       `POST https://www.paytr.com/odeme/iade` uç noktasına `merchant_id`, `merchant_oid`, `return_amount` (ondalık nokta formatı, örn. "150.00") ve `paytr_token` gönderilerek PayTR yanıtı parse edilir (`status: 'success'` veya `'failed'`).
+  3. **Yönetici İade Uç Noktası (`POST /api/admin/refund`)**:
+     - `web/src/app/api/admin/refund/route.ts` oluşturuldu.
+     - Yönetici oturumu (`isAdminRequest`) zorunlu kılındı (oturumsuz istekler 401 Unauthorized döner).
+     - Sipariş ve ödeme durumu doğrulanır (`order.paymentStatus === 'paid'`).
+     - Daha önce yapılmış iadeler hesaplanır (`order.refundAmount || 0`); kalan iade edilebilir tutar (`remainingRefundable`) aşılamaz.
+     - PayTR iade çağrısı başarılı olduğunda sipariş kaydı güncellenir:
+       `paymentStatus: 'refunded'`, `orderStatus: 'cancelled'` (tam iade ise), `refundAmount`, `refundedAt`, `refundReason` ve `paytrReferenceNo` Firestore ve yerel depoya atomik olarak yazılır.
+  4. **Yönetici Masası İade Arayüzü (`web/src/app/yonetici-masasi-mb2026/page.tsx`)**:
+     - Siparişler sekmesine filtre butonları eklendi: "Tümü", "Ödenenler", "İade Edilenler", "Ödeme Bekleyenler", "İptaller".
+     - Ödenen sipariş kartlarına "İade Yap" aksiyon butonu eklendi.
+     - İade yapılmış siparişler için açık pembe rozet ve detaylı iade özeti (iade tutarı, nedeni, zamanı ve PayTR ref no) eklendi.
+     - İnteraktif PayTR İade Modalı eklendi:
+       - Sipariş detayları, ödenen tutar, daha önce iade edilen tutar ve kalan iade edilebilir tutar gösterimi.
+       - "Tam İade" ve "%50 Kısmi İade" hızlı seçim butonları ile esnek tutar girişi.
+       - İade nedeni seçimi (Cayma hakkı, beden değişimi, stok yetersizliği, hasar vb.).
+       - PayTR Sanal POS bilgilendirme uyarısı, onay butonu ve yüklenme animasyonları.
+  5. **Test ve Canlı Doğrulama**:
+     - `npm test`: 81/81 test sıfır hata ile geçti (PayTR refund HMAC hesaplama ve hata yönetimi testleri dahil).
+     - `npm run build`: 36/36 statik/dinamik sayfa başarıyla derlendi.
+     - Vercel üretimine canlı yayınlandı (`▲ Aliased https://missbetyy.com`).
+     - Canlı ortamda `https://missbetyy.com/api/admin/refund` uç noktası test edildi (oturumsuz 401, yönetici oturumuyla 404/200 doğrulaması).
+
+---
+
 ### [2026-11-15 12:30] Kayıtlı Bilgileri Düzenleme, Giriş & Kayıtta Captcha Entegrasyonu ve Kayıt Onay E-postası
 - **Tamamlanan Geliştirmeler**:
   1. **Kayıtlı Bilgileri Düzenleme Modülü (`/siparislerim`, `web/src/app/siparislerim/page.tsx`)**:
