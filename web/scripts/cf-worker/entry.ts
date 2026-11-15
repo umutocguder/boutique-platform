@@ -6,6 +6,7 @@
 
 import { NextRequest } from "./next-server-shim.ts";
 import * as adminAuthRoute from "../../src/app/api/admin/auth/route.ts";
+import * as adminRefundRoute from "../../src/app/api/admin/refund/route.ts";
 import * as authAddressRoute from "../../src/app/api/auth/address/route.ts";
 import * as authCaptchaRoute from "../../src/app/api/auth/captcha/route.ts";
 import * as authForgotPasswordRoute from "../../src/app/api/auth/forgot-password/route.ts";
@@ -17,6 +18,8 @@ import * as authRegisterRoute from "../../src/app/api/auth/register/route.ts";
 import * as authResendCodeRoute from "../../src/app/api/auth/resend-code/route.ts";
 import * as authResetPasswordRoute from "../../src/app/api/auth/reset-password/route.ts";
 import * as authVerifyEmailRoute from "../../src/app/api/auth/verify-email/route.ts";
+import * as couponsValidateRoute from "../../src/app/api/coupons/validate/route.ts";
+import * as ordersReturnRequestRoute from "../../src/app/api/orders/return-request/route.ts";
 import * as ordersRoute from "../../src/app/api/orders/route.ts";
 import * as paymentCallbackRoute from "../../src/app/api/payment/callback/route.ts";
 import * as paymentTokenRoute from "../../src/app/api/payment/token/route.ts";
@@ -32,6 +35,7 @@ type RouteModule = {
 
 const API_ROUTES: Record<string, RouteModule> = {
   "/api/admin/auth": adminAuthRoute,
+  "/api/admin/refund": adminRefundRoute,
   "/api/auth/address": authAddressRoute,
   "/api/auth/captcha": authCaptchaRoute,
   "/api/auth/forgot-password": authForgotPasswordRoute,
@@ -43,6 +47,8 @@ const API_ROUTES: Record<string, RouteModule> = {
   "/api/auth/resend-code": authResendCodeRoute,
   "/api/auth/reset-password": authResetPasswordRoute,
   "/api/auth/verify-email": authVerifyEmailRoute,
+  "/api/coupons/validate": couponsValidateRoute,
+  "/api/orders/return-request": ordersReturnRequestRoute,
   "/api/orders": ordersRoute,
   "/api/payment/callback": paymentCallbackRoute,
   "/api/payment/token": paymentTokenRoute,

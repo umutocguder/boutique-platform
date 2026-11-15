@@ -4,6 +4,22 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-15 14:03] Vercel Artefaktlarının Tamamen Temizlenmesi ve Cloudflare Pages Üretim Geçişi
+- **Temizlik & Mimari**:
+  - Yerel çalışma alanındaki kalıntı Vercel dosyaları (`web/.vercel/`, `web/.env.vercel.tmp`, `web/.env.vercel.prod.tmp`, kök `.env.local` içindeki `VERCEL_OIDC_TOKEN`) ve `web/.env.local` içindeki Vercel CLI metadata satırları kaldırıldı.
+  - `.gitignore`, `web/.gitignore` ve `AGENTS.md` içindeki Vercel hedefli kalıntılar temizlendi.
+  - Uygulama kaynak kodunda (`web/src/`, `web/package.json`, `web/next.config.ts`) Vercel bağımlılığı bulunmadığı `grep` ve tam derleme ile doğrulandı.
+- **Cloudflare Pages Worker & Üretim Dağıtımı**:
+  - `web/wrangler.toml` (`misbetyy-butik`, `pages_build_output_dir = "out"`, `compatibility_date = "2025-09-15"`, `nodejs_compat`) ve `web/scripts/cf-worker/entry.ts` (20 API rotası dahil: `/api/admin/refund`, `/api/coupons/validate`, `/api/orders/return-request`) güncellendi.
+  - `TURNSTILE_SECRET_KEY` sırrı Cloudflare Pages (`misbetyy-butik`) ortamına yüklendi.
+  - `npm test` (89/89) ve `node scripts/buildCloudflarePages.mjs` (`out/_worker.js` 187.7kb) başarıyla çalıştırıldı.
+- **DNS Notu (Apex Alan Adı)**:
+  - `www.missbetyy.com` doğrudan Cloudflare Pages (`misbetyy-butik`) üzerinde çalışmaktadır (`server: cloudflare`).
+  - Kök alan adı `missbetyy.com` Cloudflare DNS üzerinde hâlâ Vercel IP'sine (`76.76.21.21`) işaret ettiğinden Cloudflare Dashboard > Pages (`misbetyy-butik`) > Custom domains ve Cloudflare DNS üzerinden `misbetyy-butik.pages.dev` CNAME kaydına yönlendirilmelidir.
+  - `hopem-software-cloud` Firebase projesi Spark planda olduğu için (`apphosting` Blaze gerektirdiğinden) aktif SSR/API barındırma Cloudflare Pages + Firestore üzerinden sürdürülmektedir.
+
+---
+
 ### [2026-11-15 13:52] E-Ticaret Üretim Özellikleri ve KVKK Uyumluluğu (6 Modül)
 - **Uygulanan Özellikler**:
   1. **İşlemsel HTML E-Postalar (`web/src/lib/auth/email-templates.ts`, `web/src/lib/order-mailer.ts`)**:
