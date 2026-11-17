@@ -10,6 +10,10 @@ database_name = "misbetyy-db"
 database_id = "820f576d-d391-41fc-aef1-98d585566798"
 migrations_dir = "migrations"
 
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "misbetyy-media"
+
 [env.production]
 [[env.production.d1_databases]]
 binding = "DB"
@@ -17,9 +21,17 @@ database_name = "misbetyy-db"
 database_id = "820f576d-d391-41fc-aef1-98d585566798"
 migrations_dir = "migrations"
 
+[[env.production.r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "misbetyy-media"
+
 [env.preview]
 [[env.preview.d1_databases]]
 binding = "DB"
 database_name = "misbetyy-db"
 database_id = "820f576d-d391-41fc-aef1-98d585566798"
 migrations_dir = "migrations"
+
+[[env.preview.r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "misbetyy-media"

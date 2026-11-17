@@ -8,6 +8,7 @@ import { runWithWorkerContext, type WorkerRuntimeBindings } from "../../src/lib/
 import { NextRequest } from "./next-server-shim.ts";
 import * as adminAuthRoute from "../../src/app/api/admin/auth/route.ts";
 import * as adminRefundRoute from "../../src/app/api/admin/refund/route.ts";
+import * as adminUploadRoute from "../../src/app/api/admin/upload/route.ts";
 import * as authAddressRoute from "../../src/app/api/auth/address/route.ts";
 import * as authCaptchaRoute from "../../src/app/api/auth/captcha/route.ts";
 import * as authForgotPasswordRoute from "../../src/app/api/auth/forgot-password/route.ts";
@@ -20,6 +21,7 @@ import * as authResendCodeRoute from "../../src/app/api/auth/resend-code/route.t
 import * as authResetPasswordRoute from "../../src/app/api/auth/reset-password/route.ts";
 import * as authVerifyEmailRoute from "../../src/app/api/auth/verify-email/route.ts";
 import * as couponsValidateRoute from "../../src/app/api/coupons/validate/route.ts";
+import * as mediaRoute from "../../src/app/api/media/route.ts";
 import * as ordersReturnRequestRoute from "../../src/app/api/orders/return-request/route.ts";
 import * as ordersRoute from "../../src/app/api/orders/route.ts";
 import * as paymentCallbackRoute from "../../src/app/api/payment/callback/route.ts";
@@ -39,6 +41,7 @@ type RouteModule = {
 const API_ROUTES: Record<string, RouteModule> = {
   "/api/admin/auth": adminAuthRoute as unknown as RouteModule,
   "/api/admin/refund": adminRefundRoute as unknown as RouteModule,
+  "/api/admin/upload": adminUploadRoute as unknown as RouteModule,
   "/api/auth/address": authAddressRoute as unknown as RouteModule,
   "/api/auth/captcha": authCaptchaRoute as unknown as RouteModule,
   "/api/auth/forgot-password": authForgotPasswordRoute as unknown as RouteModule,
@@ -51,6 +54,7 @@ const API_ROUTES: Record<string, RouteModule> = {
   "/api/auth/reset-password": authResetPasswordRoute as unknown as RouteModule,
   "/api/auth/verify-email": authVerifyEmailRoute as unknown as RouteModule,
   "/api/coupons/validate": couponsValidateRoute as unknown as RouteModule,
+  "/api/media": mediaRoute as unknown as RouteModule,
   "/api/orders/return-request": ordersReturnRequestRoute as unknown as RouteModule,
   "/api/orders": ordersRoute as unknown as RouteModule,
   "/api/payment/callback": paymentCallbackRoute as unknown as RouteModule,

@@ -7,7 +7,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTestD1Database } from "../src/lib/d1/sqlite-adapter.ts";
-import { resolveCustomerMasterSecret as resolveMasterSecret, setTestD1Database } from "../src/lib/runtime-env.ts";
+import {
+  resolveCustomerMasterSecret as resolveMasterSecret,
+  runWithWorkerContext,
+  setTestD1Database,
+} from "../src/lib/runtime-env.ts";
+import {
+  isValidMediaKey,
+  parseDataUrlImage,
+  readMediaObject,
+  storeMediaObject,
+} from "../src/lib/media-store.ts";
+import type { R2BucketLike } from "../src/lib/d1/types.ts";
 import {
   anonymizeCustomerOrders,
   deductStockForOrder,
@@ -421,4 +432,68 @@ test("SMTP exchange handler completes multi-line EHLO handshake and terminates o
   assert.equal(sent.pop(), "QUIT\r\n");
   assert.equal(done, true);
   assert.equal(error, null);
+});
+
+test("R2 Media Store: uploads, reads, rejects unsupported MIME & path traversal", async () => {
+  const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  const mockBucket: R2BucketLike = {
+    async put(key, value, opts) {
+      const bytes =
+        value instanceof Uint8Array
+          ? value
+          : typeof value === "string"
+            ? new TextEncoder().encode(value)
+            : new Uint8Array(value);
+      objects.set(key, {
+        bytes,
+        contentType: opts?.httpMetadata?.contentType || "application/octet-stream",
+      });
+    },
+    async get(key) {
+      const hit = objects.get(key);
+      if (!hit) return null;
+      return {
+        key,
+        size: hit.bytes.byteLength,
+        httpMetadata: { contentType: hit.contentType },
+        async arrayBuffer() {
+          return hit.bytes.buffer.slice(
+            hit.bytes.byteOffset,
+            hit.bytes.byteOffset + hit.bytes.byteLength
+          ) as ArrayBuffer;
+        },
+      };
+    },
+    async delete(key) {
+      const list = Array.isArray(key) ? key : [key];
+      for (const k of list) objects.delete(k);
+    },
+  };
+
+  assert.throws(
+    () => parseDataUrlImage("data:image/svg+xml;base64,PHN2Zz4="),
+    /UNSUPPORTED_IMAGE_TYPE/
+  );
+  assert.equal(isValidMediaKey("../secret.jpg"), false);
+  assert.equal(isValidMediaKey("products/test-123.webp"), true);
+
+  const samplePngBase64 =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7Z0X8AAAAASUVORK5CYII=";
+  const parsed = parseDataUrlImage(`data:image/png;base64,${samplePngBase64}`);
+
+  await runWithWorkerContext({ MEDIA_BUCKET: mockBucket }, async () => {
+    const stored = await storeMediaObject({
+      folder: "products",
+      bytes: parsed.bytes,
+      contentType: parsed.contentType,
+      extension: parsed.extension,
+    });
+    assert.equal(stored.storage, "r2");
+    assert.ok(stored.url.startsWith("/api/media?key=products%2F"));
+
+    const loaded = await readMediaObject(stored.key);
+    assert.ok(loaded);
+    assert.equal(loaded!.contentType, "image/png");
+    assert.equal(loaded!.bytes.byteLength, parsed.bytes.byteLength);
+  });
 });

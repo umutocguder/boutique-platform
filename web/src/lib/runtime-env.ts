@@ -6,10 +6,11 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
-import type { D1Database } from "./d1/types.ts";
+import type { D1Database, R2BucketLike } from "./d1/types.ts";
 
 export interface WorkerRuntimeBindings {
   DB?: D1Database;
+  MEDIA_BUCKET?: R2BucketLike;
   ASSETS?: { fetch: (req: Request) => Promise<Response> };
   [key: string]: unknown;
 }
@@ -79,6 +80,14 @@ export function resolveCustomerMasterSecret(): string {
 
 export function setTestD1Database(db: D1Database | null): void {
   testDbOverride = db;
+}
+
+export function getMediaBucket(): R2BucketLike | null {
+  const store = workerContextStorage.getStore();
+  if (store?.MEDIA_BUCKET) {
+    return store.MEDIA_BUCKET;
+  }
+  return null;
 }
 
 export async function getD1Database(): Promise<D1Database> {

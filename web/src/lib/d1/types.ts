@@ -38,3 +38,26 @@ export interface D1Database {
   batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
   exec(query: string): Promise<D1ExecResult>;
 }
+
+export interface R2HttpMetadata {
+  contentType?: string;
+  cacheControl?: string;
+}
+
+export interface R2ObjectBodyLike {
+  key: string;
+  size: number;
+  httpEtag?: string;
+  httpMetadata?: R2HttpMetadata;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export interface R2BucketLike {
+  put(
+    key: string,
+    value: ArrayBuffer | Uint8Array | string,
+    options?: { httpMetadata?: R2HttpMetadata }
+  ): Promise<unknown>;
+  get(key: string): Promise<R2ObjectBodyLike | null>;
+  delete(key: string | string[]): Promise<void>;
+}

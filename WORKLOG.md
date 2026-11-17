@@ -16,6 +16,17 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-17 12:04] Cloudflare R2 Görsel Depolama (`misbetyy-media`) & Resend Canlı E-Posta Aktivasyonu
+- **Cloudflare R2 Entegrasyonu (`misbetyy-media`)**:
+  - `npx wrangler r2 bucket create misbetyy-media` ile R2 bucket'ı oluşturuldu ve `web/wrangler.toml` (`binding = "MEDIA_BUCKET"`) ile root, `production` ve `preview` ortamlarına bağlandı.
+  - `web/src/lib/media-store.ts`, `web/src/app/api/admin/upload/route.ts` ve `web/src/app/api/media/route.ts` oluşturuldu; `web/scripts/cf-worker/entry.ts` Worker yönlendiricisine `/api/admin/upload` ve `/api/media` eklendi.
+  - Yönetim masası (`web/src/app/yonetici-masasi-mb2026/page.tsx`) ürün, hero banner ve vitrin kartı yüklemelerinde Canvas ile sıkıştırılan görselleri doğrudan Base64 olarak D1'e yazmak yerine `/api/admin/upload` üzerinden **Cloudflare R2**'ye yükleyip kısa `/api/media?key=...` URL'sini saklayacak şekilde güncellendi.
+  - `web/tests/d1-migration.test.ts` içine R2 yükleme, okuma, MIME ve path traversal doğrulama testi eklendi (**96/96** test geçti).
+- **Resend E-Posta Aktivasyonu**:
+  - `RESEND_API_KEY` Cloudflare Pages (`misbetyy-butik`) üretim sırlarına eklendi; DNS kayıtları (`resend._domainkey.missbetyy.com`, `send.missbetyy.com` SPF/MX) doğrulandı.
+
+---
+
 ### [2026-11-15 16:32] Cloudflare Turnstile "Verifying..." Sonsuz Döngü Çözümü, React-Turnstile Entegrasyonu & Canlı Dağıtım
 - **Sorunun Kök Nedeni**:
   1. `layout.tsx` içinde manuel `<Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" />` yüklenirken, aynı anda modal içinde manuel `window.turnstile.render` çağrılıyordu. Bu çift yükleme ve zamanlama çakışması oluşturuyordu.

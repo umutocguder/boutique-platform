@@ -146,6 +146,19 @@ export default function AdminPage() {
     setCustomImageUrl("");
   };
 
+  const uploadImageToR2 = async (dataUrl: string, folder: "products" | "banners"): Promise<string> => {
+    const res = await fetch("/api/admin/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataUrl, folder }),
+    });
+    const data = await res.json().catch(() => ({} as { success?: boolean; url?: string; error?: string }));
+    if (!res.ok || !data.success || !data.url) {
+      throw new Error(data.error || "Görsel R2 depolama alanına yüklenemedi.");
+    }
+    return data.url;
+  };
+
   const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -161,17 +174,18 @@ export default function AdminPage() {
     setImageUploadError("");
     try {
       const compressed = await compressImageFile(file);
+      const uploadedUrl = await uploadImageToR2(compressed, "products");
       setProductImages((prev) => {
         if (prev.length >= 5) return prev;
-        const updated = [...prev, compressed];
+        const updated = [...prev, uploadedUrl];
         if (editingProduct) {
           setEditingProduct({ ...editingProduct, imageUrl: updated[0], images: updated });
         }
         return updated;
       });
-      showSuccessToast("Fotoğraf başarıyla yüklendi!");
-    } catch {
-      setImageUploadError("Görsel işlenirken bir hata oluştu.");
+      showSuccessToast("Fotoğraf R2 CDN üzerine yüklendi!");
+    } catch (err: any) {
+      setImageUploadError(err?.message || "Görsel yüklenirken bir hata oluştu.");
     } finally {
       setIsUploadingImage(false);
       e.target.value = "";
@@ -262,16 +276,17 @@ export default function AdminPage() {
     }
     try {
       const compressed = await compressImageFile(file, 960, 600, 0.74);
+      const uploadedUrl = await uploadImageToR2(compressed, "banners");
       setSettings((prev) => ({
         ...prev,
         heroBanner: {
           ...(prev.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
-          imageUrl: compressed
+          imageUrl: uploadedUrl
         }
       }));
-      showSuccessToast("Ana sezon banner görseli güncellendi!");
-    } catch {
-      showSuccessToast("Görsel işlenirken bir hata oluştu.");
+      showSuccessToast("Ana sezon banner görseli R2'ye yüklendi!");
+    } catch (err: any) {
+      alert(err?.message || "Görsel yüklenirken bir hata oluştu.");
     } finally {
       e.target.value = "";
     }
@@ -286,16 +301,17 @@ export default function AdminPage() {
     }
     try {
       const compressed = await compressImageFile(file, 720, 540, 0.72);
+      const uploadedUrl = await uploadImageToR2(compressed, "banners");
       setSettings((prev) => {
         const scList = [...(prev.showcases || DEFAULT_BOUTIQUE_SETTINGS.showcases)];
         if (scList[index]) {
-          scList[index] = { ...scList[index], imageUrl: compressed };
+          scList[index] = { ...scList[index], imageUrl: uploadedUrl };
         }
         return { ...prev, showcases: scList };
       });
-      showSuccessToast(`Vitrin kartı ${index + 1} görseli güncellendi!`);
-    } catch {
-      showSuccessToast("Görsel işlenirken bir hata oluştu.");
+      showSuccessToast(`Vitrin kartı ${index + 1} görseli R2'ye yüklendi!`);
+    } catch (err: any) {
+      alert(err?.message || "Görsel yüklenirken bir hata oluştu.");
     } finally {
       e.target.value = "";
     }
