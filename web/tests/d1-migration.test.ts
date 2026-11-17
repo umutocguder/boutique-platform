@@ -34,7 +34,7 @@ import {
   saveOrderRecord,
 } from "../src/lib/order-store.ts";
 import { D1AuthStore } from "../src/lib/auth/d1-store.ts";
-import { createSmtpExchangeHandler } from "../src/lib/auth/mailer.ts";
+import { createSmtpExchangeHandler, ProductionMailer } from "../src/lib/auth/mailer.ts";
 import { hashPassword } from "../src/lib/auth/crypto.ts";
 import { createAuthService } from "../src/lib/auth/service.ts";
 import { CapturingMailer } from "./helpers/memory-store.ts";
@@ -496,4 +496,77 @@ test("R2 Media Store: uploads, reads, rejects unsupported MIME & path traversal"
     assert.equal(loaded!.contentType, "image/png");
     assert.equal(loaded!.bytes.byteLength, parsed.bytes.byteLength);
   });
+});
+
+test("ProductionMailer: fails over from Resend 429 to secondary relay and fails closed when no fallback exists", async () => {
+  const db = createTestD1Database();
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    calls.push(url);
+    if (url.includes("api.resend.com")) {
+      return new Response(JSON.stringify({ message: "Daily quota exceeded" }), { status: 429 });
+    }
+    if (url.includes("relay.example.com")) {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    return new Response("unexpected", { status: 500 });
+  }) as typeof fetch;
+
+  try {
+    const mailer = new ProductionMailer();
+    const fakeAssets = { fetch: async () => new Response("ok") };
+
+    // 1. Failover succeeds via secondary provider when Resend returns 429
+    await runWithWorkerContext(
+      {
+        DB: db,
+        ASSETS: fakeAssets,
+        RESEND_API_KEY: "re_test_123",
+        MAIL_RELAY_URL: "https://relay.example.com/send",
+        SMTP_PASS: "app-secret",
+      },
+      async () => {
+        await mailer.send({
+          to: "musteri@example.com",
+          subject: "Doğrulama",
+          text: "Kod: 654321",
+          html: "<p>Kod: 654321</p>",
+        });
+      }
+    );
+    assert.deepEqual(calls, ["https://api.resend.com/emails", "https://relay.example.com/send"]);
+
+    const outbox = await db
+      .prepare("SELECT provider, status, error_message FROM mail_outbox ORDER BY sent_at ASC")
+      .all<{ provider: string; status: string; error_message: string | null }>();
+    assert.equal(outbox.results.length, 2);
+    assert.equal(outbox.results[0].provider, "resend");
+    assert.equal(outbox.results[0].status, "failed");
+    assert.equal(outbox.results[0].error_message, "RESEND_HTTP_429");
+    assert.equal(outbox.results[1].provider, "relay");
+    assert.equal(outbox.results[1].status, "sent");
+
+    // 2. Fails closed when no secondary provider is configured
+    await assert.rejects(
+      () =>
+        runWithWorkerContext(
+          { DB: db, ASSETS: fakeAssets, RESEND_API_KEY: "re_test_123" },
+          async () => {
+            await mailer.send({
+              to: "musteri@example.com",
+              subject: "Test",
+              text: "Body",
+              html: "<p>Body</p>",
+            });
+          }
+        ),
+      /RESEND_HTTP_429/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    db.close();
+  }
 });

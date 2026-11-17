@@ -311,51 +311,69 @@ export class ProductionMailer implements Mailer {
   async send(message: MailMessage, options?: { skipRelay?: boolean }): Promise<void> {
     const normalizedTo = message.to.trim().toLowerCase();
 
+    const smtpUser = getEnv("SMTP_USER");
+    const smtpPass = getEnv("SMTP_PASS")?.replace(/\s+/g, "");
+    const externalRelayUrl = getEnv("MAIL_RELAY_URL");
+    const hasRelayFallback = Boolean(
+      isCloudflareWorkerRuntime() && externalRelayUrl && smtpPass && !options?.skipRelay
+    );
+    const hasSmtpFallback = Boolean(smtpUser && smtpPass);
+    const hasSecondaryProvider = hasRelayFallback || hasSmtpFallback;
+
     // 1. Prefer HTTP-based Resend API (works natively in Cloudflare Workers & Node.js)
     const resendKey = getEnv("RESEND_API_KEY");
     if (resendKey) {
       const fromAddress = getEnv("MAIL_FROM") || "Miss Betyy Butik <bildirim@missbetyy.com>";
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: fromAddress,
-          to: [normalizedTo],
-          subject: message.subject,
-          text: message.text,
-          html: message.html,
-        }),
-      });
+      let resendErrorMsg: string | null = null;
 
-      if (!response.ok) {
-        await recordOutboxEvent({
-          recipient: normalizedTo,
-          subject: message.subject,
-          status: "failed",
-          provider: "resend",
-          errorMessage: `RESEND_HTTP_${response.status}`,
+      try {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [normalizedTo],
+            subject: message.subject,
+            text: message.text,
+            html: message.html,
+          }),
         });
-        throw new Error(`RESEND_HTTP_${response.status}`);
+
+        if (response.ok) {
+          await recordOutboxEvent({
+            recipient: normalizedTo,
+            subject: message.subject,
+            status: "sent",
+            provider: "resend",
+          });
+          return;
+        }
+        resendErrorMsg = `RESEND_HTTP_${response.status}`;
+      } catch (err) {
+        resendErrorMsg = err instanceof Error ? err.message : "RESEND_NETWORK_ERROR";
       }
 
       await recordOutboxEvent({
         recipient: normalizedTo,
         subject: message.subject,
-        status: "sent",
+        status: "failed",
         provider: "resend",
+        errorMessage: resendErrorMsg,
       });
-      return;
+
+      if (!hasSecondaryProvider) {
+        throw new Error(resendErrorMsg);
+      }
+      console.warn(
+        `[Mailer] Resend delivery failed (${resendErrorMsg}); falling back to secondary provider.`
+      );
     }
 
-    // 2. External Mail Relay (for edge workers when only an external SMTP relay endpoint is provided)
-    const smtpUser = getEnv("SMTP_USER");
-    const smtpPass = getEnv("SMTP_PASS")?.replace(/\s+/g, "");
-    const externalRelayUrl = getEnv("MAIL_RELAY_URL");
-
-    if (isCloudflareWorkerRuntime() && externalRelayUrl && smtpPass && !options?.skipRelay) {
+    // 2. External Mail Relay (for edge workers when an external SMTP relay endpoint is provided)
+    if (hasRelayFallback && externalRelayUrl && smtpPass) {
       const signature = computeMailRelaySignature(normalizedTo, message.subject, message.text, smtpPass);
       const relayRes = await fetch(externalRelayUrl, {
         method: "POST",

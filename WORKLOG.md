@@ -4,6 +4,13 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-18 01:48] Resend → Gmail SMTPS Otomatik Yedekleme (Failover)
+- **Hibrit E-Posta Dayanıklılığı (`web/src/lib/auth/mailer.ts`, `web/tests/d1-migration.test.ts`)**:
+  - `ProductionMailer` artık birincil kanal olan **Resend API** (`RESEND_API_KEY`) kota aşımı (`HTTP 429`), hata durumu veya ağ kesintisi döndürdüğünde ikincil sağlayıcı (`MAIL_RELAY_URL` veya `SMTP_USER`/`SMTP_PASS` + `cloudflare:sockets` Gmail SMTPS) tanımlıysa hatayı `mail_outbox` tablosuna kaydedip otomatik failover gerçekleştirir; yedek sağlayıcı yoksa fail-closed hata fırlatır.
+  - `web/tests/d1-migration.test.ts` içine `429` failover ve yedeksiz fail-closed birim testi eklendi (**97/97** test geçti, `tsc --noEmit` 0 hata, `out/_worker.js` `217.3kb`).
+
+---
+
 ### [2026-11-17 11:52] Cloudflare Workers Üzerinde Doğrudan Gmail SMTPS (`cloudflare:sockets`) Aktivasyonu
 - **Kök Neden**: Cloudflare Pages Worker çalışma zamanında (`isCloudflareWorkerRuntime()`) `node:tls` soketleri çalışmadığı ve `RESEND_API_KEY` tanımlı olmadığı için müşteri OTP ve işlemsel sipariş mailleri `MAIL_PROVIDER_NOT_CONFIGURED` hatasına düşüyordu.
 - **Çözüm**:
