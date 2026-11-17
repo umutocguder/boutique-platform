@@ -4,6 +4,15 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-18] AGENTS.md ve README Eski Bilgilerinin Güncellenmesi (Docs)
+- **Neden**: Dokümanlar Supabase, `origin main` ve Firebase'i çalışma zamanı gibi anlatıyordu. Kodda Supabase/Vercel referansı yok; gerçek stack Cloudflare Pages + D1 + R2, Firebase yalnızca telemetri.
+- **`AGENTS.md`**: Tech Stack bölümü Cloudflare Pages, D1, R2, Turnstile, PayTR, Resend ve Firebase telemetri olarak yeniden yazıldı. Kural 3 push hedefi `origin dev` oldu (branch modeli `main` kullanmıyor). Kural 7'deki altyapı cümlesi güncel durumla hizalandı.
+- **`README.md`**: Olmayan `/branding` ve `/social` özellikleri "planlanan" olarak işaretlendi. Gerçek rotalar (`/store/[slug]`, checkout, `/siparislerim`, `/yonetici-masasi-mb2026`, `/sozlesmeler/*`) eklendi. Node 20+ yerine CI'daki Node 22 yazıldı. Test ve build komutları eklendi.
+- **Doğrulama**: Kodda `/branding` ve `/social` rotası yok (`web/src/app/**/page.tsx`). CI `node-version: 22`. Başka doküman bu bölümlere referans vermiyor.
+- **Sonraki adım**: Vault `AGENTS.md`/`CLAUDE.md` içinde aynı eski stack anlatımı varsa oradan da düzeltilmeli.
+
+---
+
 ### [2026-11-18 01:48] Resend → Gmail SMTPS Otomatik Yedekleme (Failover)
 - **Hibrit E-Posta Dayanıklılığı (`web/src/lib/auth/mailer.ts`, `web/tests/d1-migration.test.ts`)**:
   - `ProductionMailer` artık birincil kanal olan **Resend API** (`RESEND_API_KEY`) kota aşımı (`HTTP 429`), hata durumu veya ağ kesintisi döndürdüğünde ikincil sağlayıcı (`MAIL_RELAY_URL` veya `SMTP_USER`/`SMTP_PASS` + `cloudflare:sockets` Gmail SMTPS) tanımlıysa hatayı `mail_outbox` tablosuna kaydedip otomatik failover gerçekleştirir; yedek sağlayıcı yoksa fail-closed hata fırlatır.
