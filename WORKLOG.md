@@ -4,6 +4,15 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-17 11:52] Cloudflare Workers Üzerinde Doğrudan Gmail SMTPS (`cloudflare:sockets`) Aktivasyonu
+- **Kök Neden**: Cloudflare Pages Worker çalışma zamanında (`isCloudflareWorkerRuntime()`) `node:tls` soketleri çalışmadığı ve `RESEND_API_KEY` tanımlı olmadığı için müşteri OTP ve işlemsel sipariş mailleri `MAIL_PROVIDER_NOT_CONFIGURED` hatasına düşüyordu.
+- **Çözüm**:
+  - `web/src/lib/auth/mailer.ts`: Ortak `createSmtpExchangeHandler` protokol motoru çıkarılarak Node (`node:tls`) ve Cloudflare Workers (`cloudflare:sockets` / `connect(..., { secureTransport: "on" })`) üzerinden `smtp.gmail.com:465` ile doğrudan şifreli SMTPS mail gönderimi (`sendViaCloudflareSmtpTls`, `cf_smtp_tls`) eklendi (`RESEND_API_KEY` ve `MAIL_RELAY_URL` önceliği korundu).
+  - `web/scripts/buildCloudflarePages.mjs` ve `web/src/types/cloudflare-sockets.d.ts`: Worker paketlemesine `--external:cloudflare:sockets` eklendi.
+  - `web/tests/d1-migration.test.ts`: Çok satırlı `EHLO` -> `AUTH PLAIN` -> `DATA` -> `QUIT` protokol birim testi eklendi (**95/95** test geçti, `tsc --noEmit` 0 hata).
+
+---
+
 ### [2026-11-15 16:32] Cloudflare Turnstile "Verifying..." Sonsuz Döngü Çözümü, React-Turnstile Entegrasyonu & Canlı Dağıtım
 - **Sorunun Kök Nedeni**:
   1. `layout.tsx` içinde manuel `<Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" />` yüklenirken, aynı anda modal içinde manuel `window.turnstile.render` çağrılıyordu. Bu çift yükleme ve zamanlama çakışması oluşturuyordu.

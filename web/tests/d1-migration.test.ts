@@ -23,6 +23,7 @@ import {
   saveOrderRecord,
 } from "../src/lib/order-store.ts";
 import { D1AuthStore } from "../src/lib/auth/d1-store.ts";
+import { createSmtpExchangeHandler } from "../src/lib/auth/mailer.ts";
 import { hashPassword } from "../src/lib/auth/crypto.ts";
 import { createAuthService } from "../src/lib/auth/service.ts";
 import { CapturingMailer } from "./helpers/memory-store.ts";
@@ -366,4 +367,58 @@ test("Admin Email+Password Auth: PBKDF2 login, tokenVersion revocation, and D1 l
     setTestD1Database(null);
     db.close();
   }
+});
+
+test("SMTP exchange handler completes multi-line EHLO handshake and terminates on QUIT", () => {
+  const sent: string[] = [];
+  let done = false;
+  let error: Error | null = null;
+
+  const handler = createSmtpExchangeHandler(
+    {
+      user: "missbetyy42@gmail.com",
+      pass: "app-pass",
+      fromName: "Miss Betyy Butik",
+      fromEmail: "missbetyy42@gmail.com",
+      to: "musteri@example.com",
+      subject: "Doğrulama Kodu",
+      text: "Kodunuz: 123456",
+      html: "<p>Kodunuz: 123456</p>",
+    },
+    {
+      write: (data) => sent.push(data),
+      onDone: () => {
+        done = true;
+      },
+      onError: (err) => {
+        error = err;
+      },
+    }
+  );
+
+  handler.feed("220 smtp.gmail.com ESMTP ready\r\n");
+  assert.equal(sent.pop(), "EHLO missbetyy.com\r\n");
+
+  // Multi-line EHLO capabilities (250- lines followed by final 250 space line)
+  handler.feed("250-smtp.gmail.com at your service\r\n250-AUTH PLAIN LOGIN\r\n250 SMTPUTF8\r\n");
+  assert.match(sent.pop() || "", /^AUTH PLAIN /);
+
+  handler.feed("235 2.7.0 Accepted\r\n");
+  assert.equal(sent.pop(), "MAIL FROM:<missbetyy42@gmail.com>\r\n");
+
+  handler.feed("250 2.1.0 OK\r\n");
+  assert.equal(sent.pop(), "RCPT TO:<musteri@example.com>\r\n");
+
+  handler.feed("250 2.1.5 OK\r\n");
+  assert.equal(sent.pop(), "DATA\r\n");
+
+  handler.feed("354 Go ahead\r\n");
+  const mimeChunk = sent.pop() || "";
+  assert.ok(mimeChunk.endsWith("\r\n.\r\n"));
+  assert.ok(mimeChunk.includes("To: <musteri@example.com>"));
+
+  handler.feed("250 2.0.0 OK\r\n");
+  assert.equal(sent.pop(), "QUIT\r\n");
+  assert.equal(done, true);
+  assert.equal(error, null);
 });

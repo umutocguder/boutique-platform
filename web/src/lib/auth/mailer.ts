@@ -58,7 +58,7 @@ function buildMimeMessage(params: {
   return lines.join("\r\n");
 }
 
-async function sendViaSmtpTls(params: {
+interface SmtpParams {
   host: string;
   port: number;
   user: string;
@@ -69,7 +69,86 @@ async function sendViaSmtpTls(params: {
   subject: string;
   text: string;
   html: string;
-}): Promise<void> {
+}
+
+export function createSmtpExchangeHandler(
+  params: Pick<SmtpParams, "user" | "pass" | "fromName" | "fromEmail" | "to" | "subject" | "text" | "html">,
+  callbacks: {
+    write: (data: string) => void;
+    onDone: () => void;
+    onError: (err: Error) => void;
+  }
+) {
+  let buffer = "";
+  let step = 0;
+  let finished = false;
+
+  const fail = (err: Error) => {
+    if (finished) return;
+    finished = true;
+    callbacks.onError(err);
+  };
+
+  const sendLine = (line: string) => {
+    callbacks.write(`${line}\r\n`);
+  };
+
+  const advance = (code: number, fullResponse: string) => {
+    if (finished) return;
+    if (step === 0) {
+      if (code !== 220) return fail(new Error(`SMTP_GREETING_${code}`));
+      step = 1;
+      sendLine("EHLO missbetyy.com");
+    } else if (step === 1) {
+      if (code !== 250) return fail(new Error(`SMTP_EHLO_${code}`));
+      step = 2;
+      const authToken = Buffer.from(`\u0000${params.user}\u0000${params.pass}`, "utf8").toString("base64");
+      sendLine(`AUTH PLAIN ${authToken}`);
+    } else if (step === 2) {
+      if (code !== 235) return fail(new Error(`SMTP_AUTH_${code}_${fullResponse.trim()}`));
+      step = 3;
+      sendLine(`MAIL FROM:<${params.fromEmail}>`);
+    } else if (step === 3) {
+      if (code !== 250) return fail(new Error(`SMTP_MAIL_FROM_${code}`));
+      step = 4;
+      sendLine(`RCPT TO:<${params.to}>`);
+    } else if (step === 4) {
+      if (code !== 250 && code !== 251) return fail(new Error(`SMTP_RCPT_TO_${code}`));
+      step = 5;
+      sendLine("DATA");
+    } else if (step === 5) {
+      if (code !== 354) return fail(new Error(`SMTP_DATA_${code}`));
+      step = 6;
+      const mime = buildMimeMessage(params).replace(/\r\n\./g, "\r\n..");
+      callbacks.write(`${mime}\r\n.\r\n`);
+    } else if (step === 6) {
+      if (code !== 250) return fail(new Error(`SMTP_SEND_${code}`));
+      step = 7;
+      finished = true;
+      sendLine("QUIT");
+      callbacks.onDone();
+    }
+  };
+
+  return {
+    feed(chunkText: string) {
+      if (finished) return;
+      buffer += chunkText;
+      const lines = buffer.split("\r\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (line.length < 3) continue;
+        const code = Number(line.slice(0, 3));
+        const separator = line[3];
+        if (separator === " " || separator === undefined) {
+          advance(code, line);
+        }
+      }
+    },
+  };
+}
+
+async function sendViaSmtpTls(params: SmtpParams): Promise<void> {
   return new Promise((resolve, reject) => {
     const socket = tls.connect(
       {
@@ -82,74 +161,120 @@ async function sendViaSmtpTls(params: {
     );
 
     socket.setTimeout(12000);
-    let buffer = "";
-    let step = 0;
+    const handler = createSmtpExchangeHandler(params, {
+      write: (data) => {
+        socket.write(data);
+      },
+      onDone: () => {
+        socket.end();
+        resolve();
+      },
+      onError: (err) => {
+        try {
+          socket.destroy();
+        } catch {
+          // Ignore socket cleanup failures
+        }
+        reject(err);
+      },
+    });
 
-    const fail = (err: Error) => {
+    socket.on("data", (chunk: Buffer) => handler.feed(chunk.toString("utf8")));
+    socket.on("timeout", () => {
       try {
         socket.destroy();
       } catch {
-        // Ignore socket cleanup failures
+        // Ignore
       }
+      reject(new Error("SMTP_TIMEOUT"));
+    });
+    socket.on("error", (err) => {
+      try {
+        socket.destroy();
+      } catch {
+        // Ignore
+      }
+      reject(err);
+    });
+  });
+}
+
+async function sendViaCloudflareSmtpTls(params: SmtpParams): Promise<void> {
+  const { connect } = await import("cloudflare:sockets");
+  const socket = connect(
+    { hostname: params.host, port: params.port },
+    { secureTransport: "on" }
+  );
+
+  await socket.opened;
+  const writer = socket.writable.getWriter();
+  const reader = socket.readable.getReader();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  let writeChain = Promise.resolve();
+  let settled = false;
+
+  return await new Promise<void>((resolve, reject) => {
+    const closeSocket = () => {
+      try {
+        writer.releaseLock();
+      } catch {}
+      void socket.close().catch(() => {});
+    };
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      closeSocket();
       reject(err);
     };
 
-    const sendLine = (line: string) => {
-      socket.write(`${line}\r\n`);
-    };
+    const timer = setTimeout(() => {
+      fail(new Error("SMTP_TIMEOUT"));
+    }, 12000);
 
-    const advance = (code: number, fullResponse: string) => {
-      if (step === 0) {
-        if (code !== 220) return fail(new Error(`SMTP_GREETING_${code}`));
-        step = 1;
-        sendLine("EHLO missbetyy.com");
-      } else if (step === 1) {
-        if (code !== 250) return fail(new Error(`SMTP_EHLO_${code}`));
-        step = 2;
-        const authToken = Buffer.from(`\u0000${params.user}\u0000${params.pass}`, "utf8").toString("base64");
-        sendLine(`AUTH PLAIN ${authToken}`);
-      } else if (step === 2) {
-        if (code !== 235) return fail(new Error(`SMTP_AUTH_${code}_${fullResponse.trim()}`));
-        step = 3;
-        sendLine(`MAIL FROM:<${params.fromEmail}>`);
-      } else if (step === 3) {
-        if (code !== 250) return fail(new Error(`SMTP_MAIL_FROM_${code}`));
-        step = 4;
-        sendLine(`RCPT TO:<${params.to}>`);
-      } else if (step === 4) {
-        if (code !== 250 && code !== 251) return fail(new Error(`SMTP_RCPT_TO_${code}`));
-        step = 5;
-        sendLine("DATA");
-      } else if (step === 5) {
-        if (code !== 354) return fail(new Error(`SMTP_DATA_${code}`));
-        step = 6;
-        const mime = buildMimeMessage(params).replace(/\r\n\./g, "\r\n..");
-        socket.write(`${mime}\r\n.\r\n`);
-      } else if (step === 6) {
-        if (code !== 250) return fail(new Error(`SMTP_SEND_${code}`));
-        step = 7;
-        sendLine("QUIT");
-        socket.end();
-        resolve();
-      }
-    };
-
-    socket.on("data", (chunk: Buffer) => {
-      buffer += chunk.toString("utf8");
-      const lines = buffer.split("\r\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (line.length < 3) continue;
-        const code = Number(line.slice(0, 3));
-        const separator = line[3];
-        if (separator === " " || separator === undefined) {
-          advance(code, line);
-        }
-      }
+    const handler = createSmtpExchangeHandler(params, {
+      write: (data) => {
+        writeChain = writeChain.then(() => writer.write(encoder.encode(data))).catch((err) => {
+          fail(err instanceof Error ? err : new Error("SMTP_WRITE_FAILED"));
+        });
+      },
+      onDone: () => {
+        if (settled) return;
+        settled = true;
+        void writeChain
+          .then(() => writer.close().catch(() => {}))
+          .finally(() => {
+            clearTimeout(timer);
+            closeSocket();
+            resolve();
+          });
+      },
+      onError: (err) => fail(err),
     });
 
-    socket.on("timeout", () => fail(new Error("SMTP_TIMEOUT")));
-    socket.on("error", (err) => fail(err));
+    (async () => {
+      try {
+        while (!settled) {
+          const { done, value } = await reader.read();
+          if (done) {
+            if (!settled) fail(new Error("SMTP_CONNECTION_CLOSED"));
+            break;
+          }
+          if (value) {
+            handler.feed(decoder.decode(value, { stream: true }));
+          }
+        }
+      } catch (err) {
+        fail(err instanceof Error ? err : new Error("SMTP_READ_FAILED"));
+      } finally {
+        try {
+          reader.releaseLock();
+        } catch {}
+      }
+    })();
   });
 }
 
@@ -263,15 +388,17 @@ export class ProductionMailer implements Mailer {
       return;
     }
 
-    // 3. Direct TLS SMTP (for Node.js / container environments)
-    if (smtpUser && smtpPass && !isCloudflareWorkerRuntime()) {
+    // 3. Direct TLS SMTP (Cloudflare Workers cloudflare:sockets or Node.js node:tls)
+    if (smtpUser && smtpPass) {
       const smtpHost = getEnv("SMTP_HOST") || "smtp.gmail.com";
       const smtpPort = Number(getEnv("SMTP_PORT") || "465");
       const fromName = getEnv("MAIL_FROM_NAME") || "Miss Betyy Butik";
       const fromEmail = getEnv("MAIL_FROM_EMAIL") || smtpUser;
+      const useCloudflareSocket = isCloudflareWorkerRuntime();
+      const providerName = useCloudflareSocket ? "cf_smtp_tls" : "smtp_tls";
 
       try {
-        await sendViaSmtpTls({
+        const smtpParams: SmtpParams = {
           host: smtpHost,
           port: smtpPort,
           user: smtpUser,
@@ -282,12 +409,17 @@ export class ProductionMailer implements Mailer {
           subject: message.subject,
           text: message.text,
           html: message.html,
-        });
+        };
+        if (useCloudflareSocket) {
+          await sendViaCloudflareSmtpTls(smtpParams);
+        } else {
+          await sendViaSmtpTls(smtpParams);
+        }
         await recordOutboxEvent({
           recipient: normalizedTo,
           subject: message.subject,
           status: "sent",
-          provider: "smtp_tls",
+          provider: providerName,
         });
         return;
       } catch (smtpError) {
@@ -296,7 +428,7 @@ export class ProductionMailer implements Mailer {
           recipient: normalizedTo,
           subject: message.subject,
           status: "failed",
-          provider: "smtp_tls",
+          provider: providerName,
           errorMessage: errMsg,
         });
         throw smtpError;

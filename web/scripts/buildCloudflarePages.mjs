@@ -64,6 +64,7 @@ const cmd = [
   `--alias:next/server=${path.join(webDir, "scripts/cf-worker/next-server-shim.ts")}`,
   `--alias:@=${path.join(webDir, "src")}`,
   "--external:node:*",
+  "--external:cloudflare:sockets",
   `--outfile=${path.join(outDir, "_worker.js")}`,
 ].join(" ");
 
