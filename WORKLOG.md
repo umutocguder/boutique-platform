@@ -10,6 +10,9 @@ This log records all architectural decisions, implementations, and verified stat
   - `web/src/lib/auth/mailer.ts`: Ortak `createSmtpExchangeHandler` protokol motoru çıkarılarak Node (`node:tls`) ve Cloudflare Workers (`cloudflare:sockets` / `connect(..., { secureTransport: "on" })`) üzerinden `smtp.gmail.com:465` ile doğrudan şifreli SMTPS mail gönderimi (`sendViaCloudflareSmtpTls`, `cf_smtp_tls`) eklendi (`RESEND_API_KEY` ve `MAIL_RELAY_URL` önceliği korundu).
   - `web/scripts/buildCloudflarePages.mjs` ve `web/src/types/cloudflare-sockets.d.ts`: Worker paketlemesine `--external:cloudflare:sockets` eklendi.
   - `web/tests/d1-migration.test.ts`: Çok satırlı `EHLO` -> `AUTH PLAIN` -> `DATA` -> `QUIT` protokol birim testi eklendi (**95/95** test geçti, `tsc --noEmit` 0 hata).
+- **Canlı Ödeme & Veritabanı Temizliği (`2026-11-17`)**:
+  - Cloudflare Pages (`misbetyy-butik`) üzerinde `PAYTR_TEST_MODE` sırrı `"0"` (canlı ödeme modu) olarak güncellendi ve yeni üretim dağıtımı (`https://a86bc67f.misbetyy-butik.pages.dev`) yayınlandı.
+  - Uzak D1 `misbetyy-db` içindeki 6 eski test siparişi (`orders`, `order_items`) temizlendi (`0` sipariş, `11/11` ürün `in_stock=1`).
 
 ---
 
