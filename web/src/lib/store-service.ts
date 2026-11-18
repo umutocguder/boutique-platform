@@ -739,7 +739,10 @@ export async function saveStoreProductsAsync(
     }
   }
 
-  window.dispatchEvent(new Event("misbetyy_store_updated"));
+  // A cache refresh from getStoreProductsAsync must not fire the event: the storefront reloads on it, which looped forever.
+  if (syncServer) {
+    window.dispatchEvent(new Event("misbetyy_store_updated"));
+  }
   return products;
 }
 

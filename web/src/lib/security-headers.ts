@@ -11,12 +11,12 @@
 // without nonces, upgrade to build-time sha256 hashes once the export pipeline can emit them.
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.paytr.com",
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.paytr.com https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   // Admins paste product image URLs from arbitrary https hosts, so images stay open to https.
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://challenges.cloudflare.com https://firestore.googleapis.com",
+  "connect-src 'self' https://challenges.cloudflare.com https://firestore.googleapis.com https://cloudflareinsights.com",
   "frame-src https://challenges.cloudflare.com https://www.paytr.com",
   "frame-ancestors 'self'",
   "base-uri 'self'",
