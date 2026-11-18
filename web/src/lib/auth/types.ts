@@ -58,6 +58,12 @@ export class EmailTakenError extends Error {
   }
 }
 
+// Lock length grows by doubling for each failure past the threshold, capped at the counting window.
+export function throttleLockMs(failures: number, maxFailures: number, windowSeconds: number, lockSeconds: number): number {
+  const excess = Math.min(Math.max(0, failures - maxFailures), 20);
+  return Math.min(windowSeconds, lockSeconds * 2 ** excess) * 1000;
+}
+
 export interface AuthStore {
   findCustomerByEmail(email: string): Promise<CustomerRecord | null>;
   findCustomerById(id: string): Promise<CustomerRecord | null>;

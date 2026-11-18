@@ -15,23 +15,22 @@ const SECRET = "test-master-secret-for-unit-tests-only";
 const IP = "203.0.113.10";
 const PASSWORD = "GucluSifre42";
 
+// Turnstile mock: only this token passes siteverify.
+const TURNSTILE_OK = "turnstile-token-ok";
+const mockTurnstile = async (token: unknown) => token === TURNSTILE_OK;
+
 function setup() {
   const clock = { t: 1_800_000_000_000 };
   const now = () => clock.t;
   const store = new MemoryAuthStore(now);
   const mailer = new CapturingMailer();
-  const service = createAuthService({ store, mailer, masterSecret: SECRET, now });
+  const service = createAuthService({ store, mailer, masterSecret: SECRET, now, verifyCaptchaToken: mockTurnstile });
   return { clock, store, mailer, service };
 }
 
-function solve(service: AuthService) {
-  const challenge = service.captcha();
-  const match = challenge.question.match(/^(\d+) ([+\-×]) (\d+)$/);
-  assert.ok(match, `unexpected question ${challenge.question}`);
-  const left = Number(match[1]);
-  const right = Number(match[3]);
-  const answer = match[2] === "+" ? left + right : match[2] === "-" ? left - right : left * right;
-  return { captchaToken: challenge.token, captchaAnswer: String(answer) };
+// Test-only: the captcha fields every protected request needs (service is kept for call-site symmetry).
+function solve(_service?: AuthService) {
+  return { captchaToken: TURNSTILE_OK };
 }
 
 async function registerAndVerify(ctx: ReturnType<typeof setup>, email = "ayse@example.com") {
@@ -206,7 +205,7 @@ test("Auth: resend is rate limited by a cooldown and does not leak account exist
   assert.strictEqual(ctx.mailer.sent.length, 1);
 });
 
-test("Auth: login locks the account for 15 minutes after 5 wrong passwords, then unlocks", async () => {
+test("Auth: login locks the account briefly after 5 wrong passwords, then unlocks", async () => {
   const ctx = setup();
   await registerAndVerify(ctx);
 
@@ -252,7 +251,7 @@ test("Auth: unknown e-mails and wrong passwords return the same error and are th
   assert.strictEqual(locked.status, 429);
 });
 
-test("Auth: CAPTCHA is mandatory, single use, and a wrong answer burns the challenge", async () => {
+test("Auth: Turnstile is mandatory and a math answer alone never passes", async () => {
   const ctx = setup();
   await registerAndVerify(ctx);
   const credentials = { email: "ayse@example.com", password: PASSWORD, ip: IP };
@@ -261,28 +260,16 @@ test("Auth: CAPTCHA is mandatory, single use, and a wrong answer burns the chall
   assert.strictEqual(missing.status, 400);
   assert.strictEqual(missing.body.captchaRequired, true);
 
-  const challenge = solve(ctx.service);
-  const wrong = await ctx.service.login({ ...credentials, captchaToken: challenge.captchaToken, captchaAnswer: String(Number(challenge.captchaAnswer) + 1) });
-  assert.strictEqual(wrong.status, 400);
-  const retrySame = await ctx.service.login({ ...credentials, ...challenge });
-  assert.strictEqual(retrySame.status, 400);
+  const rejected = await ctx.service.login({ ...credentials, captchaToken: "forged-token" });
+  assert.strictEqual(rejected.status, 400);
+  assert.strictEqual(rejected.body.captchaRequired, true);
 
-  const fresh = solve(ctx.service);
-  const ok = await ctx.service.login({ ...credentials, ...fresh });
+  const mathOnly = await ctx.service.login({ ...credentials, captchaAnswer: "12" });
+  assert.strictEqual(mathOnly.status, 400);
+  assert.strictEqual(mathOnly.session, undefined);
+
+  const ok = await ctx.service.login({ ...credentials, ...solve(ctx.service) });
   assert.strictEqual(ok.status, 200);
-  const replay = await ctx.service.login({ ...credentials, ...fresh });
-  assert.strictEqual(replay.status, 400);
-
-  const tampered = solve(ctx.service);
-  const parts = tampered.captchaToken.split(".");
-  parts[1] = String(Number(parts[1]) + 60000);
-  const forged = await ctx.service.login({ ...credentials, captchaToken: parts.join("."), captchaAnswer: tampered.captchaAnswer });
-  assert.strictEqual(forged.status, 400);
-
-  const stale = solve(ctx.service);
-  ctx.clock.t += 6 * 60 * 1000;
-  const expired = await ctx.service.login({ ...credentials, ...stale });
-  assert.strictEqual(expired.status, 400);
 });
 
 test("Auth: honeypot field makes bots fail even with a correct CAPTCHA", async () => {

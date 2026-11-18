@@ -20,6 +20,27 @@ export function isTurnstileConfigured(): boolean {
   return Boolean(secret);
 }
 
+// Local development only: the bypass needs an explicit flag and is refused in production.
+export function isCaptchaBypassAllowed(): boolean {
+  return getEnv("ALLOW_CAPTCHA_BYPASS") === "1" && !isProductionEnvironment();
+}
+
+// Hostnames the widget may be solved on: the production site, its NEXT_PUBLIC_SITE_URL host, and localhost outside production.
+function allowedTurnstileHostnames(): string[] {
+  const hosts = new Set<string>(["missbetyy.com", "www.missbetyy.com"]);
+  try {
+    const siteHost = new URL(getEnv("NEXT_PUBLIC_SITE_URL") || "").hostname;
+    if (siteHost) hosts.add(siteHost.toLowerCase());
+  } catch {
+    // An unset or malformed site URL leaves only the production hosts.
+  }
+  if (!isProductionEnvironment()) {
+    hosts.add("localhost");
+    hosts.add("127.0.0.1");
+  }
+  return [...hosts];
+}
+
 export async function verifyTurnstile(
   token: unknown,
   expectedAction?: string,
@@ -32,13 +53,11 @@ export async function verifyTurnstile(
   const secret = getEnv("TURNSTILE_SECRET_KEY") || getEnv("CLOUDFLARE_TURNSTILE_SECRET_KEY");
 
   if (!secret) {
-    if (!isProductionEnvironment()) {
-      console.warn(
-        "[Cloudflare Turnstile] TURNSTILE_SECRET_KEY is not configured; skipping verification in non-production/setup mode."
-      );
+    if (isCaptchaBypassAllowed()) {
+      console.warn("[Cloudflare Turnstile] ALLOW_CAPTCHA_BYPASS=1 with no secret; skipping verification (development only).");
       return true;
     }
-    console.error("[Cloudflare Turnstile] TURNSTILE_SECRET_KEY is missing in production (fail closed).");
+    console.error("[Cloudflare Turnstile] Secret key is not configured; failing closed.");
     return false;
   }
 
@@ -71,7 +90,13 @@ export async function verifyTurnstile(
       return false;
     }
 
-    if (expectedAction && data.action && data.action !== expectedAction) {
+    // The site key is public, so a token solved on another page would also verify without this check.
+    if (!allowedTurnstileHostnames().includes(String(data.hostname || "").toLowerCase())) {
+      console.warn(`[Cloudflare Turnstile] Hostname mismatch: "${data.hostname}" is not a site host.`);
+      return false;
+    }
+
+    if (expectedAction && data.action !== expectedAction) {
       console.warn(
         `[Cloudflare Turnstile] Action mismatch: expected "${expectedAction}", got "${data.action}".`
       );

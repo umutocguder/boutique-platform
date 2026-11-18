@@ -148,7 +148,8 @@ export default function MyOrdersPage() {
         fullName: cleanName,
         phone: cleanPhone,
         email: customer?.email || "",
-        identityNumber: editIdentityNumber.replace(/\D/g, "").slice(0, 11),
+        // Sent as typed: a masked value is kept server-side, and the server strips non-digits from a new one.
+        identityNumber: editIdentityNumber.trim(),
         city: cleanCity,
         district: cleanDistrict,
         address: cleanAddress,

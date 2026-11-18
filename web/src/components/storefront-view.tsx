@@ -1800,15 +1800,6 @@ export default function StorefrontView() {
               >
                 Sözleşmeler
               </Link>
-              <span className="text-stone-300">•</span>
-              <Link
-                href="/yonetici-masasi-mb2026"
-                className="inline-flex items-center gap-1 text-[11px] text-stone-400 hover:text-[#d82b7d] transition-colors"
-                title="Yetkili Butik Yönetici Girişi"
-              >
-                <Lock className="w-3 h-3 opacity-60" />
-                <span>Yönetici</span>
-              </Link>
             </div>
 
             {/* 11hopem Signature Badge */}

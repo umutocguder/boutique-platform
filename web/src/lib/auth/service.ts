@@ -5,6 +5,7 @@
  */
 
 import type { CustomerAddress, CustomerUser } from "../../types/index.ts";
+import { maskIdentityNumber } from "../personal-data-guards.ts";
 import { issueCaptcha, verifyCaptcha } from "./captcha.ts";
 import { verifyTurnstile } from "./turnstile.ts";
 import {
@@ -14,6 +15,7 @@ import {
   encryptSensitiveField,
   hashPassword,
   hmacHex,
+  passwordHashNeedsUpgrade,
   randomOtpCode,
   safeEqualHex,
   signSessionToken,
@@ -26,25 +28,28 @@ import {
   resetPasswordEmail,
   verificationEmail,
 } from "./email-templates.ts";
+import { isProductionEnvironment } from "../runtime-env.ts";
 import { EmailTakenError } from "./types.ts";
-import type { AuthResult, AuthStore, CustomerRecord, Mailer, OtpPurpose } from "./types.ts";
+import type { AuthResult, AuthStore, CustomerPatch, CustomerRecord, Mailer, OtpPurpose } from "./types.ts";
 
 export const AUTH_LIMITS = {
   otpTtlMs: 10 * 60 * 1000,
   otpMaxAttempts: 5,
   otpResendCooldownMs: 60 * 1000,
   sessionTtlMs: 60 * 60 * 1000,
+  sessionMaxAgeMs: 7 * 24 * 60 * 60 * 1000,
   loginMaxFailuresPerEmail: 5,
   loginMaxFailuresPerIp: 20,
   loginWindowSeconds: 15 * 60,
-  loginLockSeconds: 15 * 60,
+  // Short base lock that doubles per extra failure (capped at the window), so a user cannot be locked out for long.
+  loginLockSeconds: 60,
   verifyMaxFailures: 10,
   verifyWindowSeconds: 15 * 60,
   verifyLockSeconds: 15 * 60,
-  hitMax: 10,
+  hitMax: 20,
   loginHitMax: 60,
   hitWindowSeconds: 60 * 60,
-  hitLockSeconds: 60 * 60,
+  hitLockSeconds: 15 * 60,
   mailMax: 5,
   maxPasswordLength: 128,
   minPasswordLength: 8,
@@ -54,10 +59,19 @@ export interface AuthServiceDeps {
   store: AuthStore;
   mailer: Mailer;
   masterSecret: string;
+  // Key for new PII encryption; masterSecret keeps decrypting values written before it existed.
+  piiSecret?: string;
   now?: () => number;
   requireCaptcha?: boolean;
   autoVerifyOnRegister?: boolean;
-  onAccountAnonymized?: (email: string, phones: string[]) => Promise<void>;
+  // Defaults to Cloudflare Turnstile siteverify; tests inject a mock.
+  verifyCaptchaToken?: (token: unknown, expectedAction?: string, remoteIp?: string) => Promise<boolean>;
+  onAccountAnonymized?: (customerId: string, email: string) => Promise<void>;
+}
+
+interface PiiKeys {
+  secret: string;
+  legacySecret: string;
 }
 
 export interface CaptchaInput {
@@ -122,15 +136,16 @@ function cleanText(raw: unknown, maxLength: number): string {
   return raw.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
 
-function toPublicUser(customer: CustomerRecord, masterSecret: string): CustomerUser {
+function toPublicUser(customer: CustomerRecord, piiKeys: PiiKeys): CustomerUser {
   const savedAddresses: CustomerAddress[] = (customer.savedAddresses || []).map((addr) => {
     const { encryptedIdentityNumber, ...rest } = addr;
+    // The full TCKN never leaves the server; clients get the masked form only.
     const decryptedId = encryptedIdentityNumber
-      ? decryptSensitiveField(encryptedIdentityNumber, masterSecret)
+      ? decryptSensitiveField(encryptedIdentityNumber, piiKeys.secret, piiKeys.legacySecret)
       : addr.identityNumber || "";
     return {
       ...rest,
-      identityNumber: decryptedId,
+      identityNumber: maskIdentityNumber(decryptedId),
     };
   });
 
@@ -155,6 +170,11 @@ export function createAuthService(deps: AuthServiceDeps) {
     otp: deriveKey(deps.masterSecret, "otp"),
     captcha: deriveKey(deps.masterSecret, "captcha"),
   };
+  const piiKeys: PiiKeys = { secret: deps.piiSecret ?? deps.masterSecret, legacySecret: deps.masterSecret };
+  // Unsafe switches are refused at construction in production rather than trusted at runtime.
+  if (isProductionEnvironment() && (deps.requireCaptcha === false || deps.autoVerifyOnRegister === true)) {
+    throw new Error("AUTH_UNSAFE_OPTION_IN_PRODUCTION");
+  }
 
   async function audit(event: string, email: string | null, ip: string | null, meta: Record<string, unknown> = {}) {
     try {
@@ -189,12 +209,12 @@ export function createAuthService(deps: AuthServiceDeps) {
   }
 
   async function hit(scope: string, ip: string, max: number = AUTH_LIMITS.hitMax): Promise<AuthResult | null> {
-    const state = await store.registerFailure(
-      `hit:${scope}:${ip}`,
-      max,
-      AUTH_LIMITS.hitWindowSeconds,
-      AUTH_LIMITS.hitLockSeconds
-    );
+    const key = `hit:${scope}:${ip}`;
+    // Requests made while locked do not extend the lock.
+    if ((await activeLock([key])) !== null) {
+      return fail(429, "Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyiniz.", { isLocked: true });
+    }
+    const state = await store.registerFailure(key, max, AUTH_LIMITS.hitWindowSeconds, AUTH_LIMITS.hitLockSeconds);
     if (state.lockedUntil && state.lockedUntil > now()) {
       return fail(429, "Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyiniz.", { isLocked: true });
     }
@@ -232,13 +252,8 @@ export function createAuthService(deps: AuthServiceDeps) {
       return true;
     }
 
-    // Backwards compatibility for math challenge (used in tests or fallback)
-    if (typeof input.captchaAnswer === "string" && input.captchaAnswer.trim().length > 0) {
-      return verifyCaptcha(keys.captcha, store, now(), input.captchaToken, input.captchaAnswer);
-    }
-
-    // Cloudflare Turnstile verification
-    return verifyTurnstile(input.captchaToken, expectedAction, remoteIp);
+    // Cloudflare Turnstile is the only human check when captcha is required; a math answer alone never passes.
+    return (deps.verifyCaptchaToken ?? verifyTurnstile)(input.captchaToken, expectedAction, remoteIp);
   }
 
   const captchaFailure = () =>
@@ -286,15 +301,17 @@ export function createAuthService(deps: AuthServiceDeps) {
     return store.consumeOtp(otp.id);
   }
 
-  function openSession(customer: CustomerRecord): { token: string; maxAgeSeconds: number } {
+  // sessionStartedAt is carried through sliding refreshes, so the absolute lifetime is measured from the first login.
+  function openSession(customer: CustomerRecord, sessionStartedAt: number = now()): { token: string; maxAgeSeconds: number } {
     const issuedAt = now();
+    const expiresAt = Math.min(issuedAt + AUTH_LIMITS.sessionTtlMs, sessionStartedAt + AUTH_LIMITS.sessionMaxAgeMs);
     const token = signSessionToken(keys.session, {
       sub: customer.id,
       v: customer.tokenVersion,
-      iat: issuedAt,
-      exp: issuedAt + AUTH_LIMITS.sessionTtlMs,
+      iat: sessionStartedAt,
+      exp: expiresAt,
     });
-    return { token, maxAgeSeconds: Math.floor(AUTH_LIMITS.sessionTtlMs / 1000) };
+    return { token, maxAgeSeconds: Math.floor((expiresAt - issuedAt) / 1000) };
   }
 
   async function authenticate(token: string | undefined | null) {
@@ -396,7 +413,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           body: {
             success: true,
             needsVerification: false,
-            customer: toPublicUser(customer, deps.masterSecret),
+            customer: toPublicUser(customer, piiKeys),
             email,
             message: "Hesabınız başarıyla oluşturuldu.",
           },
@@ -417,12 +434,12 @@ export function createAuthService(deps: AuthServiceDeps) {
         return response();
       }
 
+      // Hashing runs on every path so response time does not reveal whether a pending account exists.
       const { salt, hash } = await hashPassword(password);
 
-      if (customer) {
-        await store.updateCustomer(customer.id, { fullName, passwordHash: hash, passwordSalt: salt });
-        customer = { ...customer, fullName, passwordHash: hash, passwordSalt: salt };
-      } else {
+      // Credentials are stored only for a brand-new account. An unverified account keeps its password,
+      // so this unauthenticated path cannot replace it.
+      if (!customer) {
         try {
           customer = await store.createCustomer({ email, fullName, passwordHash: hash, passwordSalt: salt });
         } catch (error) {
@@ -430,6 +447,8 @@ export function createAuthService(deps: AuthServiceDeps) {
           throw error;
         }
       }
+
+      if (!(await mailAllowed("verify", email))) return response();
 
       try {
         await sendOtp(customer, "verify_email");
@@ -469,7 +488,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       const verified = { ...customer, emailVerifiedAt: verifiedAt };
       return {
         status: 200,
-        body: { success: true, customer: toPublicUser(verified, deps.masterSecret) },
+        body: { success: true, customer: toPublicUser(verified, piiKeys) },
         session: openSession(verified),
       };
     },
@@ -552,7 +571,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           const verifiedCustomer = { ...customer, emailVerifiedAt: verifiedAt, lastLoginAt: verifiedAt };
           return {
             status: 200,
-            body: { success: true, customer: toPublicUser(verifiedCustomer, deps.masterSecret) },
+            body: { success: true, customer: toPublicUser(verifiedCustomer, piiKeys) },
             session: openSession(verifiedCustomer),
           };
         }
@@ -568,12 +587,19 @@ export function createAuthService(deps: AuthServiceDeps) {
       }
 
       await store.clearThrottle(emailKey);
-      await store.updateCustomer(customer.id, { lastLoginAt: new Date(now()).toISOString() });
+      const loginPatch: CustomerPatch = { lastLoginAt: new Date(now()).toISOString() };
+      if (passwordHashNeedsUpgrade(customer.passwordHash)) {
+        // Re-hash legacy passwords while the plaintext is available.
+        const upgraded = await hashPassword(password);
+        loginPatch.passwordHash = upgraded.hash;
+        loginPatch.passwordSalt = upgraded.salt;
+      }
+      await store.updateCustomer(customer.id, loginPatch);
       await audit("login_success", email, input.ip);
 
       return {
         status: 200,
-        body: { success: true, customer: toPublicUser(customer, deps.masterSecret) },
+        body: { success: true, customer: toPublicUser(customer, piiKeys) },
         session: openSession(customer),
       };
     },
@@ -650,8 +676,8 @@ export function createAuthService(deps: AuthServiceDeps) {
       const remaining = auth.claims.exp - now();
       return {
         status: 200,
-        body: { authenticated: true, customer: toPublicUser(auth.customer, deps.masterSecret) },
-        session: remaining < AUTH_LIMITS.sessionTtlMs / 2 ? openSession(auth.customer) : null,
+        body: { authenticated: true, customer: toPublicUser(auth.customer, piiKeys) },
+        session: remaining < AUTH_LIMITS.sessionTtlMs / 2 ? openSession(auth.customer, auth.claims.iat) : null,
       };
     },
 
@@ -672,10 +698,14 @@ export function createAuthService(deps: AuthServiceDeps) {
       if (!auth) return { status: 401, body: { success: false, error: "Oturum açmanız gerekiyor." }, clearSession: !!token };
 
       const phone = cleanText(raw.phone, 20);
+      // A masked TCKN is the value echoed back from the account page; it must not overwrite the stored one.
+      const identityMasked = typeof raw.identityNumber === "string" && raw.identityNumber.includes("*");
       const rawIdentityNumber =
-        typeof raw.identityNumber === "string" ? raw.identityNumber.replace(/\D/g, "").slice(0, 11) : "";
+        typeof raw.identityNumber === "string" && !identityMasked
+          ? raw.identityNumber.replace(/\D/g, "").slice(0, 11)
+          : "";
       const encryptedIdentityNumber = rawIdentityNumber
-        ? encryptSensitiveField(rawIdentityNumber, deps.masterSecret)
+        ? encryptSensitiveField(rawIdentityNumber, piiKeys.secret)
         : "";
       const rawFullName = cleanText(raw.fullName, 80);
       const updatedFullName = rawFullName && rawFullName.length >= 2 ? rawFullName : auth.customer.fullName;
@@ -697,6 +727,24 @@ export function createAuthService(deps: AuthServiceDeps) {
       }
       if (!/^[0-9+\s()-]{10,20}$/.test(phone)) return fail(400, "Geçerli bir telefon numarası giriniz.");
 
+      // No new TCKN was typed (masked echo or an empty field): keep the stored one, from the edited entry first.
+      // A TCKN belongs to the person, so any saved entry that holds one is a valid source.
+      if (!rawIdentityNumber) {
+        const matched = auth.customer.savedAddresses.filter(
+          (item) => item.address === address.address && item.district === address.district && item.city === address.city
+        );
+        const source = [...matched, ...auth.customer.savedAddresses].find(
+          (item) => item.encryptedIdentityNumber || item.identityNumber
+        );
+        if (source?.encryptedIdentityNumber) {
+          address.encryptedIdentityNumber = source.encryptedIdentityNumber;
+        } else if (source?.identityNumber) {
+          // Legacy plaintext entries are re-encrypted, so they are not dropped on save.
+          const legacyDigits = source.identityNumber.replace(/\D/g, "").slice(0, 11);
+          if (legacyDigits) address.encryptedIdentityNumber = encryptSensitiveField(legacyDigits, piiKeys.secret);
+        }
+      }
+
       const existing = auth.customer.savedAddresses.filter(
         (item) => !(item.address === address.address && item.district === address.district && item.city === address.city)
       );
@@ -711,7 +759,7 @@ export function createAuthService(deps: AuthServiceDeps) {
 
       return {
         status: 200,
-        body: { success: true, customer: toPublicUser(updatedCustomer, deps.masterSecret) },
+        body: { success: true, customer: toPublicUser(updatedCustomer, piiKeys) },
       };
     },
 
@@ -733,29 +781,48 @@ export function createAuthService(deps: AuthServiceDeps) {
         return fail(400, "KVKK hesap silme onayı için mevcut şifrenizi girmelisiniz.");
       }
 
+      // Same login throttle as sign-in, so a stolen session cannot brute-force the password here.
+      const emailKey = `login:email:${auth.customer.email}`;
+      const ipKey = `login:ip:${input.ip}`;
+      const locked = await activeLock([emailKey, ipKey]);
+      if (locked) return lockedResult(locked);
+
       const passwordOk = await verifyPassword(
         password,
         auth.customer.passwordSalt,
         auth.customer.passwordHash
       );
       if (!passwordOk) {
+        const emailState = await store.registerFailure(
+          emailKey,
+          AUTH_LIMITS.loginMaxFailuresPerEmail,
+          AUTH_LIMITS.loginWindowSeconds,
+          AUTH_LIMITS.loginLockSeconds
+        );
+        const ipState = await store.registerFailure(
+          ipKey,
+          AUTH_LIMITS.loginMaxFailuresPerIp,
+          AUTH_LIMITS.loginWindowSeconds,
+          AUTH_LIMITS.loginLockSeconds
+        );
         await audit("kvkk_delete_wrong_password", auth.customer.email, input.ip);
+        const lockedUntil = Math.max(emailState.lockedUntil ?? 0, ipState.lockedUntil ?? 0);
+        if (lockedUntil > now()) return lockedResult(lockedUntil);
         return fail(401, "Girdiğiniz şifre hatalı.");
       }
 
-      const phones = (auth.customer.savedAddresses || [])
-        .map((a) => String(a.phone || "").replace(/\D/g, "").slice(-10))
-        .filter((d) => d.length === 10);
+      const customerId = auth.customer.id;
       const customerEmail = auth.customer.email;
 
-      await store.anonymizeCustomer(auth.customer.id, customerEmail);
-      await audit("kvkk_account_anonymized", customerEmail, input.ip);
-
-      if (deps.onAccountAnonymized) {
-        try {
-          await deps.onAccountAnonymized(customerEmail, phones);
-        } catch {}
+      // Orders first: if this step fails the account is still intact, and a retry finds the same orders.
+      try {
+        if (deps.onAccountAnonymized) await deps.onAccountAnonymized(customerId, customerEmail);
+        await store.anonymizeCustomer(customerId, customerEmail);
+      } catch {
+        await audit("kvkk_account_anonymize_failed", customerEmail, input.ip);
+        return fail(500, "Hesabınız silinemedi. Lütfen daha sonra tekrar deneyiniz.");
       }
+      await audit("kvkk_account_anonymized", customerEmail, input.ip);
 
       return {
         status: 200,

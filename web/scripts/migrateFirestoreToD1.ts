@@ -92,24 +92,6 @@ function buildUpsertStatement(
   });
 }
 
-function generateStrongPassword(length = 16): string {
-  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const lower = "abcdefghijkmnopqrstuvwxyz";
-  const digits = "23456789";
-  const symbols = "!@#$%&*-_";
-  const all = upper + lower + digits + symbols;
-  const pick = (chars: string) => chars[crypto.randomInt(chars.length)];
-  const required = [pick(upper), pick(lower), pick(digits), pick(symbols)];
-  while (required.length < length) {
-    required.push(pick(all));
-  }
-  for (let i = required.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1);
-    [required[i], required[j]] = [required[j], required[i]];
-  }
-  return required.join("");
-}
-
 async function main() {
   loadDotEnvLocal();
   const args = new Set(process.argv.slice(2));
@@ -125,10 +107,17 @@ async function main() {
     applyInitialSchemaToSqlite(stageDb);
     const sqlite = stageDb.rawDb;
 
-    const adminEmail = (process.env.ADMIN_SEED_EMAIL || "admin@missbetyy.com").trim().toLowerCase();
+    // Applying the migration needs an explicit admin email and password from the environment. The password is never
+    // printed or written to a file; a dry run hashes a throwaway value that is not stored anywhere.
+    const applying = applyRemote || applyLocal;
+    const seedEmail = process.env.ADMIN_SEED_EMAIL?.trim();
+    const seedPassword = process.env.ADMIN_SEED_PASSWORD;
+    if (applying && (!seedEmail || !seedPassword)) {
+      throw new Error("ADMIN_SEED_EMAIL and ADMIN_SEED_PASSWORD must be set to apply the migration.");
+    }
+    const adminEmail = (seedEmail || "dry-run-admin@example.invalid").toLowerCase();
     const adminName = (process.env.ADMIN_SEED_NAME || "Miss Betyy Admin").trim();
-    const adminPassword = process.env.ADMIN_SEED_PASSWORD || generateStrongPassword(16);
-    const passwordGenerated = !process.env.ADMIN_SEED_PASSWORD;
+    const adminPassword = seedPassword || crypto.randomBytes(24).toString("base64url");
 
     const counts = await runWithWorkerContext(
       {
@@ -405,12 +394,6 @@ async function main() {
       console.log("[Migration] Dry run complete. Pass --remote and/or --local-db to apply.");
     }
 
-    if (passwordGenerated && (applyRemote || applyLocal)) {
-      console.log("\n=== INITIAL ADMIN CREDENTIALS (SAVE & CHANGE AFTER FIRST LOGIN) ===");
-      console.log("Admin Email:", adminEmail);
-      console.log("Admin Password:", adminPassword);
-      console.log("======================================================================\n");
-    }
   } finally {
     try {
       if (fs.existsSync(tempDbPath)) fs.unlinkSync(tempDbPath);

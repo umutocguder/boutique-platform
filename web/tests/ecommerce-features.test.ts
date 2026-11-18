@@ -82,8 +82,8 @@ test("TCKN & KVKK Beni Unut: saveAddress omits plaintext TCKN in store and delet
   const now = () => 1_700_000_000_000;
   const store = new MemoryAuthStore(now);
   const mailer = new CapturingMailer();
+  let callbackCustomerId = "";
   let callbackEmail = "";
-  let callbackPhones: string[] = [];
 
   const auth = createAuthService({
     store,
@@ -92,9 +92,9 @@ test("TCKN & KVKK Beni Unut: saveAddress omits plaintext TCKN in store and delet
     requireCaptcha: false,
     autoVerifyOnRegister: true,
     now,
-    onAccountAnonymized: async (email, phones) => {
+    onAccountAnonymized: async (customerId, email) => {
+      callbackCustomerId = customerId;
       callbackEmail = email;
-      callbackPhones = phones;
     },
   });
 
@@ -125,10 +125,11 @@ test("TCKN & KVKK Beni Unut: saveAddress omits plaintext TCKN in store and delet
   assert.equal(storedAddr.identityNumber, undefined);
   assert.ok(storedAddr.encryptedIdentityNumber?.startsWith("enc:v1:"));
 
-  // Authenticated DTO decrypts TCKN for display
+  // Authenticated DTO shows only the masked TCKN, never the full value
   const meBefore = await auth.me(sessionToken);
   assert.equal(meBefore.status, 200);
-  assert.equal((meBefore.body.customer as any).savedAddresses[0].identityNumber, "10987654321");
+  assert.equal((meBefore.body.customer as any).savedAddresses[0].identityNumber, "109******21");
+  assert.ok(!JSON.stringify(meBefore.body).includes("10987654321"));
 
   // Wrong password must fail
   const wrongDelete = await auth.deleteAccount(sessionToken, {
@@ -145,7 +146,7 @@ test("TCKN & KVKK Beni Unut: saveAddress omits plaintext TCKN in store and delet
   assert.equal(deleted.status, 200);
   assert.equal(deleted.clearSession, true);
   assert.equal(callbackEmail, "ayse@example.com");
-  assert.deepEqual(callbackPhones, ["5321112233"]);
+  assert.equal(callbackCustomerId, storedRecord.id);
   assert.equal(await store.findCustomerByEmail("ayse@example.com"), null);
 
   const meAfter = await auth.me(sessionToken);

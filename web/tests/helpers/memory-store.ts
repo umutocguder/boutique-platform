@@ -4,7 +4,7 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
-import { EmailTakenError } from "../../src/lib/auth/types.ts";
+import { EmailTakenError, throttleLockMs } from "../../src/lib/auth/types.ts";
 import type {
   AuditEntry,
   AuthStore,
@@ -139,7 +139,10 @@ export class MemoryAuthStore implements AuthStore {
       entry.failures += 1;
     }
     const current = this.throttles.get(key)!;
-    if (current.failures >= maxFailures) current.lockedUntil = now + lockSeconds * 1000;
+    if (current.failures >= maxFailures) {
+      const candidate = now + throttleLockMs(current.failures, maxFailures, windowSeconds, lockSeconds);
+      current.lockedUntil = Math.max(current.lockedUntil ?? 0, candidate);
+    }
     return { failures: current.failures, lockedUntil: current.lockedUntil };
   }
 

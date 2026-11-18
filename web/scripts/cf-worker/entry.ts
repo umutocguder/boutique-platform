@@ -5,6 +5,8 @@
  */
 
 import { runWithWorkerContext, type WorkerRuntimeBindings } from "../../src/lib/runtime-env.ts";
+import { isCrossOriginCookieMutation } from "../../src/lib/request-origin.ts";
+import { applySecurityHeaders } from "../../src/lib/security-headers.ts";
 import { NextRequest } from "./next-server-shim.ts";
 import * as adminAuthRoute from "../../src/app/api/admin/auth/route.ts";
 import * as adminRefundRoute from "../../src/app/api/admin/refund/route.ts";
@@ -63,27 +65,6 @@ const API_ROUTES: Record<string, RouteModule> = {
   "/api/settings": settingsRoute as unknown as RouteModule,
 };
 
-function applySecurityHeaders(response: Response, pathname: string): Response {
-  const headers = new Headers(response.headers);
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
-  headers.set("X-XSS-Protection", "1; mode=block");
-
-  if (pathname.startsWith("/yonetici-masasi-mb2026") || pathname.startsWith("/admin")) {
-    headers.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
-    headers.set("X-Frame-Options", "DENY");
-  } else if (!headers.has("X-Frame-Options")) {
-    headers.set("X-Frame-Options", "SAMEORIGIN");
-  }
-
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
 async function handleRequest(request: Request, env: WorkerRuntimeBindings): Promise<Response> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
@@ -113,18 +94,38 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
       );
     }
 
-    const nextReq = new NextRequest(request.url, {
-      method: request.method,
-      headers: request.headers,
-      body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
-      // @ts-expect-error duplex required by Fetch Request stream body in Workers
-      duplex: "half",
-    });
-
     try {
+      if (isCrossOriginCookieMutation(request)) {
+        return applySecurityHeaders(
+          new Response(JSON.stringify({ error: "Forbidden" }), {
+            status: 403,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          }),
+          pathname
+        );
+      }
+
+      // Cookie parsing runs in the NextRequest constructor, so a malformed Cookie header is caught here.
+      const nextReq = new NextRequest(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+        // @ts-expect-error duplex required by Fetch Request stream body in Workers
+        duplex: "half",
+      });
+
       const apiResp = await handler(nextReq);
       return applySecurityHeaders(apiResp, pathname);
     } catch (error) {
+      if (error instanceof URIError) {
+        return applySecurityHeaders(
+          new Response(JSON.stringify({ error: "Geçersiz istek." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          }),
+          pathname
+        );
+      }
       const msg = error instanceof Error ? error.message : "Internal Server Error";
       const isConfigErr =
         msg.startsWith("D1_BINDING_MISSING") || msg.startsWith("MISSING_OR_WEAK_SECRET");

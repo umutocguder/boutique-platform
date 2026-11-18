@@ -9,8 +9,12 @@ import { promisify } from "node:util";
 
 const pbkdf2 = promisify(crypto.pbkdf2);
 
-const PBKDF2_ITERATIONS = 100000;
-const LEGACY_PBKDF2_ITERATIONS = 210000;
+// New hashes use the OWASP PBKDF2-HMAC-SHA512 recommendation and carry their cost in the stored string.
+const PBKDF2_ITERATIONS = 210000;
+// Hashes stored without a cost tag were written with one of these two counts; verify both, then rehash on login.
+const UNTAGGED_PBKDF2_ITERATIONS = [100000, 210000];
+const PBKDF2_HASH_TAG = "pbkdf2-sha512";
+const PBKDF2_HASH_PATTERN = /^pbkdf2-sha512\$(\d+)\$([0-9a-f]+)$/;
 const PBKDF2_KEY_LENGTH = 64;
 const PBKDF2_DIGEST = "sha512";
 
@@ -36,51 +40,64 @@ export function encryptSensitiveField(plaintext: string, masterSecret: string): 
   return `enc:v1:${iv.toString("hex")}:${authTag.toString("hex")}:${encrypted.toString("hex")}`;
 }
 
-export function decryptSensitiveField(value: string, masterSecret: string): string {
+// legacySecret lets values written under an older key (the master secret before PII_ENCRYPTION_KEY existed) still decrypt.
+export function decryptSensitiveField(value: string, masterSecret: string, legacySecret?: string): string {
   const raw = String(value || "").trim();
   if (!raw) return "";
   if (!raw.startsWith("enc:v1:")) return raw;
   const parts = raw.split(":");
   if (parts.length !== 5) return "";
-  try {
-    const iv = Buffer.from(parts[2], "hex");
-    const authTag = Buffer.from(parts[3], "hex");
-    const encrypted = Buffer.from(parts[4], "hex");
-    const key = piiCipherKey(masterSecret);
-    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
-    decipher.setAuthTag(authTag);
-    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
-    return decrypted.toString("utf8");
-  } catch {
-    return "";
+  const secrets = [masterSecret, legacySecret].filter((s, i, all): s is string => Boolean(s) && all.indexOf(s) === i);
+  for (const secret of secrets) {
+    try {
+      const iv = Buffer.from(parts[2], "hex");
+      const authTag = Buffer.from(parts[3], "hex");
+      const encrypted = Buffer.from(parts[4], "hex");
+      const key = piiCipherKey(secret);
+      const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAuthTag(authTag);
+      const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+      return decrypted.toString("utf8");
+    } catch {
+      // Try the next key; GCM authentication fails on a wrong key.
+    }
   }
+  return "";
 }
 
 export async function hashPassword(password: string): Promise<{ salt: string; hash: string }> {
   const salt = crypto.randomBytes(32).toString("hex");
   const derived = await pbkdf2(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
-  return { salt, hash: derived.toString("hex") };
+  return { salt, hash: `${PBKDF2_HASH_TAG}$${PBKDF2_ITERATIONS}$${derived.toString("hex")}` };
+}
+
+// True when a stored hash should be replaced with a current one on the next successful login.
+export function passwordHashNeedsUpgrade(storedHash: string): boolean {
+  const tagged = PBKDF2_HASH_PATTERN.exec(storedHash);
+  return !tagged || Number(tagged[1]) < PBKDF2_ITERATIONS;
+}
+
+async function derivedMatches(password: string, salt: string, iterations: number, expectedHex: string): Promise<boolean> {
+  const expected = Buffer.from(expectedHex, "hex");
+  const derived = await pbkdf2(password, salt, iterations, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
+  return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
 }
 
 export async function verifyPassword(password: string, salt: string, expectedHash: string): Promise<boolean> {
-  const expected = Buffer.from(expectedHash, "hex");
-  const derived = await pbkdf2(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
-  if (derived.length === expected.length && crypto.timingSafeEqual(derived, expected)) {
-    return true;
+  const tagged = PBKDF2_HASH_PATTERN.exec(expectedHash);
+  if (tagged) {
+    return derivedMatches(password, salt, Number(tagged[1]), tagged[2]);
   }
-  try {
-    const legacyDerived = await pbkdf2(password, salt, LEGACY_PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
-    if (legacyDerived.length === expected.length && crypto.timingSafeEqual(legacyDerived, expected)) {
-      return true;
-    }
-  } catch {
-    return false;
+  let matched = false;
+  for (const iterations of UNTAGGED_PBKDF2_ITERATIONS) {
+    matched = (await derivedMatches(password, salt, iterations, expectedHash)) || matched;
   }
-  return false;
+  return matched;
 }
 
 const DUMMY_SALT = "0".repeat(64);
 
+// Same work as a current-format verification, so unknown e-mails are not faster than real accounts.
 export async function burnPasswordCheck(password: string): Promise<void> {
   await pbkdf2(password, DUMMY_SALT, PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
 }

@@ -10,8 +10,18 @@ import { getD1Database, getEnv, isCloudflareWorkerRuntime } from "../runtime-env
 import { randomId } from "./crypto.ts";
 import type { MailMessage, Mailer } from "./types.ts";
 
-export function computeMailRelaySignature(to: string, subject: string, text: string, secret: string): string {
-  return crypto.createHmac("sha256", secret).update(`${to}|${subject}|${text}`).digest("hex");
+export const MAIL_RELAY_MAX_SKEW_MS = 5 * 60 * 1000;
+
+// Every field that shapes the message is signed, with a timestamp so captured requests expire.
+export function computeMailRelaySignature(
+  to: string,
+  subject: string,
+  text: string,
+  html: string,
+  timestamp: number,
+  secret: string
+): string {
+  return crypto.createHmac("sha256", secret).update(JSON.stringify([timestamp, to, subject, text, html])).digest("hex");
 }
 
 export function isLiveEmailProviderConfigured(): boolean {
@@ -374,7 +384,17 @@ export class ProductionMailer implements Mailer {
 
     // 2. External Mail Relay (for edge workers when an external SMTP relay endpoint is provided)
     if (hasRelayFallback && externalRelayUrl && smtpPass) {
-      const signature = computeMailRelaySignature(normalizedTo, message.subject, message.text, smtpPass);
+      // MAIL_RELAY_SECRET is preferred; SMTP_PASS keeps working until it is set on both sides.
+      const relaySecret = getEnv("MAIL_RELAY_SECRET") || smtpPass;
+      const timestamp = Date.now();
+      const signature = computeMailRelaySignature(
+        normalizedTo,
+        message.subject,
+        message.text,
+        message.html,
+        timestamp,
+        relaySecret
+      );
       const relayRes = await fetch(externalRelayUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -384,6 +404,7 @@ export class ProductionMailer implements Mailer {
           subject: message.subject,
           text: message.text,
           html: message.html,
+          timestamp,
           signature,
         }),
       });

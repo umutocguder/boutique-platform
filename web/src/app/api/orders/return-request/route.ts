@@ -8,34 +8,17 @@ import { NextRequest, NextResponse } from "next/server";
 import type { CustomerUser, Order, ReturnRequest } from "@/types";
 import { isAdminRequest } from "@/lib/admin-request";
 import { getAuthService, getSessionTokenFromRequest } from "@/lib/auth/runtime";
+import { customerOwnsOrder } from "@/lib/personal-data-guards";
+import { getEnv } from "@/lib/runtime-env";
 import {
+  applyReturnRequestUpdate,
   findOrderByNumber,
   loadCurrentSettings,
-  saveOrderRecord,
 } from "@/lib/order-store";
-
-function normalizePhoneDigits(phone?: string): string {
-  return String(phone || "").replace(/\D/g, "").slice(-10);
-}
 
 function sanitizeOrder(order: Order): Order {
   const { encryptedIdentityNumber: _enc, ...rest } = order;
   return rest;
-}
-
-function customerOwnsOrder(customer: CustomerUser, order: Order): boolean {
-  const customerEmail = (customer.email || "").trim().toLowerCase();
-  const orderEmail = (order.customerEmail || "").trim().toLowerCase();
-  if (customerEmail && orderEmail && customerEmail === orderEmail) {
-    return true;
-  }
-  const savedPhones = new Set(
-    (customer.savedAddresses || [])
-      .map((addr) => normalizePhoneDigits(addr.phone))
-      .filter((digits) => digits.length === 10)
-  );
-  const orderPhone = normalizePhoneDigits(order.customerPhone);
-  return orderPhone.length === 10 && savedPhones.has(orderPhone);
 }
 
 export async function POST(request: NextRequest) {
@@ -91,16 +74,23 @@ export async function POST(request: NextRequest) {
     }
 
     const settings = await loadCurrentSettings();
-    const agreement = settings.returnAgreement || {
-      carrierName: "Aras Kargo",
-      agreementCode: "21094829",
-      policyDays: 14,
-    };
-
-    const elapsedDays = (Date.now() - new Date(order.createdAt).getTime()) / 86_400_000;
-    if (elapsedDays > agreement.policyDays) {
+    const agreement = settings.returnAgreement;
+    // The carrier agreement code comes from settings or server config, never from source code.
+    const agreementCode = agreement?.agreementCode || getEnv("RETURN_AGREEMENT_CODE");
+    if (!agreementCode) {
       return NextResponse.json(
-        { error: `Tüketici Kanunu kapsamında ${agreement.policyDays} günlük iade süresi dolmuştur.` },
+        { error: "İade kargo anlaşma kodu yapılandırılmamış. Lütfen mağaza ile iletişime geçin." },
+        { status: 503 }
+      );
+    }
+    const policyDays = agreement?.policyDays || 14;
+
+    // The window counts from delivery. Orders delivered before deliveredAt was recorded fall back to the order date.
+    const windowStart = order.deliveredAt || order.createdAt;
+    const elapsedDays = (Date.now() - new Date(windowStart).getTime()) / 86_400_000;
+    if (elapsedDays > policyDays) {
+      return NextResponse.json(
+        { error: `Tüketici Kanunu kapsamında ${policyDays} günlük iade süresi dolmuştur.` },
         { status: 400 }
       );
     }
@@ -136,8 +126,8 @@ export async function POST(request: NextRequest) {
       itemIds: selectedItems.map((i) => i.id),
       reason,
       ...(note ? { note: note.slice(0, 300) } : {}),
-      returnCarrier: agreement.carrierName,
-      returnShippingCode: agreement.agreementCode,
+      returnCarrier: agreement?.carrierName || "Aras Kargo",
+      returnShippingCode: agreementCode,
       requestedAmount,
       requestedAt: new Date().toISOString(),
     };
@@ -147,7 +137,13 @@ export async function POST(request: NextRequest) {
       returnRequest,
     };
 
-    await saveOrderRecord(updatedOrder);
+    const saved = await applyReturnRequestUpdate(order.orderNumber, "paid", order.returnRequest, returnRequest);
+    if (!saved) {
+      return NextResponse.json(
+        { error: "Sipariş az önce güncellendi. Lütfen sayfayı yenileyip tekrar deneyin." },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
@@ -155,8 +151,8 @@ export async function POST(request: NextRequest) {
       order: sanitizeOrder(updatedOrder),
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "İade talebi oluşturulamadı";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[return-request] create failed", err);
+    return NextResponse.json({ error: "İade talebi oluşturulamadı" }, { status: 500 });
   }
 }
 
@@ -179,16 +175,25 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "İade talebi bulunamadı." }, { status: 404 });
     }
 
-    const updatedOrder: Order = {
-      ...order,
-      returnRequest: {
-        ...order.returnRequest,
-        status,
-        resolvedAt: new Date().toISOString(),
-      },
+    const nextReturnRequest: ReturnRequest = {
+      ...order.returnRequest,
+      status,
+      resolvedAt: new Date().toISOString(),
     };
+    const updatedOrder: Order = { ...order, returnRequest: nextReturnRequest };
 
-    await saveOrderRecord(updatedOrder);
+    const saved = await applyReturnRequestUpdate(
+      order.orderNumber,
+      order.paymentStatus,
+      order.returnRequest,
+      nextReturnRequest
+    );
+    if (!saved) {
+      return NextResponse.json(
+        { error: "Sipariş az önce güncellendi. Lütfen sayfayı yenileyip tekrar deneyin." },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       success: true,

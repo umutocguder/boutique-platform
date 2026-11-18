@@ -53,6 +53,11 @@ function CheckoutContent() {
   const couponDiscount = appliedCoupon ? appliedCoupon.discountAmount : 0;
   const grandTotal = appliedCoupon ? appliedCoupon.totalAmount : totalPrice + shippingFee;
 
+  // A coupon total was computed for the cart it was validated against, so any cart change drops it.
+  useEffect(() => {
+    setAppliedCoupon(null);
+  }, [items]);
+
   // Form Fields
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -114,7 +119,7 @@ function CheckoutContent() {
                 setOrderSuccess({
                   orderNumber: data.orderNumber || callbackOrderNo,
                   customerName: fullName || "Değerli Müşterimiz",
-                  customerPhone: phone || "0532 053 20 85",
+                  customerPhone: phone || "",
                   shippingAddress: address || "Teslimat Adresi",
                   totalAmount: typeof data.totalAmount === "number" ? data.totalAmount : grandTotal,
                   paymentStatus: "paid",
@@ -165,7 +170,8 @@ function CheckoutContent() {
       if (customer.savedAddresses && customer.savedAddresses.length > 0) {
         const last = customer.savedAddresses[0];
         if (last.phone) setPhone(last.phone);
-        if (last.identityNumber) setIdentityNumber(last.identityNumber);
+        // The account API returns a masked TCKN; a masked value is not prefilled because the order needs the real one.
+        if (last.identityNumber && !last.identityNumber.includes("*")) setIdentityNumber(last.identityNumber);
         if (last.city) setCity(last.city);
         if (last.district) setDistrict(last.district);
         if (last.address) setAddress(last.address);
@@ -263,7 +269,7 @@ function CheckoutContent() {
         address: sanitizeInput(address),
       };
 
-      const bytes = new Uint8Array(4);
+      const bytes = new Uint8Array(12);
       window.crypto.getRandomValues(bytes);
       const randHex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"))
         .join("")
@@ -326,9 +332,15 @@ function CheckoutContent() {
         shippingAddress: customerData.address,
         shippingCity: customerData.city,
         shippingDistrict: customerData.district,
-        billingAddress: billingPayload.address,
-        billingCity: billingPayload.city,
-        billingDistrict: billingPayload.district,
+        // Sent only for a separate billing address, so the server stores NULL when it matches shipping.
+        ...(sameBillingAddress
+          ? {}
+          : {
+              billingContactName: billingPayload.contactName,
+              billingAddress: billingPayload.address,
+              billingCity: billingPayload.city,
+              billingDistrict: billingPayload.district,
+            }),
         notes: sanitizeInput(orderNote),
         paymentMethod: "credit_card",
         couponCode: appliedCoupon?.code,
@@ -555,6 +567,7 @@ function CheckoutContent() {
                     Ad Soyad *
                   </label>
                   <input
+                    maxLength={80}
                     type="text"
                     required
                     value={fullName}
@@ -648,6 +661,7 @@ function CheckoutContent() {
                     <span>Açık Teslimat Adresi *</span>
                   </label>
                   <textarea
+                    maxLength={300}
                     required
                     rows={2}
                     value={address}
@@ -678,6 +692,7 @@ function CheckoutContent() {
                       <div>
                         <label className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura Edilecek Kişi / Kurum *</label>
                         <input
+                          maxLength={80}
                           type="text"
                           value={billingContactName}
                           onChange={(e) => setBillingContactName(e.target.value)}
@@ -708,6 +723,7 @@ function CheckoutContent() {
                       <div>
                         <label className="block text-[11px] font-semibold text-stone-700 mb-1">Açık Fatura Adresi *</label>
                         <textarea
+                          maxLength={300}
                           rows={2}
                           value={billingAddress}
                           onChange={(e) => setBillingAddress(e.target.value)}
@@ -725,6 +741,7 @@ function CheckoutContent() {
                     <span>Sipariş Notu (İsteğe Bağlı)</span>
                   </label>
                   <input
+                    maxLength={500}
                     type="text"
                     value={orderNote}
                     onChange={(e) => setOrderNote(e.target.value)}

@@ -50,9 +50,8 @@ try {
 }
 
 console.log("[CF Build] Step 4: Bundling Cloudflare Pages Advanced Worker (out/_worker.js)...");
-const esbuildBin = fs.existsSync("/opt/homebrew/lib/node_modules/wrangler/node_modules/esbuild/bin/esbuild")
-  ? "/opt/homebrew/lib/node_modules/wrangler/node_modules/esbuild/bin/esbuild"
-  : "npx esbuild";
+// Pinned devDependency, so local and CI builds bundle with the same esbuild.
+const esbuildBin = path.join(webDir, "node_modules/.bin/esbuild");
 
 const cmd = [
   esbuildBin,

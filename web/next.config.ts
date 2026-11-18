@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
+import { CONTENT_SECURITY_POLICY, PERMISSIONS_POLICY } from "./src/lib/security-headers.ts";
 
 const isCfExport = process.env.CF_PAGES_EXPORT === "1";
+// Next dev needs eval for source maps and HMR, so the CSP only applies to built output.
+const cspHeaders =
+  process.env.NODE_ENV === "development"
+    ? []
+    : [{ key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY }];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -29,7 +35,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(self)",
+            value: PERMISSIONS_POLICY,
           },
           {
             key: "Strict-Transport-Security",
@@ -39,6 +45,7 @@ const nextConfig: NextConfig = {
             key: "X-XSS-Protection",
             value: "1; mode=block",
           },
+          ...cspHeaders,
         ],
       },
       {

@@ -123,6 +123,9 @@ export interface CouponConfig {
   firstOrderOnly?: boolean;
   expiresAt?: string;
   description?: string;
+  // Counted from paid and refunded orders that carry this coupon code.
+  maxUses?: number;
+  perCustomer?: number;
 }
 
 export interface ReturnAgreementConfig {
@@ -161,6 +164,8 @@ export interface Order {
   id: string;
   orderNumber: string;
   boutiqueId: string;
+  // Set only when a verified account placed the order; guest orders have no customerId.
+  customerId?: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
@@ -169,6 +174,11 @@ export interface Order {
   shippingCity: string;
   shippingDistrict?: string;
   shippingPostalCode?: string;
+  // Separate invoice address from checkout; absent when the order used the shipping address.
+  billingContactName?: string;
+  billingAddress?: string;
+  billingCity?: string;
+  billingDistrict?: string;
   notes?: string;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
@@ -181,6 +191,8 @@ export interface Order {
   stockDeducted?: boolean;
   items: OrderItem[];
   createdAt: string;
+  // Set when the order is marked delivered; the return window counts from here.
+  deliveredAt?: string;
   refundAmount?: number;
   refundedAt?: string;
   refundReason?: string;

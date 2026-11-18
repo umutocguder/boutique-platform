@@ -159,16 +159,32 @@ export class LocalSqliteD1Adapter implements D1Database {
 
 export function applyInitialSchemaToSqlite(adapter: LocalSqliteD1Adapter): void {
   const candidates = [
-    path.resolve(process.cwd(), "migrations/0001_initial_schema.sql"),
-    path.resolve(process.cwd(), "web/migrations/0001_initial_schema.sql"),
-    path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../migrations/0001_initial_schema.sql"),
+    path.resolve(process.cwd(), "migrations"),
+    path.resolve(process.cwd(), "web/migrations"),
+    path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../migrations"),
   ];
-  const schemaPath = candidates.find((p) => fs.existsSync(p));
-  if (!schemaPath) {
+  const migrationsDir = candidates.find((dir) => fs.existsSync(path.join(dir, "0001_initial_schema.sql")));
+  if (!migrationsDir) {
     throw new Error("INITIAL_SCHEMA_SQL_NOT_FOUND");
   }
-  const sql = fs.readFileSync(schemaPath, "utf-8");
-  adapter.rawDb.exec(sql);
+
+  // The local dev DB file persists across restarts, so each migration (ALTER TABLE included) runs once.
+  adapter.rawDb.exec("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY);");
+  const applied = new Set(
+    adapter.rawDb
+      .prepare("SELECT name FROM schema_migrations")
+      .all()
+      .map((row) => String((row as { name: unknown }).name))
+  );
+  const files = fs
+    .readdirSync(migrationsDir)
+    .filter((file) => /^\d+_.*\.sql$/.test(file))
+    .sort();
+  for (const file of files) {
+    if (applied.has(file)) continue;
+    adapter.rawDb.exec(fs.readFileSync(path.join(migrationsDir, file), "utf-8"));
+    adapter.rawDb.prepare("INSERT OR IGNORE INTO schema_migrations (name) VALUES (?)").run(file);
+  }
 }
 
 export function createTestD1Database(): LocalSqliteD1Adapter {

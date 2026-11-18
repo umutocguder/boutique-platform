@@ -6,7 +6,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthService, getRequestIp, toNextResponse } from "@/lib/auth/runtime";
-import { ProductionMailer, computeMailRelaySignature } from "@/lib/auth/mailer";
+import { ProductionMailer, MAIL_RELAY_MAX_SKEW_MS, computeMailRelaySignature } from "@/lib/auth/mailer";
+import { safeEqualHex } from "@/lib/auth/crypto";
 import { getEnv } from "@/lib/runtime-env";
 
 export async function POST(request: NextRequest) {
@@ -14,12 +15,17 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
 
     if (body.action === "relay_mail") {
-      const smtpPass = getEnv("SMTP_PASS")?.replace(/\s+/g, "") || "";
-      if (!smtpPass || typeof body.to !== "string" || typeof body.subject !== "string" || typeof body.text !== "string") {
+      const relaySecret = getEnv("MAIL_RELAY_SECRET") || getEnv("SMTP_PASS")?.replace(/\s+/g, "") || "";
+      if (!relaySecret || typeof body.to !== "string" || typeof body.subject !== "string" || typeof body.text !== "string") {
         return NextResponse.json({ success: false, error: "Invalid relay request" }, { status: 400 });
       }
-      const expectedSig = computeMailRelaySignature(body.to, body.subject, body.text, smtpPass);
-      if (body.signature !== expectedSig) {
+      const html = typeof body.html === "string" ? body.html : body.text;
+      const timestamp = Number(body.timestamp);
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > MAIL_RELAY_MAX_SKEW_MS) {
+        return NextResponse.json({ success: false, error: "Stale relay request" }, { status: 403 });
+      }
+      const expectedSig = computeMailRelaySignature(body.to, body.subject, body.text, html, timestamp, relaySecret);
+      if (typeof body.signature !== "string" || !safeEqualHex(body.signature, expectedSig)) {
         return NextResponse.json({ success: false, error: "Unauthorized relay" }, { status: 403 });
       }
       const mailer = new ProductionMailer();
@@ -28,7 +34,7 @@ export async function POST(request: NextRequest) {
           to: body.to,
           subject: body.subject,
           text: body.text,
-          html: typeof body.html === "string" ? body.html : body.text,
+          html,
         },
         { skipRelay: true }
       );

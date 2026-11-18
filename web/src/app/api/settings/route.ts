@@ -5,6 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { toPublicBoutiqueSettings } from "@/lib/store-service";
 import type { BoutiqueSettings } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/admin-request";
 import {
@@ -13,16 +14,23 @@ import {
   saveBoutiqueSettings,
 } from "@/lib/order-store";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const { settings, customized } = await loadSettingsWithMeta();
+    // Coupon codes and the return agreement are admin data. Storefront visitors get the rest of the settings.
+    if (!(await isAdminRequest(request))) {
+      return NextResponse.json({
+        settings: toPublicBoutiqueSettings(settings),
+        customized,
+      });
+    }
     return NextResponse.json({
       settings,
       customized,
     });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Ayarlar okunamadı";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error("[settings] read failed", err);
+    return NextResponse.json({ error: "Ayarlar okunamadı" }, { status: 500 });
   }
 }
 
@@ -44,8 +52,8 @@ export async function POST(req: NextRequest) {
       settings: saved,
     });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Sunucu hatası";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error("[settings] save failed", err);
+    return NextResponse.json({ error: "Ayarlar kaydedilemedi." }, { status: 500 });
   }
 }
 
@@ -69,7 +77,7 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ error: "Geçersiz işlem parametresi" }, { status: 400 });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Sunucu hatası";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error("[settings] reset failed", err);
+    return NextResponse.json({ error: "Ayarlar sıfırlanamadı." }, { status: 500 });
   }
 }

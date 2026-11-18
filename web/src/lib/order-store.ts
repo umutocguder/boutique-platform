@@ -6,7 +6,12 @@
 
 export {
   anonymizeCustomerOrders,
+  applyAdminOrderUpdate,
+  applyRefundOutcome,
+  applyReturnRequestUpdate,
   applyStockDeduction,
+  claimPaytrRefund,
+  countCouponRedemptions,
   deductStockForOrder,
   deleteSingleProductById,
   findOrderByNumber,
@@ -19,13 +24,21 @@ export {
   loadProductsCatalogWithMeta,
   loadSettingsWithMeta,
   persistProductsCatalog,
+  recordPaymentAudit,
   resetBoutiqueSettings,
   resetProductsCatalog,
+  restockOrderItems,
+  saveAdminProductsCatalog,
   saveBoutiqueSettings,
   saveOrderRecord,
+  settlePaytrRefund,
+  transitionPendingOrderPayment,
 } from "./d1/store-repository.ts";
 export type {
   OrdersPageQuery,
   OrdersPageResult,
+  PaymentAuditEntry,
+  RefundOutcomePatch,
+  StockDelta,
   StoredCatalogResult,
 } from "./d1/store-repository.ts";

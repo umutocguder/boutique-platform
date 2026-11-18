@@ -102,7 +102,8 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   ],
   returnAgreement: {
     carrierName: "Aras Kargo",
-    agreementCode: "21094829",
+    // Set in the admin settings or RETURN_AGREEMENT_CODE; no carrier agreement code ships in source.
+    agreementCode: "",
     policyDays: 14
   },
   announcement: {
@@ -512,6 +513,14 @@ export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | nul
   };
 }
 
+// Storefront visitors get the settings without coupon codes or the carrier agreement; admins get everything.
+export function toPublicBoutiqueSettings(
+  settings: BoutiqueSettings
+): Omit<BoutiqueSettings, "coupons" | "returnAgreement"> {
+  const { coupons: _coupons, returnAgreement: _returnAgreement, ...publicSettings } = settings;
+  return publicSettings;
+}
+
 export function getBoutiqueSettings(): BoutiqueSettings {
   if (typeof window === "undefined") {
     return DEFAULT_BOUTIQUE_SETTINGS;
@@ -668,22 +677,36 @@ export async function getStoreProductsAsync(): Promise<StoreProduct[]> {
   return getStoreProducts();
 }
 
+// A change in one stock cell, relative to the value the editor loaded. The server applies it to the live stock.
+export interface StockDelta {
+  productId: string;
+  color: string;
+  size: string;
+  delta: number;
+}
+
 export async function saveStoreProductsAsync(
   products: StoreProduct[],
   syncServer = true,
-  markCustomized = true
-): Promise<void> {
-  if (typeof window === "undefined") return;
+  markCustomized = true,
+  stockDeltas: StockDelta[] = []
+): Promise<StoreProduct[]> {
+  if (typeof window === "undefined") return products;
 
   if (syncServer) {
     const res = await fetch("/api/products", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ products }),
+      body: JSON.stringify({ products, stockDeltas }),
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({} as { error?: string }));
       throw new Error(errData.error || "Ürünler sunucuya kaydedilemedi.");
+    }
+    // The server returns the stored catalog, so the editor sees the live stock.
+    const saved = await res.json().catch(() => null);
+    if (saved && Array.isArray(saved.products)) {
+      products = saved.products;
     }
   }
 
@@ -717,6 +740,40 @@ export async function saveStoreProductsAsync(
   }
 
   window.dispatchEvent(new Event("misbetyy_store_updated"));
+  return products;
+}
+
+// Stock cells whose value differs from the copy the editor loaded, as relative changes for the server.
+export function computeStockDeltas(loaded: StoreProduct | undefined, edited: StoreProduct): StockDelta[] {
+  const cells = (product?: StoreProduct) => {
+    const map = new Map<string, { color: string; size: string; stock: number }>();
+    for (const [sizeKey, stock] of Object.entries(product?.sizeStocks || {})) {
+      const size = sizeKey.trim();
+      map.set(`\u0000${size}`, { color: "", size, stock: Number(stock) || 0 });
+    }
+    for (const variant of product?.colorVariants || []) {
+      const color = String(variant.color || "").trim().toLowerCase();
+      for (const [sizeKey, stock] of Object.entries(variant.sizeStocks || {})) {
+        const size = sizeKey.trim();
+        map.set(`${color}\u0000${size}`, { color, size, stock: Number(stock) || 0 });
+      }
+    }
+    return map;
+  };
+
+  const before = cells(loaded);
+  const deltas: StockDelta[] = [];
+  for (const [key, cell] of cells(edited)) {
+    const previous = before.get(key);
+    if (previous && previous.stock === cell.stock) continue;
+    deltas.push({
+      productId: edited.id,
+      color: cell.color,
+      size: cell.size,
+      delta: cell.stock - (previous?.stock ?? 0),
+    });
+  }
+  return deltas;
 }
 
 export function saveStoreProducts(products: StoreProduct[], syncServer = true): void {

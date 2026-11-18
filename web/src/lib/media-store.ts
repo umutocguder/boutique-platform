@@ -8,6 +8,8 @@ import crypto from "node:crypto";
 import { getMediaBucket, isCloudflareWorkerRuntime, isProductionEnvironment } from "./runtime-env.ts";
 
 export const MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB
+// Largest request body an upload may send: a base64 data URL is a third larger than the image itself.
+export const MAX_MEDIA_REQUEST_BYTES = MAX_MEDIA_BYTES * 2;
 
 const ALLOWED_MIME_TO_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -35,14 +37,34 @@ export function normalizeMediaFolder(folder?: unknown): "products" | "banners" {
   return folder === "banners" ? "banners" : "products";
 }
 
+function startsWith(bytes: Uint8Array, signature: string, offset = 0): boolean {
+  if (bytes.length < offset + signature.length) return false;
+  for (let i = 0; i < signature.length; i++) {
+    if (bytes[offset + i] !== signature.charCodeAt(i)) return false;
+  }
+  return true;
+}
+
+// The image type from the file's leading bytes. Declared MIME types and extensions are not trusted.
+export function sniffImageMime(bytes: Uint8Array): string | null {
+  if (startsWith(bytes, "\xff\xd8\xff")) return "image/jpeg";
+  if (startsWith(bytes, "\x89PNG\r\n\x1a\n")) return "image/png";
+  if (startsWith(bytes, "GIF87a") || startsWith(bytes, "GIF89a")) return "image/gif";
+  if (startsWith(bytes, "RIFF") && startsWith(bytes, "WEBP", 8)) return "image/webp";
+  return null;
+}
+
 export function parseDataUrlImage(dataUrl: string): {
   bytes: Uint8Array;
   contentType: string;
   extension: string;
 } {
-  const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(
-    String(dataUrl || "").trim()
-  );
+  const raw = String(dataUrl || "").trim();
+  // Checked before the base64 is decoded, so an oversized payload is never expanded in memory.
+  if (raw.length > Math.ceil(MAX_MEDIA_BYTES / 3) * 4 + 128) {
+    throw new Error("IMAGE_SIZE_OUT_OF_RANGE");
+  }
+  const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(raw);
   if (!match) {
     throw new Error("INVALID_IMAGE_DATA_URL");
   }
@@ -86,6 +108,10 @@ export async function storeMediaObject(params: {
 }): Promise<{ key: string; url: string; storage: "r2" | "local" }> {
   if (params.bytes.byteLength === 0 || params.bytes.byteLength > MAX_MEDIA_BYTES) {
     throw new Error("IMAGE_SIZE_OUT_OF_RANGE");
+  }
+  // Only bytes that really are the declared image type are stored, so the served type always matches the file.
+  if (sniffImageMime(params.bytes) !== params.contentType) {
+    throw new Error("UNSUPPORTED_IMAGE_TYPE");
   }
 
   const rand = crypto.randomBytes(8).toString("hex");

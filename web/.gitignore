@@ -2,3 +2,8 @@
 out/
 .vercel
 .env*
+
+# Backups: generated snapshots of store data, never tracked
+data/backups/*.json
+# D1 customer and order exports (plaintext SQL, see scripts/exportD1Backup.mjs)
+data/backups/d1/

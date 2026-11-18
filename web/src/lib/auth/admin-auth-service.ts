@@ -10,12 +10,13 @@ import {
   verifySignedSessionToken,
 } from "../crypto-auth.ts";
 import { logger } from "../../telemetry/logger.ts";
-import { burnPasswordCheck, hashPassword, verifyPassword } from "./crypto.ts";
+import { burnPasswordCheck, hashPassword, passwordHashNeedsUpgrade, verifyPassword } from "./crypto.ts";
 import { D1AuthStore } from "./d1-store.ts";
 
 const ADMIN_MAX_ATTEMPTS = 5;
 const ADMIN_WINDOW_SECONDS = 15 * 60;
-const ADMIN_LOCK_SECONDS = 15 * 60;
+// Short base lock that doubles per extra failure (capped at the window), so the owner cannot be locked out for long.
+const ADMIN_LOCK_SECONDS = 60;
 
 export interface AdminAuthResult {
   status: number;
@@ -159,6 +160,12 @@ export async function loginAdminWithPassword(input: {
           error: `E-posta veya parola hatalı! Kalan deneme hakkı: ${remainingAttempts}`,
         },
       };
+    }
+
+    if (passwordHashNeedsUpgrade(admin.passwordHash)) {
+      // Re-hash a legacy password while the plaintext is available.
+      const upgraded = await hashPassword(rawPassword);
+      await store.upgradeAdminPasswordHash(admin.id, upgraded.hash, upgraded.salt);
     }
 
     await Promise.all([

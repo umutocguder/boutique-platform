@@ -13,13 +13,16 @@ import { encryptSensitiveField } from "@/lib/auth/crypto";
 import {
   getAuthService,
   getSessionTokenFromRequest,
-  resolveMasterSecret,
+  resolvePiiSecret,
 } from "@/lib/auth/runtime";
 import {
+  countCouponRedemptions,
+  applyAdminOrderUpdate,
   deductStockForOrder,
   findOrderByNumber,
   hasCustomerPreviousPaidOrders,
   loadCurrentProductsCatalog,
+  restockOrderItems,
   loadCurrentSettings,
   loadOrdersForCustomer,
   loadOrdersPage,
@@ -27,6 +30,8 @@ import {
 } from "@/lib/order-store";
 import type { OrdersPageQuery } from "@/lib/order-store";
 import { sendOrderConfirmationEmail, sendOrderShippedEmail } from "@/lib/order-mailer";
+import { normalizeEmail } from "@/lib/auth/service";
+import { findOverlongOrderField } from "@/lib/personal-data-guards";
 
 const UNAUTHORIZED_RESPONSE = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -35,9 +40,8 @@ function sanitizeOrderForClient(order: Order): Order {
   return rest;
 }
 
-function normalizePhoneDigits(phone?: string): string {
-  return String(phone || "").replace(/\D/g, "").slice(-10);
-}
+// Order bodies carry customer personal data, so shared caches must not keep them.
+const PERSONAL_DATA_HEADERS = { "Cache-Control": "no-store, private" };
 
 const VALID_ORDER_STATUSES = new Set(["received", "preparing", "shipped", "delivered", "cancelled"]);
 const VALID_PAYMENT_STATUSES = new Set(["pending", "paid", "failed", "refunded"]);
@@ -47,19 +51,13 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const verifyOrderNumber = searchParams.get("verifyOrderNumber");
 
-  // Non-PII order payment verification endpoint for PayTR return redirects
+  // Unauthenticated check for PayTR return redirects: only the payment status, no order details.
   if (verifyOrderNumber) {
     const order = await findOrderByNumber(verifyOrderNumber);
     if (!order) {
       return NextResponse.json({ exists: false, error: "Order not found" }, { status: 404 });
     }
-    return NextResponse.json({
-      exists: true,
-      orderNumber: order.orderNumber,
-      paymentStatus: order.paymentStatus,
-      orderStatus: order.orderStatus,
-      totalAmount: order.totalAmount,
-    });
+    return NextResponse.json({ exists: true, paymentStatus: order.paymentStatus }, { headers: PERSONAL_DATA_HEADERS });
   }
 
   const isAdmin = await isAdminRequest(request);
@@ -73,12 +71,11 @@ export async function GET(request: NextRequest) {
       return UNAUTHORIZED_RESPONSE();
     }
 
-    const savedPhones = (customer.savedAddresses || [])
-      .map((addr) => addr.phone)
-      .filter((p): p is string => Boolean(p));
-
-    const customerOrders = await loadOrdersForCustomer(customer.email, savedPhones);
-    return NextResponse.json({ orders: customerOrders.map(sanitizeOrderForClient) });
+    const customerOrders = await loadOrdersForCustomer(customer.id);
+    return NextResponse.json(
+      { orders: customerOrders.map(sanitizeOrderForClient) },
+      { headers: PERSONAL_DATA_HEADERS }
+    );
   }
 
   const orderNumber = searchParams.get("orderNumber");
@@ -88,7 +85,7 @@ export async function GET(request: NextRequest) {
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
-    return NextResponse.json({ order: sanitizeOrderForClient(order) });
+    return NextResponse.json({ order: sanitizeOrderForClient(order) }, { headers: PERSONAL_DATA_HEADERS });
   }
 
   const page = Math.max(1, Number(searchParams.get("page") || "1") || 1);
@@ -103,14 +100,17 @@ export async function GET(request: NextRequest) {
     search,
   });
 
-  return NextResponse.json({
-    orders: result.orders.map(sanitizeOrderForClient),
-    total: result.total,
-    page: result.page,
-    limit: result.limit,
-    totalPages: Math.max(1, Math.ceil(result.total / result.limit)),
-    hasMore: result.hasMore,
-  });
+  return NextResponse.json(
+    {
+      orders: result.orders.map(sanitizeOrderForClient),
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      totalPages: Math.max(1, Math.ceil(result.total / result.limit)),
+      hasMore: result.hasMore,
+    },
+    { headers: PERSONAL_DATA_HEADERS }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -126,6 +126,10 @@ export async function POST(request: NextRequest) {
       shippingCity,
       shippingDistrict,
       shippingPostalCode,
+      billingContactName,
+      billingAddress,
+      billingCity,
+      billingDistrict,
       notes,
       paymentMethod,
       couponCode,
@@ -147,30 +151,60 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let resolvedCustomerEmail = customerEmail ? String(customerEmail).trim() : "";
-    if (!resolvedCustomerEmail) {
-      try {
-        const token = getSessionTokenFromRequest(request);
-        if (token) {
-          const meResult = await getAuthService().me(token);
-          const sessionCustomer = meResult.status === 200 ? (meResult.body.customer as CustomerUser | null) : null;
-          if (sessionCustomer?.email) {
-            resolvedCustomerEmail = sessionCustomer.email.trim();
-          }
-        }
-      } catch {}
+    const overlongField = findOverlongOrderField({
+      customerName,
+      customerPhone: cleanPhone,
+      shippingAddress,
+      shippingCity,
+      shippingDistrict,
+      shippingPostalCode,
+      billingContactName,
+      billingAddress,
+      billingCity,
+      billingDistrict,
+      notes,
+    });
+    if (overlongField) {
+      return NextResponse.json(
+        { error: "Girilen bilgilerden biri izin verilen uzunluğu aşıyor." },
+        { status: 400 }
+      );
     }
 
-    const [currentCatalog, settings, hasPreviousOrders] = await Promise.all([
+    // A verified session decides the account. A body email is only used for guest orders, which never join an account.
+    let sessionCustomer: CustomerUser | null = null;
+    try {
+      const token = getSessionTokenFromRequest(request);
+      if (token) {
+        const meResult = await getAuthService().me(token);
+        sessionCustomer = meResult.status === 200 ? (meResult.body.customer as CustomerUser | null) : null;
+      }
+    } catch {}
+
+    let resolvedCustomerEmail = sessionCustomer?.email || "";
+    if (!sessionCustomer && customerEmail) {
+      resolvedCustomerEmail = normalizeEmail(customerEmail) || "";
+      if (!resolvedCustomerEmail) {
+        return NextResponse.json({ error: "Lütfen geçerli bir e-posta adresi giriniz." }, { status: 400 });
+      }
+    }
+
+    const couponCodeInput = typeof couponCode === "string" ? couponCode.trim() : "";
+    const [currentCatalog, settings, hasPreviousOrders, couponUsage] = await Promise.all([
       loadCurrentProductsCatalog(),
       loadCurrentSettings(),
       hasCustomerPreviousPaidOrders(resolvedCustomerEmail, cleanPhone),
+      countCouponRedemptions(couponCodeInput, {
+        customerId: sessionCustomer?.id,
+        email: resolvedCustomerEmail,
+      }),
     ]);
 
     const cartValidation = verifyCartPrices(items, currentCatalog, {
-      couponCode: typeof couponCode === "string" ? couponCode : undefined,
+      couponCode: couponCodeInput || undefined,
       coupons: settings.coupons,
       hasPreviousOrders,
+      couponUsage,
       freeShippingThreshold: settings.freeShippingThreshold,
     });
 
@@ -182,7 +216,8 @@ export async function POST(request: NextRequest) {
     }
 
     const { summary } = cartValidation;
-    const randomHex = crypto.randomBytes(4).toString("hex").toUpperCase();
+    // 96 random bits, so generated order numbers cannot be enumerated.
+    const randomHex = crypto.randomBytes(12).toString("hex").toUpperCase();
     const requestedOrderNumber =
       typeof body.orderNumber === "string" && /^[a-zA-Z0-9-]{4,64}$/.test(body.orderNumber.trim())
         ? body.orderNumber.trim()
@@ -216,16 +251,31 @@ export async function POST(request: NextRequest) {
       ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
     }));
 
+    // A masked TCKN (from the account page) is not a real value, so it is not stored.
     const cleanIdentityNumber =
-      typeof identityNumber === "string" ? identityNumber.replace(/\D/g, "").slice(0, 11) : "";
+      typeof identityNumber === "string" && !identityNumber.includes("*")
+        ? identityNumber.replace(/\D/g, "").slice(0, 11)
+        : "";
     const encryptedIdentityNumber = cleanIdentityNumber
-      ? encryptSensitiveField(cleanIdentityNumber, resolveMasterSecret())
+      ? encryptSensitiveField(cleanIdentityNumber, resolvePiiSecret())
       : undefined;
+
+    // The invoice address is stored only when the customer entered a separate one at checkout.
+    const cleanBillingAddress = typeof billingAddress === "string" ? billingAddress.trim() : "";
+    const billingFields = cleanBillingAddress
+      ? {
+          billingContactName: String(billingContactName || "").trim(),
+          billingAddress: cleanBillingAddress,
+          billingCity: String(billingCity || "").trim(),
+          billingDistrict: String(billingDistrict || "").trim(),
+        }
+      : {};
 
     const newOrder: Order = {
       id: orderId,
       orderNumber,
       boutiqueId: boutiqueId || "b_misbetyy",
+      ...(sessionCustomer ? { customerId: sessionCustomer.id } : {}),
       customerName: String(customerName).trim(),
       customerEmail: resolvedCustomerEmail,
       customerPhone: cleanPhone,
@@ -234,6 +284,7 @@ export async function POST(request: NextRequest) {
       shippingCity: shippingCity ? String(shippingCity).trim() : "Konya",
       shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : "Karatay",
       shippingPostalCode: shippingPostalCode ? String(shippingPostalCode).trim() : "",
+      ...billingFields,
       notes: notes ? String(notes).trim() : "",
       paymentMethod: normalizedPaymentMethod,
       paymentStatus: "pending",
@@ -248,11 +299,14 @@ export async function POST(request: NextRequest) {
 
     await saveOrderRecord(newOrder);
 
-    return NextResponse.json({
-      success: true,
-      message: "Order placed successfully",
-      order: sanitizeOrderForClient(newOrder),
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Order placed successfully",
+        order: sanitizeOrderForClient(newOrder),
+      },
+      { headers: PERSONAL_DATA_HEADERS }
+    );
   } catch (error) {
     console.error("Order creation error:", error);
     return NextResponse.json(
@@ -296,12 +350,32 @@ export async function PATCH(request: NextRequest) {
 
     const newlyPaid = updated.paymentStatus === "paid" && existing.paymentStatus !== "paid";
     const newlyShipped = updated.orderStatus === "shipped" && existing.orderStatus !== "shipped";
+    const newlyDelivered = updated.orderStatus === "delivered" && existing.orderStatus !== "delivered";
+    // A cancelled order that had its stock deducted gives the units back. The flag is cleared in the same save.
+    const restockOnCancel =
+      updated.orderStatus === "cancelled" && existing.orderStatus !== "cancelled" && Boolean(existing.stockDeducted);
 
     if (newlyPaid) {
       updated = await deductStockForOrder(updated);
     }
+    if (newlyDelivered && !updated.deliveredAt) {
+      updated = { ...updated, deliveredAt: new Date().toISOString() };
+    }
+    if (restockOnCancel) {
+      updated = { ...updated, stockDeducted: false };
+    }
 
-    await saveOrderRecord(updated);
+    // Writes only the admin's columns, and the payment status only if it has not changed since it was read.
+    const saved = await applyAdminOrderUpdate(updated, existing.paymentStatus, restockOnCancel);
+    if (!saved) {
+      return NextResponse.json(
+        { error: "Ödeme durumu bu sırada değişti. Lütfen sayfayı yenileyip tekrar deneyin." },
+        { status: 409 }
+      );
+    }
+    if (restockOnCancel) {
+      await restockOrderItems(existing);
+    }
 
     if (newlyPaid) {
       await sendOrderConfirmationEmail(updated);

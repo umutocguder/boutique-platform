@@ -5,14 +5,16 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import type { StoreProduct } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/admin-request";
+import { findInvalidCatalogProducts, findInvalidStockDeltas } from "@/lib/catalog-validation";
 import {
   deleteSingleProductById,
   loadProductsCatalogWithMeta,
-  persistProductsCatalog,
   resetProductsCatalog,
+  saveAdminProductsCatalog,
 } from "@/lib/order-store";
+import type { StockDelta } from "@/lib/order-store";
+import type { StoreProduct } from "@/lib/store-service";
 
 export async function GET() {
   try {
@@ -24,8 +26,8 @@ export async function GET() {
       count: products.length,
     });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Katalog okunamadı";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error("[products] catalog read failed", err);
+    return NextResponse.json({ error: "Katalog okunamadı" }, { status: 500 });
   }
 }
 
@@ -40,17 +42,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Geçersiz ürün listesi verisi" }, { status: 400 });
     }
 
-    const products = body.products as StoreProduct[];
-    await persistProductsCatalog(products, true);
+    const invalid = findInvalidCatalogProducts(body.products) ?? findInvalidStockDeltas(body.stockDeltas);
+    if (invalid) {
+      return NextResponse.json({ error: invalid }, { status: 400 });
+    }
+
+    // The editor's stock values are not written: only the admin's relative stock changes are applied.
+    const stockDeltas = (body.stockDeltas ?? []) as StockDelta[];
+    const { products } = await saveAdminProductsCatalog(body.products as StoreProduct[], stockDeltas);
 
     return NextResponse.json({
       success: true,
       message: "Ürünler sunucuda başarıyla güncellendi",
       count: products.length,
+      products,
     });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Sunucu hatası";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    if (err instanceof Error && err.message === "STOCK_DELTA_UNKNOWN_KEY") {
+      return NextResponse.json({ error: "Stok değişikliği ürünün bilinmeyen bir beden veya rengine ait." }, { status: 400 });
+    }
+    console.error("[products] catalog save failed", err);
+    return NextResponse.json({ error: "Ürünler sunucuya kaydedilemedi." }, { status: 500 });
   }
 }
 
@@ -82,15 +94,13 @@ export async function DELETE(req: NextRequest) {
       });
     }
 
-    await persistProductsCatalog([], true);
-
-    return NextResponse.json({
-      success: true,
-      message: "Tüm ürünler silindi",
-      count: 0,
-    });
+    // Deleting the whole catalog needs an explicit reset=true; a bare DELETE never wipes the store.
+    return NextResponse.json(
+      { error: "Silme için ürün kimliği (id) veya reset=true parametresi gerekli." },
+      { status: 400 }
+    );
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Sunucu hatası";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error("[products] catalog delete failed", err);
+    return NextResponse.json({ error: "Ürün silinemedi." }, { status: 500 });
   }
 }

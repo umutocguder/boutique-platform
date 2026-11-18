@@ -77,7 +77,9 @@ import {
   verifySignedSessionToken, 
   DEFAULT_SESSION_DURATION_MS 
 } from '../src/lib/crypto-auth.ts';
-import { checkRateLimit, recordFailedAttempt, resetRateLimit } from '../src/lib/server-rate-limit.ts';
+import { createTestD1Database } from '../src/lib/d1/sqlite-adapter.ts';
+import { setTestD1Database } from '../src/lib/runtime-env.ts';
+import { isCheckoutRequestThrottled } from '../src/lib/checkout-request.ts';
 
 test('Security: timingSafeEqualString compares strings in constant time', () => {
   assert.strictEqual(timingSafeEqualString('2026', '2026'), true);
@@ -137,42 +139,20 @@ test('Security: HMAC session token creation, verification and anti-tampering', a
   assert.strictEqual((await verifySignedSessionToken('random.string', secretKey)).valid, false);
 });
 
-test('Security: Server-side IP rate limiting and brute-force lockout', () => {
-  const testIp = `192.168.1.${Math.floor(Math.random() * 250) + 1}`;
-
-  // 1. Initially allowed
-  const initialCheck = checkRateLimit(testIp);
-  assert.strictEqual(initialCheck.allowed, true);
-  assert.strictEqual(initialCheck.remainingAttempts, 5);
-
-  // 2. First 4 failed attempts
-  for (let i = 1; i <= 4; i++) {
-    const record = recordFailedAttempt(testIp);
-    assert.strictEqual(record.isLocked, false);
-    assert.strictEqual(record.remainingAttempts, 5 - i);
+test('Security: per-IP checkout throttle locks after the limit within the window (D1-backed)', async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    const ip = `203.0.113.${Math.floor(Math.random() * 250) + 1}`;
+    assert.strictEqual(await isCheckoutRequestThrottled('unit', ip, 3, 300), false);
+    assert.strictEqual(await isCheckoutRequestThrottled('unit', ip, 3, 300), false);
+    assert.strictEqual(await isCheckoutRequestThrottled('unit', ip, 3, 300), true);
+    // A different IP, or a different endpoint scope, has its own counter.
+    assert.strictEqual(await isCheckoutRequestThrottled('unit', '203.0.113.251', 3, 300), false);
+    assert.strictEqual(await isCheckoutRequestThrottled('other', ip, 3, 300), false);
+  } finally {
+    setTestD1Database(null);
+    db.close();
   }
-
-  // Check state before 5th attempt
-  const preFifthCheck = checkRateLimit(testIp);
-  assert.strictEqual(preFifthCheck.allowed, true);
-  assert.strictEqual(preFifthCheck.remainingAttempts, 1);
-
-  // 3. 5th failed attempt locks out the IP
-  const fifthRecord = recordFailedAttempt(testIp);
-  assert.strictEqual(fifthRecord.isLocked, true);
-  assert.strictEqual(fifthRecord.remainingAttempts, 0);
-  assert.ok(fifthRecord.retryAfterSeconds! > 0);
-
-  // 4. Check immediately after lock
-  const lockedCheck = checkRateLimit(testIp);
-  assert.strictEqual(lockedCheck.allowed, false);
-  assert.strictEqual(lockedCheck.remainingAttempts, 0);
-  assert.ok(lockedCheck.retryAfterSeconds! > 0);
-
-  // 5. Reset unlocks the IP
-  resetRateLimit(testIp);
-  const postResetCheck = checkRateLimit(testIp);
-  assert.strictEqual(postResetCheck.allowed, true);
-  assert.strictEqual(postResetCheck.remainingAttempts, 5);
 });
 

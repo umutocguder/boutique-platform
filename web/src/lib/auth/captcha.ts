@@ -61,9 +61,8 @@ export async function verifyCaptcha(
   const expiresAt = Number(expiresRaw);
   if (!/^[a-f0-9]{24}$/.test(nonce) || !Number.isFinite(expiresAt) || expiresAt <= nowMs) return false;
 
-  const firstUse = await store.markCaptchaUsed(nonce, expiresAt);
-  if (!firstUse) return false;
-
+  // Verify the signature before recording the nonce, so forged tokens cannot fill captcha_used.
   const expected = hmacHex(key, `${nonce}.${expiresAt}.${Number(normalizedAnswer)}`);
-  return safeEqualHex(signature, expected);
+  if (!safeEqualHex(signature, expected)) return false;
+  return store.markCaptchaUsed(nonce, expiresAt);
 }

@@ -214,6 +214,7 @@ test("D1 Orders: pagination beyond 200 items, filtering, previous paid check, an
           paymentStatus: i % 3 === 0 ? "pending" : "paid",
           customerEmail: i === 15 ? "vip@example.com" : "other@example.com",
           customerPhone: i === 15 ? "0532 111 22 33" : "0532 000 00 00",
+          ...(i === 15 ? { customerId: "cust-vip" } : {}),
           createdAt: new Date(baseMs + i * 60_000).toISOString(),
         })
       );
@@ -235,11 +236,12 @@ test("D1 Orders: pagination beyond 200 items, filtering, previous paid check, an
     const hasPrev = await hasCustomerPreviousPaidOrders("other@example.com", "");
     assert.equal(hasPrev, true);
 
-    const anonCount = await anonymizeCustomerOrders("vip@example.com", ["05321112233"]);
+    const anonCount = await anonymizeCustomerOrders("cust-vip", "vip@example.com");
     assert.equal(anonCount, 1);
     const vipOrder = await findOrderByNumber("MB-2026-1015");
     assert.equal(vipOrder?.customerName, "Anonim Müşteri");
     assert.equal(vipOrder?.customerEmail, "anonim@silindi.invalid");
+    assert.equal(vipOrder?.customerId, undefined);
   } finally {
     setTestD1Database(null);
     db.close();

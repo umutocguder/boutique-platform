@@ -15,18 +15,35 @@ test("Turnstile: rejects missing, empty, or non-string tokens", async () => {
   assert.strictEqual(await verifyTurnstile(12345), false);
 });
 
-test("Turnstile: unconfigured secret key gracefully permits tokens during setup", async () => {
-  const originalSecret = process.env.TURNSTILE_SECRET_KEY;
-  const originalCfSecret = process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+test("Turnstile: missing secret fails closed unless ALLOW_CAPTCHA_BYPASS=1 and not production", async () => {
+  const saved = {
+    secret: process.env.TURNSTILE_SECRET_KEY,
+    cfSecret: process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY,
+    bypass: process.env.ALLOW_CAPTCHA_BYPASS,
+    nodeEnv: process.env.NODE_ENV,
+  };
   delete process.env.TURNSTILE_SECRET_KEY;
   delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  delete process.env.ALLOW_CAPTCHA_BYPASS;
+  delete process.env.NODE_ENV;
   try {
     assert.strictEqual(isTurnstileConfigured(), false);
-    const result = await verifyTurnstile("any-client-token", "login");
-    assert.strictEqual(result, true);
+    assert.strictEqual(await verifyTurnstile("any-client-token", "login"), false);
+
+    process.env.ALLOW_CAPTCHA_BYPASS = "1";
+    assert.strictEqual(await verifyTurnstile("any-client-token", "login"), true);
+
+    process.env.NODE_ENV = "production";
+    assert.strictEqual(await verifyTurnstile("any-client-token", "login"), false);
   } finally {
-    if (originalSecret) process.env.TURNSTILE_SECRET_KEY = originalSecret;
-    if (originalCfSecret) process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = originalCfSecret;
+    const restore = (key: string, value: string | undefined) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    };
+    restore("TURNSTILE_SECRET_KEY", saved.secret);
+    restore("CLOUDFLARE_TURNSTILE_SECRET_KEY", saved.cfSecret);
+    restore("ALLOW_CAPTCHA_BYPASS", saved.bypass);
+    restore("NODE_ENV", saved.nodeEnv);
   }
 });
 
@@ -76,5 +93,30 @@ test("Turnstile: verifies token with Cloudflare siteverify response and handles 
     } else {
       delete process.env.TURNSTILE_SECRET_KEY;
     }
+  }
+});
+
+test("Turnstile: rejects tokens solved on another hostname or without an action", async () => {
+  const originalSecret = process.env.TURNSTILE_SECRET_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA";
+  const respond = (body: Record<string, unknown>) => {
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ success: true, ...body }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+  };
+
+  try {
+    respond({ action: "login", hostname: "evil.example.net" });
+    assert.strictEqual(await verifyTurnstile("relayed-token", "login"), false);
+
+    respond({ hostname: "missbetyy.com" });
+    assert.strictEqual(await verifyTurnstile("no-action-token", "login"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalSecret) process.env.TURNSTILE_SECRET_KEY = originalSecret;
+    else delete process.env.TURNSTILE_SECRET_KEY;
   }
 });

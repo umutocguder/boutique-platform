@@ -53,6 +53,7 @@ import {
   getStoreProducts, 
   getStoreProductsAsync,
   saveStoreProductsAsync,
+  computeStockDeltas,
   resetStoreToDefaultsAsync, 
   BoutiqueSettings, 
   StoreProduct, 
@@ -463,6 +464,10 @@ export default function AdminPage() {
             : `Sipariş durumu '${status}' olarak güncellendi.`
         );
         loadOrders();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Sipariş güncellenemedi.");
+        loadOrders();
       }
     } catch {
       alert("Sipariş güncellenirken hata oluştu.");
@@ -772,9 +777,11 @@ export default function AdminPage() {
     } else {
       updated = products.map((p) => (p.id === productToSave.id ? productToSave : p));
     }
+    // Only the stock cells the admin changed are sent, as deltas; the server applies them to the live stock.
+    const loadedProduct = isCreatingProduct ? undefined : products.find((p) => p.id === productToSave.id);
+    const stockDeltas = computeStockDeltas(loadedProduct, productToSave);
     try {
-      await saveStoreProductsAsync(updated);
-      setProducts(updated);
+      setProducts(await saveStoreProductsAsync(updated, true, true, stockDeltas));
       handleCloseModal();
       logger.trackAdminAction("ADMIN_SAVE_PRODUCT", { productId: productToSave.id, title: productToSave.title });
       showSuccessToast(`"${productToSave.title}" ürünü başarıyla kaydedildi!`);
@@ -788,8 +795,7 @@ export default function AdminPage() {
     if (window.confirm(`"${title}" ürününü silmek istediğinize emin misiniz?`)) {
       const updated = products.filter((p) => p.id !== id);
       try {
-        await saveStoreProductsAsync(updated);
-        setProducts(updated);
+        setProducts(await saveStoreProductsAsync(updated));
         logger.trackAdminAction("ADMIN_DELETE_PRODUCT", { productId: id, title });
         showSuccessToast(`"${title}" ürünü silindi.`);
       } catch (err: any) {
@@ -1829,7 +1835,7 @@ export default function AdminPage() {
                         ...settings,
                         returnAgreement: {
                           carrierName: e.target.value,
-                          agreementCode: settings.returnAgreement?.agreementCode || "21094829",
+                          agreementCode: settings.returnAgreement?.agreementCode || "",
                           policyDays: settings.returnAgreement?.policyDays || 14,
                         },
                       })
@@ -1841,7 +1847,7 @@ export default function AdminPage() {
                   <label className="block font-semibold text-stone-700 mb-1">Butik Anlaşmalı Kargo İade Kodu</label>
                   <input
                     type="text"
-                    value={settings.returnAgreement?.agreementCode || "21094829"}
+                    value={settings.returnAgreement?.agreementCode || ""}
                     onChange={(e) =>
                       setSettings({
                         ...settings,
@@ -3348,6 +3354,16 @@ export default function AdminPage() {
                               <p className="text-stone-500 font-medium">
                                 {ord.shippingDistrict} / {ord.shippingCity}
                               </p>
+                              {ord.billingAddress && (
+                                <div className="pt-1.5 mt-1 border-t border-stone-200">
+                                  <h5 className="font-bold text-stone-900">Fatura Adresi</h5>
+                                  {ord.billingContactName && <p className="text-stone-700">{ord.billingContactName}</p>}
+                                  <p className="text-stone-700 leading-relaxed">{ord.billingAddress}</p>
+                                  <p className="text-stone-500 font-medium">
+                                    {ord.billingDistrict} / {ord.billingCity}
+                                  </p>
+                                </div>
+                              )}
                               {ord.notes && (
                                 <p className="text-amber-800 bg-amber-50 p-1.5 rounded-lg border border-amber-200/60 mt-1">
                                   <strong>Müşteri Notu:</strong> {ord.notes}

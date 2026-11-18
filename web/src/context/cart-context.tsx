@@ -8,6 +8,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { CartItem, Product } from "@/types";
+import { calculateOrderTotals, FREE_SHIPPING_THRESHOLD } from "@/lib/cart-pricing";
 
 interface CartContextType {
   items: CartItem[];
@@ -26,13 +27,28 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const FREE_SHIPPING_THRESHOLD = 1000;
-const STANDARD_SHIPPING_FEE = 75;
-
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
+  // The server checks the order against settings.freeShippingThreshold, so the cart reads the same value.
+  const [freeShippingThreshold, setFreeShippingThreshold] = useState(FREE_SHIPPING_THRESHOLD);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const value = Number(data?.settings?.freeShippingThreshold);
+        if (!cancelled && Number.isFinite(value) && value >= 0) {
+          setFreeShippingThreshold(value);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -112,8 +128,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const totalItems = items.reduce((acc, item) => acc + item.quantity, 0);
   const totalPrice = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
-  const shippingFee = totalPrice >= FREE_SHIPPING_THRESHOLD || items.length === 0 ? 0 : STANDARD_SHIPPING_FEE;
-  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - totalPrice);
+  const shippingFee = items.length === 0 ? 0 : calculateOrderTotals(totalPrice, 0, freeShippingThreshold).shippingFee;
+  const remainingForFreeShipping = Math.max(0, freeShippingThreshold - totalPrice);
 
   return (
     <CartContext.Provider
@@ -128,7 +144,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         totalItems,
         totalPrice,
         shippingFee,
-        freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+        freeShippingThreshold,
         remainingForFreeShipping,
       }}
     >

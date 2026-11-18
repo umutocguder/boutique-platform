@@ -25,13 +25,16 @@ migrations_dir = "migrations"
 binding = "MEDIA_BUCKET"
 bucket_name = "misbetyy-media"
 
+# Preview must not read or write production data. No bindings here on purpose: without them the Worker answers
+# API calls with a 503 config error instead of touching live customers and orders.
+# Placeholder for a separate preview database and bucket (create them first, then uncomment and fill in):
+# [[env.preview.d1_databases]]
+# binding = "DB"
+# database_name = "misbetyy-db-preview"
+# database_id = "<PREVIEW_D1_DATABASE_ID>"
+# migrations_dir = "migrations"
+#
+# [[env.preview.r2_buckets]]
+# binding = "MEDIA_BUCKET"
+# bucket_name = "misbetyy-media-preview"
 [env.preview]
-[[env.preview.d1_databases]]
-binding = "DB"
-database_name = "misbetyy-db"
-database_id = "820f576d-d391-41fc-aef1-98d585566798"
-migrations_dir = "migrations"
-
-[[env.preview.r2_buckets]]
-binding = "MEDIA_BUCKET"
-bucket_name = "misbetyy-media"

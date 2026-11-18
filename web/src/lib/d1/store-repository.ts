@@ -4,7 +4,7 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
-import type { Order, OrderItem, ReturnRequest } from "../../types/index.ts";
+import type { Order, OrderItem, OrderStatus, PaymentStatus, ReturnRequest } from "../../types/index.ts";
 import { getD1Database } from "../runtime-env.ts";
 import {
   DEFAULT_BOUTIQUE_SETTINGS,
@@ -60,11 +60,16 @@ interface OrderRow {
   customer_email: string;
   customer_phone: string;
   customer_phone_digits: string;
+  customer_id: string | null;
   encrypted_identity_number: string | null;
   shipping_address: string;
   shipping_city: string;
   shipping_district: string | null;
   shipping_postal_code: string | null;
+  billing_contact_name: string | null;
+  billing_address: string | null;
+  billing_city: string | null;
+  billing_district: string | null;
   notes: string | null;
   payment_method: Order["paymentMethod"];
   payment_status: Order["paymentStatus"];
@@ -81,6 +86,7 @@ interface OrderRow {
   paytr_reference_no: string | null;
   return_request_json: string | null;
   anonymized_at: string | null;
+  delivered_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -160,7 +166,8 @@ function buildProductRow(
   product: StoreProduct,
   sortOrder: number,
   now: string,
-  db: D1Database
+  db: D1Database,
+  withStock = true
 ): D1PreparedStatement[] {
   const stmts: D1PreparedStatement[] = [];
   stmts.push(
@@ -219,6 +226,8 @@ function buildProductRow(
         now
       )
   );
+
+  if (!withStock) return stmts;
 
   if (Array.isArray(product.colorVariants)) {
     for (const variant of product.colorVariants) {
@@ -340,6 +349,7 @@ function hydrateOrderRow(row: OrderRow, itemRows: OrderItemRow[]): Order {
     id: row.id,
     orderNumber: row.order_number,
     boutiqueId: row.boutique_id,
+    ...(row.customer_id ? { customerId: row.customer_id } : {}),
     customerName: row.customer_name,
     customerEmail: row.customer_email,
     customerPhone: row.customer_phone,
@@ -348,6 +358,14 @@ function hydrateOrderRow(row: OrderRow, itemRows: OrderItemRow[]): Order {
     shippingCity: row.shipping_city,
     ...(row.shipping_district ? { shippingDistrict: row.shipping_district } : {}),
     ...(row.shipping_postal_code ? { shippingPostalCode: row.shipping_postal_code } : {}),
+    ...(row.billing_address
+      ? {
+          billingContactName: row.billing_contact_name ?? undefined,
+          billingAddress: row.billing_address,
+          billingCity: row.billing_city ?? undefined,
+          billingDistrict: row.billing_district ?? undefined,
+        }
+      : {}),
     ...(row.notes ? { notes: row.notes } : {}),
     paymentMethod: row.payment_method,
     paymentStatus: row.payment_status,
@@ -363,6 +381,7 @@ function hydrateOrderRow(row: OrderRow, itemRows: OrderItemRow[]): Order {
     ...(row.refund_amount !== null && row.refund_amount !== undefined
       ? { refundAmount: Number(row.refund_amount) }
       : {}),
+    ...(row.delivered_at ? { deliveredAt: row.delivered_at } : {}),
     ...(row.refunded_at ? { refundedAt: row.refunded_at } : {}),
     ...(row.refund_reason ? { refundReason: row.refund_reason } : {}),
     ...(row.paytr_reference_no ? { paytrReferenceNo: row.paytr_reference_no } : {}),
@@ -505,6 +524,122 @@ export async function persistProductsCatalog(
   await db.batch(stmts);
 }
 
+export interface StockDelta {
+  productId: string;
+  color: string;
+  size: string;
+  delta: number;
+}
+
+// "color\0size" keys for every tracked stock cell of a product; top-level sizes use an empty color.
+function stockKeySet(product: StoreProduct): Set<string> {
+  const keys = new Set<string>();
+  for (const sizeKey of Object.keys(product.sizeStocks || {})) {
+    const size = sizeKey.trim();
+    if (size) keys.add(`\u0000${size}`);
+  }
+  for (const variant of product.colorVariants || []) {
+    const colorKey = String(variant.color || "").trim().toLowerCase();
+    for (const sizeKey of Object.keys(variant.sizeStocks || {})) {
+      const size = sizeKey.trim();
+      if (size) keys.add(`${colorKey}\u0000${size}`);
+    }
+  }
+  return keys;
+}
+
+// Admin catalog saves never write absolute stock: the editor's copy can be stale. Stock moves only by the deltas the
+// admin changed, applied in SQL, so a deduction that lands meanwhile is not overwritten. Other fields are upserted.
+export async function saveAdminProductsCatalog(
+  products: StoreProduct[],
+  stockDeltas: StockDelta[]
+): Promise<StoredCatalogResult> {
+  const db = await getD1Database();
+  const now = new Date().toISOString();
+  const wantedKeys = new Map(products.map((p) => [p.id, stockKeySet(p)]));
+
+  for (const d of stockDeltas) {
+    const colorKey = String(d.color || "").trim().toLowerCase();
+    const sizeKey = String(d.size || "").trim();
+    if (!wantedKeys.get(d.productId)?.has(`${colorKey}\u0000${sizeKey}`)) {
+      throw new Error("STOCK_DELTA_UNKNOWN_KEY");
+    }
+  }
+
+  const stmts: D1PreparedStatement[] = [];
+  const existing = await db
+    .prepare("SELECT id FROM products WHERE boutique_id = ?")
+    .bind(DEFAULT_BOUTIQUE_ID)
+    .all<{ id: string }>();
+  for (const row of existing.results || []) {
+    if (wantedKeys.has(row.id)) continue;
+    stmts.push(
+      db.prepare("DELETE FROM product_stock WHERE product_id = ?").bind(row.id),
+      db.prepare("DELETE FROM products WHERE id = ? AND boutique_id = ?").bind(row.id, DEFAULT_BOUTIQUE_ID)
+    );
+  }
+
+  // Stock cells for sizes the editor removed are dropped. Cells that are still listed keep their live stock.
+  const stockRes = await db
+    .prepare("SELECT product_id, color_key, size_key FROM product_stock")
+    .all<{ product_id: string; color_key: string; size_key: string }>();
+  for (const row of stockRes.results || []) {
+    const wanted = wantedKeys.get(row.product_id);
+    if (wanted && !wanted.has(`${row.color_key}\u0000${row.size_key}`)) {
+      stmts.push(
+        db
+          .prepare("DELETE FROM product_stock WHERE product_id = ? AND color_key = ? AND size_key = ?")
+          .bind(row.product_id, row.color_key, row.size_key)
+      );
+    }
+  }
+
+  products.forEach((product, idx) => {
+    stmts.push(...buildProductRow(product, idx, now, db, false));
+  });
+
+  for (const d of stockDeltas) {
+    const delta = Math.trunc(Number(d.delta));
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO product_stock (product_id, color_key, size_key, stock, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(product_id, color_key, size_key) DO UPDATE SET
+             stock = MAX(0, product_stock.stock + ?),
+             updated_at = ?`
+        )
+        .bind(
+          d.productId,
+          String(d.color || "").trim().toLowerCase(),
+          String(d.size || "").trim(),
+          Math.max(0, delta),
+          now,
+          delta,
+          now
+        )
+    );
+  }
+
+  stmts.push(
+    db
+      .prepare(
+        `INSERT INTO boutique_settings (id, settings_json, customized, updated_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           settings_json = excluded.settings_json,
+           customized = 1,
+           updated_at = excluded.updated_at`
+      )
+      .bind(CATALOG_META_ID, JSON.stringify({ count: products.length }), now)
+  );
+
+  await db.batch(stmts);
+  // Rebuilds the cached JSON stock and in_stock flag from the rows; the admin's explicit in_stock is kept.
+  await syncProductStockCache(db, [...wantedKeys.keys()], now, false);
+  return loadProductsCatalogWithMeta();
+}
+
 export async function deleteSingleProductById(id: string): Promise<number> {
   const db = await getD1Database();
   const current = await loadProductsCatalogWithMeta();
@@ -629,34 +764,15 @@ export async function loadAllOrders(): Promise<Order[]> {
   return all;
 }
 
-export async function loadOrdersForCustomer(
-  email?: string,
-  phones: string[] = []
-): Promise<Order[]> {
+// Account order lists use the verified account id only; phone numbers are never an ownership key.
+export async function loadOrdersForCustomer(customerId: string): Promise<Order[]> {
   const db = await getD1Database();
-  const normEmail = String(email || "").trim().toLowerCase();
-  const phoneDigitsList = Array.from(
-    new Set(phones.map((p) => normalizePhoneDigits(p)).filter((d) => d.length === 10))
-  );
-
-  if (!normEmail && phoneDigitsList.length === 0) return [];
-
-  const clauses: string[] = [];
-  const params: unknown[] = [];
-
-  if (normEmail) {
-    clauses.push("LOWER(customer_email) = ?");
-    params.push(normEmail);
-  }
-  if (phoneDigitsList.length > 0) {
-    const ph = phoneDigitsList.map(() => "?").join(",");
-    clauses.push(`customer_phone_digits IN (${ph})`);
-    params.push(...phoneDigitsList);
-  }
+  const cleanId = String(customerId || "").trim();
+  if (!cleanId) return [];
 
   const ordersRes = await db
-    .prepare(`SELECT * FROM orders WHERE ${clauses.join(" OR ")} ORDER BY created_at DESC LIMIT 200`)
-    .bind(...params)
+    .prepare("SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT 200")
+    .bind(cleanId)
     .all<OrderRow>();
 
   const orderRows = ordersRes.results || [];
@@ -692,8 +808,9 @@ export async function saveOrderRecord(order: Order): Promise<void> {
           shipping_district, shipping_postal_code, notes, payment_method, payment_status,
           order_status, total_amount, shipping_fee, discount_amount, coupon_code,
           tracking_number, stock_deducted, refund_amount, refunded_at, refund_reason,
-          paytr_reference_no, return_request_json, anonymized_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          paytr_reference_no, return_request_json, anonymized_at, delivered_at, created_at, updated_at, customer_id,
+          billing_contact_name, billing_address, billing_city, billing_district
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(order_number) DO UPDATE SET
           customer_name = excluded.customer_name,
           customer_email = excluded.customer_email,
@@ -720,6 +837,11 @@ export async function saveOrderRecord(order: Order): Promise<void> {
           paytr_reference_no = excluded.paytr_reference_no,
           return_request_json = excluded.return_request_json,
           anonymized_at = excluded.anonymized_at,
+          delivered_at = excluded.delivered_at,
+          billing_contact_name = excluded.billing_contact_name,
+          billing_address = excluded.billing_address,
+          billing_city = excluded.billing_city,
+          billing_district = excluded.billing_district,
           updated_at = excluded.updated_at`
       )
       .bind(
@@ -753,8 +875,15 @@ export async function saveOrderRecord(order: Order): Promise<void> {
         order.paytrReferenceNo ?? null,
         order.returnRequest ? JSON.stringify(order.returnRequest) : null,
         order.anonymizedAt ?? null,
+        order.deliveredAt ?? null,
         order.createdAt || now,
-        now
+        now,
+        // Not in the ON CONFLICT update list: an existing order keeps the account it was placed with.
+        order.customerId ?? null,
+        order.billingContactName ?? null,
+        order.billingAddress ?? null,
+        order.billingCity ?? null,
+        order.billingDistrict ?? null
       ),
     db.prepare("DELETE FROM order_items WHERE order_id = ?").bind(order.id),
   ];
@@ -879,6 +1008,67 @@ export function applyStockDeduction(
   return { products: nextProducts, changed };
 }
 
+// Only tracked variants hold stock. A product without size stock is sold without a stock check.
+function isStockTrackedProduct(product: StoreProduct): boolean {
+  return (
+    Object.keys(product.sizeStocks || {}).length > 0 ||
+    Boolean(product.colorVariants?.some((v) => Object.keys(v.sizeStocks || {}).length > 0))
+  );
+}
+
+function resolveVariantColorKey(product: StoreProduct, colorKey: string, sizeKey: string): string {
+  const hasVariantStock =
+    colorKey.length > 0 &&
+    Array.isArray(product.colorVariants) &&
+    product.colorVariants.some(
+      (v) => v.color.trim().toLowerCase() === colorKey && v.sizeStocks?.[sizeKey] !== undefined
+    );
+  return hasVariantStock ? colorKey : "";
+}
+
+// Rebuilds the cached JSON stock fields and in_stock flag from the authoritative product_stock rows.
+async function syncProductStockCache(
+  db: D1Database,
+  productIds: string[],
+  now: string,
+  reopenWhenStocked: boolean
+): Promise<void> {
+  if (productIds.length === 0) return;
+  const refreshedCatalog = await loadCurrentProductsCatalog();
+  const syncStmts: D1PreparedStatement[] = [];
+  for (const product of refreshedCatalog) {
+    if (!productIds.includes(product.id)) continue;
+    const stillHasStock = hasAnyRemainingTrackedStock(product);
+    const nextInStock = stillHasStock === false
+      ? false
+      : reopenWhenStocked && stillHasStock === true
+        ? true
+        : product.inStock !== false;
+    syncStmts.push(
+      db
+        .prepare(
+          `UPDATE products
+           SET color_variants_json = ?, size_stocks_json = ?, in_stock = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(
+          product.colorVariants ? JSON.stringify(product.colorVariants) : null,
+          product.sizeStocks ? JSON.stringify(product.sizeStocks) : null,
+          nextInStock ? 1 : 0,
+          now,
+          product.id
+        )
+    );
+  }
+  if (syncStmts.length > 0) {
+    await db.batch(syncStmts);
+  }
+}
+
+// The stock decrements and the stock_deducted claim run in one D1 batch (one transaction). Each decrement
+// requires stock_deducted = 0 and enough stock on hand, and the claim runs last. A replay or a concurrent
+// callback sees the flag and changes nothing; a failure rolls back the claim, so PayTR's retry deducts again.
+// A line that cannot be applied is not clamped to zero: it is recorded as a stock_shortfall audit entry.
 export async function deductStockForOrder(order: Order): Promise<Order> {
   if (order.stockDeducted) {
     return order;
@@ -887,25 +1077,15 @@ export async function deductStockForOrder(order: Order): Promise<Order> {
   const db = await getD1Database();
   const now = new Date().toISOString();
 
-  // Atomically claim stock_deducted = 1 in SQL so concurrent webhook callbacks never double-deduct.
   const existingOrderRow = await db
-    .prepare("SELECT id, stock_deducted FROM orders WHERE order_number = ? LIMIT 1")
+    .prepare("SELECT stock_deducted FROM orders WHERE order_number = ? LIMIT 1")
     .bind(order.orderNumber)
-    .first<{ id: string; stock_deducted: number }>();
-
-  if (existingOrderRow) {
-    if (existingOrderRow.stock_deducted === 1) {
-      return { ...order, stockDeducted: true };
-    }
-    const claim = await db
-      .prepare(
-        "UPDATE orders SET stock_deducted = 1, updated_at = ? WHERE order_number = ? AND stock_deducted = 0"
-      )
-      .bind(now, order.orderNumber)
-      .run();
-    if ((claim.meta.changes ?? 0) === 0) {
-      return { ...order, stockDeducted: true };
-    }
+    .first<{ stock_deducted: number }>();
+  if (!existingOrderRow) {
+    throw new Error("ORDER_NOT_FOUND_FOR_STOCK");
+  }
+  if (existingOrderRow.stock_deducted === 1) {
+    return { ...order, stockDeducted: true };
   }
 
   // Ensure catalog rows exist in D1 before atomic stock updates if catalog was still uncustomized.
@@ -915,8 +1095,7 @@ export async function deductStockForOrder(order: Order): Promise<Order> {
   }
 
   const currentCatalog = await loadCurrentProductsCatalog();
-  const atomicStockStmts: D1PreparedStatement[] = [];
-  const affectedProductIds = new Set<string>();
+  const lines: Array<{ stmt: D1PreparedStatement | null; label: string; productId: string }> = [];
 
   for (const item of order.items || []) {
     const qty = Math.max(1, Number(item.quantity) || 1);
@@ -927,64 +1106,305 @@ export async function deductStockForOrder(order: Order): Promise<Order> {
     const product =
       currentCatalog.find((p) => p.id === item.productId) ||
       currentCatalog.find((p) => p.title === item.productTitle);
-    if (!product) continue;
+    if (product && !isStockTrackedProduct(product)) continue;
 
-    affectedProductIds.add(product.id);
-    const hasVariantStock =
-      colorKey.length > 0 &&
-      Array.isArray(product.colorVariants) &&
-      product.colorVariants.some(
-        (v) => v.color.trim().toLowerCase() === colorKey && v.sizeStocks?.[sizeKey] !== undefined
-      );
+    const label = `${item.productId}|${item.color || ""}|${sizeKey}|${qty}`;
+    if (!product) {
+      lines.push({ stmt: null, label, productId: item.productId });
+      continue;
+    }
 
-    const targetColorKey = hasVariantStock ? colorKey : "";
-    atomicStockStmts.push(
-      db
+    lines.push({
+      stmt: db
         .prepare(
           `UPDATE product_stock
-           SET stock = CASE WHEN stock >= ? THEN stock - ? ELSE 0 END,
-               updated_at = ?
-           WHERE product_id = ? AND color_key = ? AND size_key = ?`
+           SET stock = stock - ?, updated_at = ?
+           WHERE product_id = ? AND color_key = ? AND size_key = ? AND stock >= ?
+             AND (SELECT stock_deducted FROM orders WHERE order_number = ?) = 0`
         )
-        .bind(qty, qty, now, product.id, targetColorKey, sizeKey)
-    );
+        .bind(qty, now, product.id, resolveVariantColorKey(product, colorKey, sizeKey), sizeKey, qty, order.orderNumber),
+      label,
+      productId: product.id,
+    });
   }
 
-  if (atomicStockStmts.length > 0) {
-    await db.batch(atomicStockStmts);
+  const claimStmt = db
+    .prepare("UPDATE orders SET stock_deducted = 1, updated_at = ? WHERE order_number = ? AND stock_deducted = 0")
+    .bind(now, order.orderNumber);
+  const statements = [...lines.flatMap((line) => (line.stmt ? [line.stmt] : [])), claimStmt];
+  const results = await db.batch(statements);
 
-    // Sync cached JSON fields and in_stock flag on affected products from authoritative product_stock rows.
-    const refreshedCatalog = await loadCurrentProductsCatalog();
-    const syncStmts: D1PreparedStatement[] = [];
-    for (const product of refreshedCatalog) {
-      if (!affectedProductIds.has(product.id)) continue;
-      const stillHasStock = hasAnyRemainingTrackedStock(product);
-      const nextInStock = stillHasStock === false ? false : product.inStock !== false;
-      syncStmts.push(
-        db
-          .prepare(
-            `UPDATE products
-             SET color_variants_json = ?, size_stocks_json = ?, in_stock = ?, updated_at = ?
-             WHERE id = ?`
-          )
-          .bind(
-            product.colorVariants ? JSON.stringify(product.colorVariants) : null,
-            product.sizeStocks ? JSON.stringify(product.sizeStocks) : null,
-            nextInStock ? 1 : 0,
-            now,
-            product.id
-          )
-      );
-    }
-    if (syncStmts.length > 0) {
-      await db.batch(syncStmts);
-    }
+  const claimed = (results[results.length - 1]?.meta.changes ?? 0) > 0;
+  if (!claimed) {
+    return { ...order, stockDeducted: true };
   }
+
+  let resultIndex = 0;
+  const shortfalls: string[] = [];
+  const affectedProductIds = new Set<string>();
+  for (const line of lines) {
+    if (!line.stmt) {
+      shortfalls.push(line.label);
+      continue;
+    }
+    affectedProductIds.add(line.productId);
+    if ((results[resultIndex]?.meta.changes ?? 0) === 0) {
+      shortfalls.push(line.label);
+    }
+    resultIndex += 1;
+  }
+
+  // shortcut: the shortfall rows are written after the stock batch, so a D1 failure in between loses the flag; upgrade by writing them inside the batch.
+  for (const detail of shortfalls) {
+    await recordPaymentAudit({ kind: "stock_shortfall", merchantOid: order.orderNumber, detail });
+  }
+
+  await syncProductStockCache(db, [...affectedProductIds], now, false);
 
   return {
     ...order,
     stockDeducted: true,
   };
+}
+
+// Puts units back on the shelf for returned or cancelled items. Only tracked variants are touched.
+export async function restockOrderItems(order: Order, itemIds?: string[]): Promise<void> {
+  const db = await getD1Database();
+  const now = new Date().toISOString();
+  const currentCatalog = await loadCurrentProductsCatalog();
+  const statements: D1PreparedStatement[] = [];
+  const affectedProductIds = new Set<string>();
+
+  for (const item of order.items || []) {
+    if (itemIds && !itemIds.includes(item.id)) continue;
+    const qty = Math.max(1, Number(item.quantity) || 1);
+    const sizeKey = String(item.size || "").trim();
+    const colorKey = String(item.color || "").trim().toLowerCase();
+    if (!sizeKey) continue;
+
+    const product =
+      currentCatalog.find((p) => p.id === item.productId) ||
+      currentCatalog.find((p) => p.title === item.productTitle);
+    if (!product || !isStockTrackedProduct(product)) continue;
+
+    statements.push(
+      db
+        .prepare(
+          `UPDATE product_stock SET stock = stock + ?, updated_at = ?
+           WHERE product_id = ? AND color_key = ? AND size_key = ?`
+        )
+        .bind(qty, now, product.id, resolveVariantColorKey(product, colorKey, sizeKey), sizeKey)
+    );
+    affectedProductIds.add(product.id);
+  }
+
+  if (statements.length === 0) return;
+  await db.batch(statements);
+  await syncProductStockCache(db, [...affectedProductIds], now, true);
+}
+
+export interface PaymentAuditEntry {
+  kind:
+    | "callback_unknown_order"
+    | "callback_amount_mismatch"
+    | "callback_after_final_state"
+    | "stock_shortfall"
+    | "refund_stale_order"
+    | "refund_unknown_outcome";
+  merchantOid: string;
+  status?: string;
+  totalAmount?: string;
+  paymentAmount?: string;
+  detail?: string;
+}
+
+// Keeps a record of PayTR notifications and money movements that need reconciliation. Repeats are stored once.
+export async function recordPaymentAudit(entry: PaymentAuditEntry): Promise<void> {
+  const db = await getD1Database();
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO payment_audit
+         (id, kind, merchant_oid, status, total_amount, payment_amount, detail, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      crypto.randomUUID(),
+      entry.kind,
+      entry.merchantOid,
+      entry.status ?? "",
+      entry.totalAmount ?? "",
+      entry.paymentAmount ?? "",
+      entry.detail ?? "",
+      new Date().toISOString()
+    )
+    .run();
+}
+
+// Moves an order out of 'pending' only while it is still in the status the caller read. False means a lost race.
+export async function transitionPendingOrderPayment(
+  orderNumber: string,
+  next: { paymentStatus: PaymentStatus; orderStatus: OrderStatus }
+): Promise<boolean> {
+  const db = await getD1Database();
+  const res = await db
+    .prepare(
+      `UPDATE orders SET payment_status = ?, order_status = ?, updated_at = ?
+       WHERE order_number = ? AND payment_status = 'pending'`
+    )
+    .bind(next.paymentStatus, next.orderStatus, new Date().toISOString(), orderNumber)
+    .run();
+  return (res.meta.changes ?? 0) > 0;
+}
+
+// Admin status edits write only the columns they change. The payment status is written only while it still equals
+// the value the admin read, so a PayTR callback that lands meanwhile is not reverted. False means a lost race.
+export async function applyAdminOrderUpdate(
+  order: Order,
+  expectedPaymentStatus: PaymentStatus,
+  restockOnCancel: boolean
+): Promise<boolean> {
+  const db = await getD1Database();
+  const res = await db
+    .prepare(
+      `UPDATE orders
+       SET payment_status = ?, order_status = ?, tracking_number = ?,
+           delivered_at = COALESCE(delivered_at, ?),
+           stock_deducted = CASE WHEN ? = 1 THEN 0 ELSE stock_deducted END,
+           updated_at = ?
+       WHERE order_number = ? AND payment_status = ?`
+    )
+    .bind(
+      order.paymentStatus,
+      order.orderStatus,
+      order.trackingNumber ?? null,
+      order.deliveredAt ?? null,
+      restockOnCancel ? 1 : 0,
+      new Date().toISOString(),
+      order.orderNumber,
+      expectedPaymentStatus
+    )
+    .run();
+  return (res.meta.changes ?? 0) > 0;
+}
+
+// Paid or refunded orders that carry this coupon code, split by the customer who ordered (account id or email).
+// shortcut: checkouts still in flight are not counted, so concurrent orders can pass maxUses together; upgrade to a reservation row when limits are tight.
+export async function countCouponRedemptions(
+  couponCode: string,
+  identity: { customerId?: string; email?: string }
+): Promise<{ total: number; forCustomer: number }> {
+  const code = String(couponCode || "").trim().toUpperCase();
+  if (!code) return { total: 0, forCustomer: 0 };
+  const customerId = String(identity.customerId || "").trim();
+  const email = String(identity.email || "").trim().toLowerCase();
+
+  const db = await getD1Database();
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(CASE WHEN (? != '' AND customer_id = ?) OR (? != '' AND LOWER(customer_email) = ?)
+                                THEN 1 ELSE 0 END), 0) AS mine
+       FROM orders
+       WHERE coupon_code = ? AND payment_status IN ('paid', 'refunded')`
+    )
+    .bind(customerId, customerId, email, email, code)
+    .first<{ total: number; mine: number }>();
+  return { total: Number(row?.total) || 0, forCustomer: Number(row?.mine) || 0 };
+}
+
+// A refund is claimed by inserting a 'pending' row. The partial unique index allows one pending refund per order,
+// so a second request for the same order cannot start PayTR's refund while the first is still open.
+export async function claimPaytrRefund(orderNumber: string, requestedAmount: number): Promise<string | null> {
+  const db = await getD1Database();
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const res = await db
+    .prepare(
+      `INSERT INTO payment_refunds (id, order_number, requested_amount, status, paytr_reference_no, created_at, updated_at)
+       SELECT ?, ?, ?, 'pending', NULL, ?, ?
+       WHERE NOT EXISTS (SELECT 1 FROM payment_refunds WHERE order_number = ? AND status = 'pending')`
+    )
+    .bind(id, orderNumber, requestedAmount, now, now, orderNumber)
+    .run();
+  return (res.meta.changes ?? 0) > 0 ? id : null;
+}
+
+// A 'pending' claim is left in place when PayTR's outcome is unknown, so nobody refunds again before it is checked.
+export async function settlePaytrRefund(
+  id: string,
+  status: "succeeded" | "failed",
+  referenceNo?: string | null
+): Promise<void> {
+  const db = await getD1Database();
+  await db
+    .prepare("UPDATE payment_refunds SET status = ?, paytr_reference_no = ?, updated_at = ? WHERE id = ?")
+    .bind(status, referenceNo ?? null, new Date().toISOString(), id)
+    .run();
+}
+
+export interface RefundOutcomePatch {
+  orderStatus: OrderStatus;
+  refundAmount: number;
+  refundedAt: string;
+  refundReason: string;
+  paytrReferenceNo: string | null;
+  returnRequest?: ReturnRequest;
+  stockDeducted: boolean;
+}
+
+// Writes only the refund columns, and only while refund_amount still equals the value the refund was calculated from.
+export async function applyRefundOutcome(
+  orderNumber: string,
+  previousRefundAmount: number,
+  patch: RefundOutcomePatch
+): Promise<boolean> {
+  const db = await getD1Database();
+  const res = await db
+    .prepare(
+      `UPDATE orders
+       SET payment_status = 'refunded', order_status = ?, refund_amount = ?, refunded_at = ?,
+           refund_reason = ?, paytr_reference_no = ?, return_request_json = ?, stock_deducted = ?, updated_at = ?
+       WHERE order_number = ? AND COALESCE(refund_amount, 0) = ?`
+    )
+    .bind(
+      patch.orderStatus,
+      patch.refundAmount,
+      patch.refundedAt,
+      patch.refundReason,
+      patch.paytrReferenceNo,
+      patch.returnRequest ? JSON.stringify(patch.returnRequest) : null,
+      patch.stockDeducted ? 1 : 0,
+      new Date().toISOString(),
+      orderNumber,
+      previousRefundAmount
+    )
+    .run();
+  return (res.meta.changes ?? 0) > 0;
+}
+
+// Writes only return_request_json, and only while the payment status and the stored request still match what was read.
+export async function applyReturnRequestUpdate(
+  orderNumber: string,
+  expectedPaymentStatus: PaymentStatus,
+  expectedReturnRequest: ReturnRequest | undefined,
+  returnRequest: ReturnRequest
+): Promise<boolean> {
+  const db = await getD1Database();
+  const res = await db
+    .prepare(
+      `UPDATE orders
+       SET return_request_json = ?, updated_at = ?
+       WHERE order_number = ? AND payment_status = ? AND COALESCE(return_request_json, '') = ?`
+    )
+    .bind(
+      JSON.stringify(returnRequest),
+      new Date().toISOString(),
+      orderNumber,
+      expectedPaymentStatus,
+      expectedReturnRequest ? JSON.stringify(expectedReturnRequest) : ""
+    )
+    .run();
+  return (res.meta.changes ?? 0) > 0;
 }
 
 export async function hasCustomerPreviousPaidOrders(
@@ -1021,27 +1441,14 @@ export async function hasCustomerPreviousPaidOrders(
   return Boolean(row?.found === 1);
 }
 
-export async function anonymizeCustomerOrders(email: string, phones?: string[]): Promise<number> {
-  const db = await getD1Database();
+// Touches only the deleting account's orders: linked by customer id, or unlinked guest orders under its own verified email.
+// Errors propagate so the caller can report a failed deletion.
+export async function anonymizeCustomerOrders(customerId: string, email: string): Promise<number> {
+  const cleanId = String(customerId || "").trim();
   const normEmail = String(email || "").trim().toLowerCase();
-  const normPhones = Array.from(
-    new Set((phones || []).map((p) => normalizePhoneDigits(p)).filter((d) => d.length === 10))
-  );
-  if (!normEmail && normPhones.length === 0) return 0;
+  if (!cleanId || !normEmail) throw new Error("ANONYMIZE_OWNER_REQUIRED");
 
-  const matchClauses: string[] = [];
-  const params: unknown[] = [];
-
-  if (normEmail) {
-    matchClauses.push("LOWER(customer_email) = ?");
-    params.push(normEmail);
-  }
-  if (normPhones.length > 0) {
-    const ph = normPhones.map(() => "?").join(",");
-    matchClauses.push(`customer_phone_digits IN (${ph})`);
-    params.push(...normPhones);
-  }
-
+  const db = await getD1Database();
   const now = new Date().toISOString();
   const res = await db
     .prepare(
@@ -1050,15 +1457,23 @@ export async function anonymizeCustomerOrders(email: string, phones?: string[]):
            customer_email = 'anonim@silindi.invalid',
            customer_phone = '0000000000',
            customer_phone_digits = '',
+           customer_id = NULL,
            shipping_address = 'KVKK kapsamında anonimleştirildi',
            shipping_city = '-',
            shipping_district = '-',
+           shipping_postal_code = NULL,
+           notes = NULL,
+           return_request_json = NULL,
            encrypted_identity_number = NULL,
+           billing_contact_name = NULL,
+           billing_address = NULL,
+           billing_city = NULL,
+           billing_district = NULL,
            anonymized_at = ?,
            updated_at = ?
-       WHERE ${matchClauses.join(" OR ")}`
+       WHERE customer_id = ? OR (customer_id IS NULL AND LOWER(customer_email) = ?)`
     )
-    .bind(now, now, ...params)
+    .bind(now, now, cleanId, normEmail)
     .run();
 
   return Number(res.meta.changes ?? 0);

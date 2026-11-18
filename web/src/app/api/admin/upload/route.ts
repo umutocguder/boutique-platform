@@ -7,15 +7,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin-request";
 import {
+  MAX_MEDIA_BYTES,
+  MAX_MEDIA_REQUEST_BYTES,
   normalizeMediaFolder,
   parseDataUrlImage,
   resolveAllowedImageMime,
   storeMediaObject,
 } from "@/lib/media-store";
 
+const SIZE_MESSAGE = "Görsel boyutu 0 ile 5 MB arasında olmalıdır.";
+
 export async function POST(request: NextRequest) {
   if (!(await isAdminRequest(request))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // Oversized bodies are refused from the declared length, before the body is read into memory.
+  if (Number(request.headers.get("content-length") || 0) > MAX_MEDIA_REQUEST_BYTES) {
+    return NextResponse.json({ success: false, error: SIZE_MESSAGE }, { status: 413 });
   }
 
   try {
@@ -28,6 +37,9 @@ export async function POST(request: NextRequest) {
 
       if (!(file instanceof File)) {
         return NextResponse.json({ error: "Görsel dosyası gereklidir." }, { status: 400 });
+      }
+      if (file.size > MAX_MEDIA_BYTES) {
+        return NextResponse.json({ success: false, error: SIZE_MESSAGE }, { status: 400 });
       }
 
       const { contentType: mime, extension } = resolveAllowedImageMime(file.type);
@@ -50,21 +62,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, ...stored });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Görsel yüklenemedi.";
-    const isClientError =
-      message === "INVALID_IMAGE_DATA_URL" ||
-      message === "UNSUPPORTED_IMAGE_TYPE" ||
-      message === "IMAGE_SIZE_OUT_OF_RANGE";
+    const clientMessages: Record<string, string> = {
+      INVALID_IMAGE_DATA_URL: "Geçersiz görsel verisi.",
+      UNSUPPORTED_IMAGE_TYPE: "Desteklenmeyen dosya türü. Yalnızca JPEG, PNG, WebP veya GIF yüklenebilir.",
+      IMAGE_SIZE_OUT_OF_RANGE: SIZE_MESSAGE,
+    };
 
-    const friendlyMessage =
-      message === "UNSUPPORTED_IMAGE_TYPE"
-        ? "Desteklenmeyen dosya türü. Yalnızca JPEG, PNG, WebP veya GIF yüklenebilir."
-        : message === "IMAGE_SIZE_OUT_OF_RANGE"
-          ? "Görsel boyutu 0 ile 5 MB arasında olmalıdır."
-          : message;
-
-    return NextResponse.json(
-      { success: false, error: friendlyMessage },
-      { status: isClientError ? 400 : 500 }
-    );
+    if (clientMessages[message]) {
+      return NextResponse.json({ success: false, error: clientMessages[message] }, { status: 400 });
+    }
+    // Storage and configuration errors are logged here and not shown to the caller.
+    console.error("[upload] image upload failed", err);
+    return NextResponse.json({ success: false, error: "Görsel yüklenemedi." }, { status: 500 });
   }
 }

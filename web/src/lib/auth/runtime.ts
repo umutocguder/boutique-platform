@@ -10,17 +10,25 @@ import {
   getEnv,
   isProductionEnvironment,
   resolveCustomerMasterSecret,
+  resolvePiiEncryptionSecret,
 } from "../runtime-env.ts";
 import { D1AuthStore } from "./d1-store.ts";
+import { getRequestIp } from "./request-ip.ts";
 import { ProductionMailer } from "./mailer.ts";
 import { createAuthService } from "./service.ts";
 import type { AuthService } from "./service.ts";
 import type { AuthResult } from "./types.ts";
 
+export { getRequestIp };
+
 export const CUSTOMER_SESSION_COOKIE = "mb_customer_session";
 
 export function resolveMasterSecret(): string {
   return resolveCustomerMasterSecret();
+}
+
+export function resolvePiiSecret(): string {
+  return resolvePiiEncryptionSecret();
 }
 
 export function getAuthService(): AuthService {
@@ -30,25 +38,13 @@ export function getAuthService(): AuthService {
     store,
     mailer,
     masterSecret: resolveMasterSecret(),
+    piiSecret: resolvePiiSecret(),
     requireCaptcha: true,
     autoVerifyOnRegister: false,
-    onAccountAnonymized: async (email, phones) => {
-      await anonymizeCustomerOrders(email, phones);
+    onAccountAnonymized: async (customerId, email) => {
+      await anonymizeCustomerOrders(customerId, email);
     },
   });
-}
-
-export function getRequestIp(request: NextRequest): string {
-  const cfIp = request.headers.get("cf-connecting-ip");
-  if (cfIp && cfIp.trim()) {
-    return cfIp.trim();
-  }
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip") || "127.0.0.1";
 }
 
 export function getSessionTokenFromRequest(request: NextRequest): string | undefined {
@@ -65,7 +61,11 @@ export async function toNextResponse(
   result: AuthResult,
   _previewEmail?: unknown
 ): Promise<NextResponse> {
-  const response = NextResponse.json(result.body, { status: result.status });
+  // Auth bodies carry personal data (profile, addresses), so caches and shared proxies must not store them.
+  const response = NextResponse.json(result.body, {
+    status: result.status,
+    headers: { "Cache-Control": "no-store, private" },
+  });
   const secureCookie = isProductionEnvironment();
 
   if (result.session) {

@@ -7,7 +7,7 @@
 import type { CustomerAddress } from "../../types/index.ts";
 import { getD1Database } from "../runtime-env.ts";
 import { randomId } from "./crypto.ts";
-import { EmailTakenError } from "./types.ts";
+import { EmailTakenError, throttleLockMs } from "./types.ts";
 import type {
   AuditEntry,
   AuthStore,
@@ -351,43 +351,33 @@ export class D1AuthStore implements AuthStore {
     const now = Date.now();
     const windowCutoff = now - windowSeconds * 1000;
 
-    const existing = await db
-      .prepare("SELECT failures, window_started_at, locked_until FROM throttles WHERE key = ? LIMIT 1")
-      .bind(key)
-      .first<ThrottleRow>();
-
-    let failures = 1;
-    let windowStartedAt = now;
-    let lockedUntil: number | null = null;
-
-    if (existing) {
-      const existingLock = existing.locked_until !== null ? Number(existing.locked_until) : null;
-      if (Number(existing.window_started_at) >= windowCutoff) {
-        failures = Number(existing.failures) + 1;
-        windowStartedAt = Number(existing.window_started_at);
-        lockedUntil = existingLock;
-      } else {
-        failures = 1;
-        windowStartedAt = now;
-        lockedUntil = existingLock && existingLock > now ? existingLock : null;
-      }
-    }
-
-    if (failures >= maxFailures) {
-      lockedUntil = now + lockSeconds * 1000;
-    }
-
+    // The counter is bumped in one UPDATE, so parallel requests each get their own failure number.
     await db
-      .prepare(
-        `INSERT INTO throttles (key, failures, window_started_at, locked_until)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET
-           failures = excluded.failures,
-           window_started_at = excluded.window_started_at,
-           locked_until = excluded.locked_until`
-      )
-      .bind(key, failures, windowStartedAt, lockedUntil)
+      .prepare("INSERT OR IGNORE INTO throttles (key, failures, window_started_at, locked_until) VALUES (?, 0, 0, NULL)")
+      .bind(key)
       .run();
+    const row = await db
+      .prepare(
+        `UPDATE throttles
+         SET failures = CASE WHEN window_started_at >= ? THEN failures + 1 ELSE 1 END,
+             window_started_at = CASE WHEN window_started_at >= ? THEN window_started_at ELSE ? END
+         WHERE key = ?
+         RETURNING failures, locked_until`
+      )
+      .bind(windowCutoff, windowCutoff, now, key)
+      .first<{ failures: number; locked_until: number | null }>();
+
+    const failures = Number(row?.failures ?? 1);
+    let lockedUntil = row?.locked_until != null ? Number(row.locked_until) : null;
+    if (failures >= maxFailures) {
+      const candidate = now + throttleLockMs(failures, maxFailures, windowSeconds, lockSeconds);
+      // Only ever extend a lock, so a slower concurrent writer cannot shorten it.
+      await db
+        .prepare("UPDATE throttles SET locked_until = ? WHERE key = ? AND (locked_until IS NULL OR locked_until < ?)")
+        .bind(candidate, key, candidate)
+        .run();
+      lockedUntil = Math.max(lockedUntil ?? 0, candidate);
+    }
 
     return { failures, lockedUntil };
   }
@@ -399,6 +389,8 @@ export class D1AuthStore implements AuthStore {
 
   async markCaptchaUsed(nonce: string, expiresAt: number): Promise<boolean> {
     const db = await getD1Database();
+    // Drop expired nonces so the table stays bounded by the challenge TTL.
+    await db.prepare("DELETE FROM captcha_used WHERE expires_at < ?").bind(Date.now()).run();
     const res = await db
       .prepare("INSERT OR IGNORE INTO captcha_used (nonce, expires_at) VALUES (?, ?)")
       .bind(nonce, expiresAt)
@@ -499,6 +491,15 @@ export class D1AuthStore implements AuthStore {
       .bind(now, id)
       .first<{ token_version: number }>();
     return Number(row?.token_version ?? 0);
+  }
+
+  // Re-stores the same password under the current hash format; does not bump tokenVersion, so sessions stay valid.
+  async upgradeAdminPasswordHash(id: string, passwordHash: string, passwordSalt: string): Promise<void> {
+    const db = await getD1Database();
+    await db
+      .prepare("UPDATE admin_users SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?")
+      .bind(passwordHash, passwordSalt, new Date().toISOString(), id)
+      .run();
   }
 
   async updateAdminPassword(

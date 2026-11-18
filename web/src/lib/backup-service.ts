@@ -31,7 +31,14 @@ export interface BackupMetadata {
   latestBackupFile: string;
 }
 
-export function createBoutiqueBackup(customProducts = null, customSettings = null): BackupMetadata {
+// The backup directory is a parameter so tests can write to a temporary folder instead of the tracked backups.
+export function createBoutiqueBackup(
+  customProducts = null,
+  customSettings = null,
+  backupDir: string = BACKUP_DIR
+): BackupMetadata {
+  const latestBackupPath = path.join(backupDir, path.basename(LATEST_BACKUP_PATH));
+  const checksumLogPath = path.join(backupDir, path.basename(CHECKSUM_LOG_PATH));
   const products = customProducts || DEFAULT_STORE_PRODUCTS;
   const settings = customSettings || DEFAULT_BOUTIQUE_SETTINGS;
 
@@ -45,16 +52,16 @@ export function createBoutiqueBackup(customProducts = null, customSettings = nul
 
   const rawData = JSON.stringify(data, null, 2);
 
-  if (!fs.existsSync(BACKUP_DIR)) {
-    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  if (!fs.existsSync(backupDir)) {
+    fs.mkdirSync(backupDir, { recursive: true });
   }
 
   const sha256 = crypto.createHash('sha256').update(rawData).digest('hex');
   const dateStr = new Date().toISOString().replace(/[:.]/g, '-');
-  const timestampedPath = path.join(BACKUP_DIR, `boutique_backup_${dateStr}.json`);
+  const timestampedPath = path.join(backupDir, `boutique_backup_${dateStr}.json`);
 
   fs.writeFileSync(timestampedPath, rawData, 'utf-8');
-  fs.writeFileSync(LATEST_BACKUP_PATH, rawData, 'utf-8');
+  fs.writeFileSync(latestBackupPath, rawData, 'utf-8');
 
   const metadata: BackupMetadata = {
     timestamp: new Date().toISOString(),
@@ -63,13 +70,13 @@ export function createBoutiqueBackup(customProducts = null, customSettings = nul
     sha256,
     fileSize: Buffer.byteLength(rawData, 'utf-8'),
     backupFile: path.basename(timestampedPath),
-    latestBackupFile: path.basename(LATEST_BACKUP_PATH)
+    latestBackupFile: path.basename(latestBackupPath)
   };
 
   let checksumLog: BackupMetadata[] = [];
-  if (fs.existsSync(CHECKSUM_LOG_PATH)) {
+  if (fs.existsSync(checksumLogPath)) {
     try {
-      checksumLog = JSON.parse(fs.readFileSync(CHECKSUM_LOG_PATH, 'utf-8'));
+      checksumLog = JSON.parse(fs.readFileSync(checksumLogPath, 'utf-8'));
       if (!Array.isArray(checksumLog)) checksumLog = [];
     } catch {
       checksumLog = [];
@@ -78,29 +85,35 @@ export function createBoutiqueBackup(customProducts = null, customSettings = nul
 
   checksumLog.unshift(metadata);
   if (checksumLog.length > 30) checksumLog = checksumLog.slice(0, 30);
-  fs.writeFileSync(CHECKSUM_LOG_PATH, JSON.stringify(checksumLog, null, 2), 'utf-8');
+  fs.writeFileSync(checksumLogPath, JSON.stringify(checksumLog, null, 2), 'utf-8');
 
   return metadata;
 }
 
-export function verifyBoutiqueBackupIntegrity(): boolean {
-  if (!fs.existsSync(LATEST_BACKUP_PATH)) return false;
+export function verifyBoutiqueBackupIntegrity(backupDir: string = BACKUP_DIR): boolean {
+  const latestBackupPath = path.join(backupDir, path.basename(LATEST_BACKUP_PATH));
+  if (!fs.existsSync(latestBackupPath)) return false;
 
   try {
-    const raw = fs.readFileSync(LATEST_BACKUP_PATH, 'utf-8');
+    const raw = fs.readFileSync(latestBackupPath, 'utf-8');
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed.products) && parsed.products.length > 0 && !!parsed.boutique;
+    if (!(Array.isArray(parsed.products) && parsed.products.length > 0 && !!parsed.boutique)) return false;
+    // The newest checksum-log entry must describe exactly this file, so an edited or swapped backup fails.
+    const checksumLog = JSON.parse(fs.readFileSync(path.join(backupDir, path.basename(CHECKSUM_LOG_PATH)), 'utf-8'));
+    const newest = Array.isArray(checksumLog) ? checksumLog[0] : undefined;
+    return newest?.sha256 === crypto.createHash('sha256').update(raw).digest('hex');
   } catch {
     return false;
   }
 }
 
-export function restoreBoutiqueFromBackup() {
-  if (!fs.existsSync(LATEST_BACKUP_PATH)) {
+export function restoreBoutiqueFromBackup(backupDir: string = BACKUP_DIR) {
+  const latestBackupPath = path.join(backupDir, path.basename(LATEST_BACKUP_PATH));
+  if (!fs.existsSync(latestBackupPath)) {
     throw new Error('Latest backup file does not exist');
   }
 
-  const raw = fs.readFileSync(LATEST_BACKUP_PATH, 'utf-8');
+  const raw = fs.readFileSync(latestBackupPath, 'utf-8');
   const parsed = JSON.parse(raw);
 
   if (!Array.isArray(parsed.products) || parsed.products.length === 0) {

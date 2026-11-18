@@ -1,0 +1,292 @@
+/**
+ * Created by 11Hopem
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11Hopem Proprietary License.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createTestD1Database } from "../src/lib/d1/sqlite-adapter.ts";
+import { setTestD1Database } from "../src/lib/runtime-env.ts";
+import {
+  anonymizeCustomerOrders,
+  applyAdminOrderUpdate,
+  deductStockForOrder,
+  findOrderByNumber,
+  loadCurrentProductsCatalog,
+  loadProductsCatalogWithMeta,
+  saveAdminProductsCatalog,
+  saveOrderRecord,
+  transitionPendingOrderPayment,
+} from "../src/lib/order-store.ts";
+import { findInvalidCatalogProducts, findInvalidStockDeltas } from "../src/lib/catalog-validation.ts";
+import {
+  computeStockDeltas,
+  DEFAULT_BOUTIQUE_SETTINGS,
+  DEFAULT_STORE_PRODUCTS,
+  toPublicBoutiqueSettings,
+} from "../src/lib/store-service.ts";
+import type { StoreProduct } from "../src/lib/store-service.ts";
+import { verifyCartPrices } from "../src/lib/payment-service.ts";
+import { isCrossOriginCookieMutation } from "../src/lib/request-origin.ts";
+import { sniffImageMime, storeMediaObject } from "../src/lib/media-store.ts";
+import type { CartItem, Order } from "../src/types/index.ts";
+
+function makeProduct(overrides: Partial<StoreProduct> = {}): StoreProduct {
+  return {
+    id: "p1",
+    boutiqueId: "b_misbetyy",
+    title: "Test Elbise",
+    slug: "test-elbise",
+    description: "Test",
+    price: 1000,
+    category: "Elbise",
+    sizes: ["M", "L"],
+    colors: [],
+    inStock: true,
+    sizeStocks: { M: 5 },
+    ...overrides,
+  };
+}
+
+function makeOrder(overrides: Partial<Order> = {}): Order {
+  return {
+    id: "ord-1",
+    orderNumber: "MB-TEST-1",
+    boutiqueId: "b_misbetyy",
+    customerName: "Ayşe Yılmaz",
+    customerEmail: "ayse@example.com",
+    customerPhone: "0532 111 22 33",
+    shippingAddress: "Sarıyakup Mah. 1",
+    shippingCity: "Konya",
+    shippingDistrict: "Karatay",
+    paymentMethod: "credit_card",
+    paymentStatus: "pending",
+    orderStatus: "received",
+    totalAmount: 300,
+    shippingFee: 0,
+    discountAmount: 0,
+    items: [
+      {
+        id: "item-1",
+        orderId: "ord-1",
+        productId: "p1",
+        productTitle: "Test Elbise",
+        size: "M",
+        color: "",
+        unitPrice: 100,
+        quantity: 3,
+        subtotal: 300,
+      },
+    ],
+    createdAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+test("Catalog saves never overwrite live stock with a stale editor copy; only the admin's deltas move stock", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    await saveAdminProductsCatalog([makeProduct()], [{ productId: "p1", color: "", size: "M", delta: 5 }]);
+
+    // A customer buys 3 units; the stock is now 2 while the admin's editor still holds 5.
+    await saveOrderRecord(makeOrder());
+    await deductStockForOrder(makeOrder());
+    assert.equal((await loadCurrentProductsCatalog())[0].sizeStocks?.M, 2);
+
+    // The admin changes only the price. The stale stock value in the body must not be written back.
+    await saveAdminProductsCatalog([makeProduct({ price: 1200, sizeStocks: { M: 5 } })], []);
+    const afterPriceEdit = (await loadCurrentProductsCatalog())[0];
+    assert.equal(afterPriceEdit.price, 1200);
+    assert.equal(afterPriceEdit.sizeStocks?.M, 2, "live stock must survive a catalog save with a stale copy");
+
+    // A restock by two is applied relative to the live value.
+    await saveAdminProductsCatalog([makeProduct({ price: 1200, sizeStocks: { M: 4 } })], [
+      { productId: "p1", color: "", size: "M", delta: 2 },
+    ]);
+    assert.equal((await loadCurrentProductsCatalog())[0].sizeStocks?.M, 4);
+
+    // A delta for a size the product does not have is refused.
+    await assert.rejects(
+      saveAdminProductsCatalog([makeProduct()], [{ productId: "p1", color: "", size: "XL", delta: 1 }]),
+      /STOCK_DELTA_UNKNOWN_KEY/
+    );
+  } finally {
+    setTestD1Database(null);
+  }
+});
+
+test("Catalog save removes products and stock cells the editor dropped, and keeps the customized flag", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    await saveAdminProductsCatalog(
+      [makeProduct(), makeProduct({ id: "p2", slug: "p2", title: "Diğer", sizeStocks: { S: 1 } })],
+      [
+        { productId: "p1", color: "", size: "M", delta: 5 },
+        { productId: "p2", color: "", size: "S", delta: 1 },
+      ]
+    );
+    await saveAdminProductsCatalog([makeProduct({ sizeStocks: undefined, colorVariants: undefined })], []);
+
+    const { products, customized } = await loadProductsCatalogWithMeta();
+    assert.equal(customized, true);
+    assert.deepEqual(products.map((p) => p.id), ["p1"]);
+    assert.equal(products[0].sizeStocks, undefined, "a size removed from the editor leaves no stock cell");
+  } finally {
+    setTestD1Database(null);
+  }
+});
+
+test("computeStockDeltas reports only the cells the admin changed, relative to the loaded copy", () => {
+  const loaded = makeProduct({ sizeStocks: { M: 5, L: 0 } });
+  const edited = makeProduct({ sizeStocks: { M: 7, L: 0, XL: 3 } });
+  const deltas = computeStockDeltas(loaded, edited);
+  assert.deepEqual(
+    deltas.map((d) => [d.size, d.delta]).sort(),
+    [
+      ["M", 2],
+      ["XL", 3],
+    ]
+  );
+  assert.deepEqual(computeStockDeltas(loaded, loaded), []);
+});
+
+test("Admin order status update cannot revert a payment that landed during the request", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    await saveOrderRecord(makeOrder());
+    const read = await findOrderByNumber("MB-TEST-1");
+    assert.equal(read?.paymentStatus, "pending");
+
+    // The PayTR success callback lands while the admin's request is in flight.
+    assert.equal(
+      await transitionPendingOrderPayment("MB-TEST-1", { paymentStatus: "paid", orderStatus: "received" }),
+      true
+    );
+
+    const stale = { ...read!, orderStatus: "shipped" as const, paymentStatus: "pending" as const };
+    assert.equal(await applyAdminOrderUpdate(stale, "pending", false), false, "stale payment read must be refused");
+
+    const current = await findOrderByNumber("MB-TEST-1");
+    assert.equal(current?.paymentStatus, "paid");
+    assert.equal(current?.orderStatus, "received");
+
+    const fresh = { ...current!, orderStatus: "shipped" as const, trackingNumber: "TRK-1" };
+    assert.equal(await applyAdminOrderUpdate(fresh, "paid", false), true);
+    const shipped = await findOrderByNumber("MB-TEST-1");
+    assert.equal(shipped?.orderStatus, "shipped");
+    assert.equal(shipped?.paymentStatus, "paid");
+    assert.equal(shipped?.trackingNumber, "TRK-1");
+  } finally {
+    setTestD1Database(null);
+  }
+});
+
+test("Separate billing address is stored with the order and erased on account anonymisation", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    await saveOrderRecord(
+      makeOrder({
+        customerId: "cust-ayse",
+        billingContactName: "Ayşe Yılmaz",
+        billingAddress: "Fatura Caddesi 9",
+        billingCity: "Konya",
+        billingDistrict: "Meram",
+      })
+    );
+    const stored = await findOrderByNumber("MB-TEST-1");
+    assert.equal(stored?.billingAddress, "Fatura Caddesi 9");
+    assert.equal(stored?.billingDistrict, "Meram");
+    assert.equal(stored?.billingContactName, "Ayşe Yılmaz");
+
+    await anonymizeCustomerOrders("cust-ayse", "ayse@example.com");
+    const erased = await findOrderByNumber("MB-TEST-1");
+    assert.equal(erased?.billingAddress, undefined);
+    assert.equal(erased?.billingContactName, undefined);
+  } finally {
+    setTestD1Database(null);
+  }
+});
+
+test("Catalog writes reject negative prices, impossible stock and oversized text", () => {
+  assert.equal(findInvalidCatalogProducts(DEFAULT_STORE_PRODUCTS), null);
+  assert.ok(findInvalidCatalogProducts([makeProduct({ price: -500 })]));
+  assert.ok(findInvalidCatalogProducts([makeProduct({ price: Number.NaN })]));
+  assert.ok(findInvalidCatalogProducts([makeProduct({ discountPrice: 2000 })]));
+  assert.ok(findInvalidCatalogProducts([makeProduct({ sizeStocks: { M: -1 } })]));
+  assert.ok(findInvalidCatalogProducts([makeProduct({ sizeStocks: { M: 1.5 } })]));
+  assert.ok(findInvalidCatalogProducts([makeProduct({ title: "" })]));
+  assert.ok(findInvalidCatalogProducts([makeProduct({ title: "x".repeat(201) })]));
+  assert.ok(findInvalidCatalogProducts([makeProduct(), makeProduct()]), "duplicate ids are refused");
+  assert.ok(findInvalidCatalogProducts("not a list"));
+});
+
+test("Stock delta payloads must be integers for a known shape", () => {
+  assert.equal(findInvalidStockDeltas(undefined), null);
+  assert.equal(findInvalidStockDeltas([{ productId: "p1", color: "", size: "M", delta: 2 }]), null);
+  assert.ok(findInvalidStockDeltas([{ productId: "p1", color: "", size: "M", delta: 1.5 }]));
+  assert.ok(findInvalidStockDeltas([{ productId: "p1", color: "", size: "", delta: 1 }]));
+  assert.ok(findInvalidStockDeltas([{ productId: "p1", color: "", size: "M", delta: 1e12 }]));
+});
+
+test("A negative catalog price cannot reduce a cart total", () => {
+  const catalog = [makeProduct({ price: -1000, sizeStocks: undefined })];
+  const cart: CartItem[] = [
+    { id: "p1-M", productId: "p1", title: "Test Elbise", slug: "test-elbise", price: -1000, size: "M", color: "", quantity: 1 },
+  ];
+  const result = verifyCartPrices(cart, catalog, {});
+  assert.equal(result.valid, false);
+});
+
+test("Public settings omit coupon codes and the carrier agreement; the admin view keeps them", () => {
+  const settings = {
+    ...DEFAULT_BOUTIQUE_SETTINGS,
+    coupons: [
+      { code: "HIDDEN50", type: "percent" as const, value: 50, minOrderAmount: 0, active: false, description: "gizli" },
+    ],
+    returnAgreement: { carrierName: "Aras Kargo", agreementCode: "TEST-AGREEMENT-42", policyDays: 14 },
+  };
+  const publicSettings = toPublicBoutiqueSettings(settings);
+  const serialized = JSON.stringify(publicSettings);
+  assert.equal("coupons" in publicSettings, false);
+  assert.equal("returnAgreement" in publicSettings, false);
+  assert.equal(serialized.includes("HIDDEN50"), false);
+  assert.equal(serialized.includes("TEST-AGREEMENT-42"), false);
+  assert.equal(publicSettings.name, settings.name);
+  assert.equal(settings.coupons.length, 1, "the admin object itself is not modified");
+});
+
+test("Cookie-authenticated mutations must come from the site's own origin", () => {
+  const site = "https://example-boutique.test";
+  const post = (headers: Record<string, string>, method = "POST") =>
+    new Request(`${site}/api/products`, { method, headers });
+
+  assert.equal(isCrossOriginCookieMutation(post({ cookie: "s=1", origin: site })), false);
+  assert.equal(isCrossOriginCookieMutation(post({ cookie: "s=1", origin: "https://evil.test" })), true);
+  assert.equal(isCrossOriginCookieMutation(post({ cookie: "s=1" })), true, "a cookie without an Origin or Fetch Metadata is refused");
+  assert.equal(isCrossOriginCookieMutation(post({ cookie: "s=1", "sec-fetch-site": "same-origin" })), false);
+  assert.equal(isCrossOriginCookieMutation(post({ cookie: "s=1", "sec-fetch-site": "cross-site" })), true);
+  assert.equal(isCrossOriginCookieMutation(post({ origin: "https://evil.test" })), false, "no cookie, not cookie-authenticated");
+  assert.equal(isCrossOriginCookieMutation(post({ cookie: "s=1", origin: "https://evil.test" }, "GET")), false);
+});
+
+test("Uploads and media reads only accept bytes that are the declared image type", async () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const html = new TextEncoder().encode("<html><script>alert(1)</script></html>");
+
+  assert.equal(sniffImageMime(jpeg), "image/jpeg");
+  assert.equal(sniffImageMime(png), "image/png");
+  assert.equal(sniffImageMime(html), null);
+  assert.equal(sniffImageMime(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>')), null);
+
+  // A JPEG declared as PNG is refused before anything is written to storage.
+  await assert.rejects(
+    storeMediaObject({ folder: "products", bytes: jpeg, contentType: "image/png", extension: "png" }),
+    /UNSUPPORTED_IMAGE_TYPE/
+  );
+});

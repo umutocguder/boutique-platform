@@ -10,9 +10,16 @@ import { getEnv } from "@/lib/runtime-env";
 import {
   deductStockForOrder,
   findOrderByNumber,
-  saveOrderRecord,
+  recordPaymentAudit,
+  transitionPendingOrderPayment,
 } from "@/lib/order-store";
 import { sendOrderConfirmationEmail } from "@/lib/order-mailer";
+
+const OK_RESPONSE = () =>
+  new NextResponse("OK", {
+    status: 200,
+    headers: { "Content-Type": "text/plain" },
+  });
 
 /**
  * PayTR iFrame API - Step 2 (Bildirim URL / Callback Endpoint)
@@ -83,55 +90,80 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    const isSuccess = status === "success";
     const existing = await findOrderByNumber(merchantOid);
-    if (existing) {
-      // Idempotency: if already marked paid, immediately acknowledge with "OK"
-      if (existing.paymentStatus === "paid") {
-        return new NextResponse("OK", {
-          status: 200,
-          headers: { "Content-Type": "text/plain" },
-        });
-      }
 
-      const expectedKurus = Math.round(existing.totalAmount * 100);
-      const receivedTotalKurus = Number(totalAmount);
-      const receivedBaseKurus = paymentAmount ? Number(paymentAmount) : receivedTotalKurus;
-
-      // In PayTR, total_amount may be greater than payment_amount when customer selects
-      // an installment plan with interest (vade farkı), but must never be less than base order amount.
-      if (
-        status === "success" &&
-        (receivedTotalKurus < expectedKurus || receivedBaseKurus !== expectedKurus)
-      ) {
-        return new NextResponse("AMOUNT_MISMATCH", {
-          status: 400,
-          headers: { "Content-Type": "text/plain" },
-        });
-      }
-
-      const isSuccess = status === "success";
-      const baseOrder = isSuccess ? await deductStockForOrder(existing) : existing;
-      const updatedOrder = {
-        ...baseOrder,
-        paymentStatus: isSuccess ? ("paid" as const) : ("failed" as const),
-        orderStatus: isSuccess
-          ? existing.orderStatus === "cancelled"
-            ? ("received" as const)
-            : existing.orderStatus
-          : ("cancelled" as const),
-      };
-
-      await saveOrderRecord(updatedOrder);
-
+    if (!existing) {
+      // A verified payment with no order is kept for reconciliation. The OK is sent only after the record is saved,
+      // so a failed write makes PayTR retry.
       if (isSuccess) {
-        await sendOrderConfirmationEmail(updatedOrder);
+        await recordPaymentAudit({ kind: "callback_unknown_order", merchantOid, status, totalAmount, paymentAmount });
       }
+      return OK_RESPONSE();
     }
 
-    return new NextResponse("OK", {
-      status: 200,
-      headers: { "Content-Type": "text/plain" },
+    // Only a pending order changes from a callback. Paid, refunded, failed and cancelled orders are final here,
+    // so a retried or late notification is acknowledged without touching the order.
+    if (existing.paymentStatus !== "pending") {
+      if (isSuccess && existing.paymentStatus !== "paid") {
+        await recordPaymentAudit({
+          kind: "callback_after_final_state",
+          merchantOid,
+          status,
+          totalAmount,
+          paymentAmount,
+          detail: existing.paymentStatus,
+        });
+      }
+      return OK_RESPONSE();
+    }
+
+    if (!isSuccess) {
+      // PayTR sends merchant_oid without the order number's hyphens, so the write uses the stored order number.
+      await transitionPendingOrderPayment(existing.orderNumber, { paymentStatus: "failed", orderStatus: "cancelled" });
+      return OK_RESPONSE();
+    }
+
+    const expectedKurus = Math.round(existing.totalAmount * 100);
+    const receivedTotalKurus = Number(totalAmount);
+    const receivedBaseKurus = paymentAmount ? Number(paymentAmount) : receivedTotalKurus;
+
+    // In PayTR, total_amount may be greater than payment_amount when customer selects
+    // an installment plan with interest (vade farkı), but must never be less than base order amount.
+    if (receivedTotalKurus < expectedKurus || receivedBaseKurus !== expectedKurus) {
+      await recordPaymentAudit({
+        kind: "callback_amount_mismatch",
+        merchantOid,
+        status,
+        totalAmount,
+        paymentAmount,
+        detail: String(existing.totalAmount),
+      });
+      return new NextResponse("AMOUNT_MISMATCH", {
+        status: 400,
+        headers: { "Content-Type": "text/plain" },
+      });
+    }
+
+    // Stock is deducted before the order is marked paid: if the deduction fails, the callback returns 500 and PayTR retries.
+    const baseOrder = await deductStockForOrder(existing);
+    const nextOrderStatus = existing.orderStatus === "cancelled" ? ("received" as const) : existing.orderStatus;
+    const moved = await transitionPendingOrderPayment(existing.orderNumber, {
+      paymentStatus: "paid",
+      orderStatus: nextOrderStatus,
     });
+    if (!moved) {
+      // The order changed while this callback ran. The 500 makes PayTR retry, and the retry is recorded by the final-state branch.
+      throw new Error("ORDER_STATE_CHANGED_DURING_CALLBACK");
+    }
+
+    await sendOrderConfirmationEmail({
+      ...baseOrder,
+      paymentStatus: "paid",
+      orderStatus: nextOrderStatus,
+    });
+
+    return OK_RESPONSE();
   } catch {
     return new NextResponse("INTERNAL_ERROR", {
       status: 500,

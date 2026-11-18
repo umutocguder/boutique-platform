@@ -5,7 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { isValidMediaKey, readMediaObject } from "@/lib/media-store";
+import { isValidMediaKey, readMediaObject, sniffImageMime } from "@/lib/media-store";
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,7 +15,9 @@ export async function GET(request: NextRequest) {
     }
 
     const obj = await readMediaObject(key);
-    if (!obj) {
+    // Served only as the image type its bytes really are. Anything else (HTML, SVG, scripts) is not served.
+    const imageType = obj ? sniffImageMime(obj.bytes) : null;
+    if (!obj || !imageType) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
@@ -25,9 +27,10 @@ export async function GET(request: NextRequest) {
     ) as ArrayBuffer;
 
     const headers: Record<string, string> = {
-      "Content-Type": obj.contentType,
+      "Content-Type": imageType,
       "Cache-Control": "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
     };
     if (obj.etag) {
       headers.ETag = obj.etag;
@@ -35,7 +38,7 @@ export async function GET(request: NextRequest) {
 
     return new Response(bodyBuffer, { status: 200, headers });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Media read failed";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error("[media] read failed", err);
+    return NextResponse.json({ error: "Görsel okunamadı." }, { status: 500 });
   }
 }

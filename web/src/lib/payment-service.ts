@@ -6,8 +6,11 @@
 
 import type { CartItem, CouponConfig } from "../types/index.ts";
 import { getEnv } from "./runtime-env.ts";
-import { DEFAULT_STORE_PRODUCTS, getProductSizeStock } from "./store-service.ts";
+import { getProductSizeStock } from "./store-service.ts";
 import type { StoreProduct } from "./store-service.ts";
+import { calculateOrderTotals, FREE_SHIPPING_THRESHOLD } from "./cart-pricing.ts";
+
+export { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from "./cart-pricing.ts";
 
 export interface VerifiedCartSummary {
   items: Array<{
@@ -37,15 +40,22 @@ export interface CouponApplicationResult {
   error?: string;
 }
 
+// Redemptions already paid or refunded with the same coupon code (see countCouponRedemptions).
+export interface CouponUsage {
+  total: number;
+  forCustomer: number;
+}
+
 export interface VerifyCartOptions {
   couponCode?: string;
   coupons?: CouponConfig[];
   hasPreviousOrders?: boolean;
+  couponUsage?: CouponUsage;
   freeShippingThreshold?: number;
 }
 
-export const FREE_SHIPPING_THRESHOLD = 1000;
-export const STANDARD_SHIPPING_FEE = 75;
+const MAX_CART_QUANTITY = 20;
+const COUPON_REJECTED_MESSAGE = "Kupon kodu geçersiz veya kullanılamıyor.";
 
 export interface PaytrConfig {
   merchantId: string;
@@ -123,7 +133,8 @@ export function validateAndApplyCoupon(
   subtotal: number,
   couponCode?: string,
   coupons?: CouponConfig[],
-  hasPreviousOrders = false
+  hasPreviousOrders = false,
+  usage: CouponUsage = { total: 0, forCustomer: 0 }
 ): CouponApplicationResult {
   const code = String(couponCode || "").trim().toUpperCase();
   if (!code) {
@@ -132,31 +143,29 @@ export function validateAndApplyCoupon(
 
   const catalog = Array.isArray(coupons) ? coupons : [];
   const matched = catalog.find((c) => c && c.code.trim().toUpperCase() === code);
+  // Unknown, inactive, expired, first-order-only and used-up codes share one message, so the reply
+  // never shows whether a code exists or whether this customer has ordered before.
   if (!matched || !matched.active) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      error: "Geçersiz veya aktif olmayan kupon kodu.",
-    };
+    return { valid: false, discountAmount: 0, error: COUPON_REJECTED_MESSAGE };
   }
 
   if (matched.expiresAt) {
     const expiryMs = new Date(matched.expiresAt).getTime();
     if (!Number.isNaN(expiryMs) && expiryMs < Date.now()) {
-      return {
-        valid: false,
-        discountAmount: 0,
-        error: "Bu kupon kodunun kullanım süresi dolmuştur.",
-      };
+      return { valid: false, discountAmount: 0, error: COUPON_REJECTED_MESSAGE };
     }
   }
 
   if (matched.firstOrderOnly && hasPreviousOrders) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      error: "Bu kupon yalnızca ilk siparişinizde geçerlidir.",
-    };
+    return { valid: false, discountAmount: 0, error: COUPON_REJECTED_MESSAGE };
+  }
+
+  if (matched.maxUses && usage.total >= matched.maxUses) {
+    return { valid: false, discountAmount: 0, error: COUPON_REJECTED_MESSAGE };
+  }
+
+  if (matched.perCustomer && usage.forCustomer >= matched.perCustomer) {
+    return { valid: false, discountAmount: 0, error: COUPON_REJECTED_MESSAGE };
   }
 
   if (matched.minOrderAmount && subtotal < matched.minOrderAmount) {
@@ -257,25 +266,35 @@ export function buildPaytrBasketBase64(summary: VerifiedCartSummary): string {
  */
 export function verifyCartPrices(
   cartItems: CartItem[],
-  customProductsCatalog?: StoreProduct[],
+  liveCatalog: StoreProduct[],
   options?: VerifyCartOptions
 ): { valid: boolean; summary?: VerifiedCartSummary; error?: string } {
   if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
     return { valid: false, error: "Cart is empty" };
   }
 
-  const catalog = customProductsCatalog && customProductsCatalog.length > 0
-    ? customProductsCatalog
-    : DEFAULT_STORE_PRODUCTS;
+  // Only the live catalog prices a cart. Seed products are never used here, so a deleted product is rejected.
+  const catalog = Array.isArray(liveCatalog) ? liveCatalog : [];
+  if (catalog.length === 0) {
+    return { valid: false, error: "Ürün kataloğu kullanılamıyor." };
+  }
 
   let computedSubtotal = 0;
   const verifiedItems: VerifiedCartSummary["items"] = [];
+  // Quantities are summed per product/size/colour, so two lines for the same variant cannot each pass the check.
+  const requestedByVariant = new Map<string, number>();
 
   for (const item of cartItems) {
-    const qty = Math.max(1, Math.min(20, Math.floor(Number(item.quantity) || 1)));
-    const matchedProduct =
-      catalog.find((p) => p.id === item.productId || p.title === item.title) ||
-      DEFAULT_STORE_PRODUCTS.find((p) => p.id === item.productId || p.title === item.title);
+    const rawQty = Number(item.quantity);
+    if (!Number.isInteger(rawQty) || rawQty < 1 || rawQty > MAX_CART_QUANTITY) {
+      return {
+        valid: false,
+        error: `Ürün adedi 1 ile ${MAX_CART_QUANTITY} arasında olmalıdır.`
+      };
+    }
+    const qty = rawQty;
+    // Matched by id only: a title match could price a removed product at a live product's price.
+    const matchedProduct = catalog.find((p) => p.id === item.productId);
 
     if (!matchedProduct) {
       return {
@@ -294,14 +313,27 @@ export function verifyCartPrices(
     const size = item.size || "Standart";
     const color = item.color || "Standart";
     const availableStock = getProductSizeStock(matchedProduct, size, color);
+    const tracksStock =
+      Object.keys(matchedProduct.sizeStocks || {}).length > 0 ||
+      Boolean(matchedProduct.colorVariants?.some((v) => Object.keys(v.sizeStocks || {}).length > 0));
+    // A product that tracks stock but has no entry for this size/colour is not sellable in it.
+    if (tracksStock && typeof availableStock !== "number") {
+      return {
+        valid: false,
+        error: `'${matchedProduct.title}' (${color} / ${size}) bu beden ve renk için stokta tanımlı değildir.`
+      };
+    }
     if (typeof availableStock === "number") {
+      const variantKey = `${matchedProduct.id}|${color.trim().toLowerCase()}|${size.trim()}`;
+      const requestedTotal = (requestedByVariant.get(variantKey) || 0) + qty;
+      requestedByVariant.set(variantKey, requestedTotal);
       if (availableStock <= 0) {
         return {
           valid: false,
           error: `'${matchedProduct.title}' (${color} / ${size}) stoğu tükenmiştir.`
         };
       }
-      if (qty > availableStock) {
+      if (requestedTotal > availableStock) {
         return {
           valid: false,
           error: `'${matchedProduct.title}' (${color} / ${size}) için en fazla ${availableStock} adet stok mevcuttur.`
@@ -313,6 +345,11 @@ export function verifyCartPrices(
     const genuinePrice = matchedProduct.discountPrice && matchedProduct.discountPrice > 0
       ? matchedProduct.discountPrice
       : matchedProduct.price;
+
+    // A negative or non-finite catalog price would reduce the total of the whole cart, so it is refused.
+    if (!Number.isFinite(genuinePrice) || genuinePrice < 0) {
+      return { valid: false, error: `'${matchedProduct.title}' fiyatı geçersiz.` };
+    }
 
     const itemSubtotal = genuinePrice * qty;
     computedSubtotal += itemSubtotal;
@@ -333,7 +370,8 @@ export function verifyCartPrices(
     computedSubtotal,
     options?.couponCode,
     options?.coupons,
-    Boolean(options?.hasPreviousOrders)
+    Boolean(options?.hasPreviousOrders),
+    options?.couponUsage
   );
   if (!couponResult.valid) {
     return {
@@ -343,14 +381,11 @@ export function verifyCartPrices(
   }
 
   const discountAmount = couponResult.discountAmount;
-  const discountedSubtotal = Math.max(
-    0,
-    Math.round((computedSubtotal - discountAmount) * 100) / 100
+  const totals = calculateOrderTotals(
+    computedSubtotal,
+    discountAmount,
+    options?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD
   );
-  const threshold = options?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD;
-  const isFreeShipping = discountedSubtotal >= threshold;
-  const shippingFee = isFreeShipping ? 0 : STANDARD_SHIPPING_FEE;
-  const totalAmount = Math.round((discountedSubtotal + shippingFee) * 100) / 100;
 
   return {
     valid: true,
@@ -358,11 +393,11 @@ export function verifyCartPrices(
       items: verifiedItems,
       subtotal: computedSubtotal,
       discountAmount,
-      discountedSubtotal,
+      discountedSubtotal: totals.discountedSubtotal,
       ...(couponResult.couponCode ? { couponCode: couponResult.couponCode } : {}),
-      shippingFee,
-      totalAmount,
-      isFreeShipping
+      shippingFee: totals.shippingFee,
+      totalAmount: totals.totalAmount,
+      isFreeShipping: totals.isFreeShipping
     }
   };
 }
@@ -483,15 +518,28 @@ export async function requestPaytrIframeToken(
 
   const merchantOid = formatPaytrMerchantOid(req.orderNumber);
   const email = sanitizePaytrEmail(req.customerEmail);
+  const customerPhone = String(req.customerPhone || "").trim().slice(0, 20);
+  const customerAddress = String(req.customerAddress || "").trim().slice(0, 400);
+  // No placeholder contact details: PayTR and its fraud checks get only what the customer gave.
+  if (!email || !customerPhone || !customerAddress) {
+    return {
+      success: false,
+      error: "Ödeme için e-posta, telefon ve adres bilgisi zorunludur.",
+      merchantOid,
+    };
+  }
+
+  // PayTR needs the buyer's public IP. A private or local address (dev, proxy) uses PAYTR_FALLBACK_USER_IP
+  // when it is set; otherwise the payment fails instead of sending a made-up address.
   const rawIp = String(req.userIp || "").trim();
-  const isPrivateOrLocalIp =
-    !rawIp ||
-    rawIp === "127.0.0.1" ||
-    rawIp === "::1" ||
-    rawIp.startsWith("192.168.") ||
-    rawIp.startsWith("10.") ||
-    rawIp.startsWith("172.");
-  const userIp = (isPrivateOrLocalIp ? "78.180.0.1" : rawIp).slice(0, 39);
+  const userIp = (isPublicIpAddress(rawIp) ? rawIp : String(getEnv("PAYTR_FALLBACK_USER_IP") || "").trim()).slice(0, 39);
+  if (!userIp) {
+    return {
+      success: false,
+      error: "Müşteri IP adresi doğrulanamadı.",
+      merchantOid,
+    };
+  }
   const paymentAmount = Math.round(req.summary.totalAmount * 100);
   const userBasketBase64 = buildPaytrBasketBase64(req.summary);
   const noInstallment = req.noInstallment ?? 0;
@@ -528,8 +576,8 @@ export async function requestPaytrIframeToken(
       no_installment: String(noInstallment),
       max_installment: String(maxInstallment),
       user_name: String(req.customerName || "Musteri").trim().slice(0, 60),
-      user_address: String(req.customerAddress || "Turkiye").trim().slice(0, 400),
-      user_phone: String(req.customerPhone || "05000000000").trim().slice(0, 20),
+      user_address: customerAddress,
+      user_phone: customerPhone,
       merchant_ok_url: req.merchantOkUrl,
       merchant_fail_url: req.merchantFailUrl,
       timeout_limit: "30",
@@ -592,7 +640,63 @@ export interface PaytrRefundResult {
   referenceNo?: string;
   errNo?: string;
   error?: string;
+  // True when the request may have reached PayTR without a usable answer, so the refund may or may not have happened.
+  unknownOutcome?: boolean;
   rawResponse?: any;
+}
+
+// A refund is a finite amount of at least 0.01 TL with at most two decimals.
+export function isValidRefundAmount(amount: number): boolean {
+  return Number.isFinite(amount) && amount >= 0.01 && Math.round(amount * 100) / 100 === amount;
+}
+
+// Absent means "refund what remains"; any other value must be a valid amount that does not exceed the remainder.
+export function parseRequestedRefundAmount(
+  raw: unknown,
+  remainingRefundable: number
+): { amount: number } | { error: string } {
+  if (raw === undefined || raw === null || raw === "") {
+    return { amount: remainingRefundable };
+  }
+  const amount =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^\d+(\.\d{1,2})?$/.test(raw.trim())
+        ? Number(raw.trim())
+        : Number.NaN;
+  if (!isValidRefundAmount(amount)) {
+    return { error: "İade tutarı en az 0.01 TL, en fazla iki ondalıklı bir sayı olmalıdır." };
+  }
+  if (amount > remainingRefundable) {
+    return {
+      error: `Talep edilen iade tutarı (${amount} ₺), kalan iade edilebilir tutardan (${remainingRefundable} ₺) fazla olamaz.`,
+    };
+  }
+  return { amount };
+}
+
+// Only publicly routable addresses are sent to PayTR; private, loopback, link-local and unique-local ranges are not.
+export function isPublicIpAddress(ip: string): boolean {
+  let value = String(ip || "").trim().toLowerCase();
+  if (value.startsWith("::ffff:")) value = value.slice(7);
+  const v4 = value.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const octets = v4.slice(1).map(Number);
+    if (octets.some((n) => n > 255)) return false;
+    const [a, b] = octets;
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    return true;
+  }
+  if (value.includes(":")) {
+    if (value === "::" || value === "::1") return false;
+    if (/^f[cd]/.test(value)) return false;
+    if (/^fe[89ab]/.test(value)) return false;
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -639,7 +743,11 @@ export async function requestPaytrRefund(
   }
 
   const merchantOid = formatPaytrMerchantOid(req.merchantOid);
-  const returnAmountNum = Math.max(0.01, Number(req.returnAmount) || 0);
+  // The amount sent is exactly the amount recorded; a value that would need rounding is rejected, not adjusted.
+  const returnAmountNum = Number(req.returnAmount);
+  if (!isValidRefundAmount(returnAmountNum)) {
+    return { success: false, error: "Geçersiz iade tutarı.", merchantOid };
+  }
   const returnAmountStr = returnAmountNum.toFixed(2);
 
   try {
@@ -703,6 +811,7 @@ export async function requestPaytrRefund(
       error: err?.message || "PayTR iade servisi bağlantı hatası.",
       merchantOid,
       returnAmount: returnAmountNum,
+      unknownOutcome: true,
     };
   }
 }

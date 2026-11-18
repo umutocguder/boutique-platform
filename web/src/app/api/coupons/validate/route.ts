@@ -7,19 +7,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCartPrices } from "@/lib/payment-service";
 import {
+  countCouponRedemptions,
   hasCustomerPreviousPaidOrders,
   loadCurrentProductsCatalog,
   loadCurrentSettings,
 } from "@/lib/order-store";
-import { getAuthService, getSessionTokenFromRequest } from "@/lib/auth/runtime";
+import { getRequestIp } from "@/lib/auth/runtime";
+import { isCheckoutRequestThrottled } from "@/lib/checkout-request";
+import { resolveCheckoutCustomer } from "@/lib/checkout-identity";
 import type { CartItem } from "@/types";
 
 export async function POST(req: NextRequest) {
   try {
+    if (await isCheckoutRequestThrottled("coupon-validate", getRequestIp(req), 30, 300)) {
+      return NextResponse.json(
+        { valid: false, error: "Çok fazla deneme yapıldı. Lütfen daha sonra tekrar deneyin." },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const items = body?.items as CartItem[];
     const couponCode = String(body?.couponCode || "").trim();
-    let email = String(body?.email || "").trim();
     const phone = String(body?.phone || "").trim();
 
     if (!couponCode) {
@@ -36,27 +45,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!email) {
-      const token = getSessionTokenFromRequest(req);
-      if (token) {
-        const meResult = await getAuthService().me(token);
-        const customer = meResult.body?.customer as { email?: string } | undefined;
-        if (customer?.email) {
-          email = customer.email;
-        }
-      }
-    }
+    // A verified session decides the identity used for first-order and per-customer limits.
+    // Guest identity is typed by the visitor, so those limits are not evaluated here (no order-history oracle).
+    const customer = await resolveCheckoutCustomer(req);
+    const email = customer?.email || "";
+    const identityVerified = Boolean(customer);
 
-    const [catalog, settings, hasPreviousOrders] = await Promise.all([
+    const [catalog, settings, hasPreviousOrders, couponUsage] = await Promise.all([
       loadCurrentProductsCatalog(),
       loadCurrentSettings(),
-      hasCustomerPreviousPaidOrders(email, phone),
+      identityVerified ? hasCustomerPreviousPaidOrders(email, phone) : Promise.resolve(false),
+      countCouponRedemptions(couponCode, { customerId: customer?.id, email }),
     ]);
 
     const verification = verifyCartPrices(items, catalog, {
       couponCode,
       coupons: settings.coupons,
       hasPreviousOrders,
+      couponUsage,
       freeShippingThreshold: settings.freeShippingThreshold,
     });
 
@@ -82,8 +88,7 @@ export async function POST(req: NextRequest) {
       totalAmount: verification.summary.totalAmount,
       isFreeShipping: verification.summary.isFreeShipping,
     });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Kupon doğrulanamadı";
-    return NextResponse.json({ valid: false, error: message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ valid: false, error: "Kupon doğrulanamadı." }, { status: 500 });
   }
 }

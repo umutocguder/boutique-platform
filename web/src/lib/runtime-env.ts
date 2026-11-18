@@ -66,6 +66,7 @@ export function requireSecretEnv(name: string, minLength = 32): string {
   return value;
 }
 
+// shortcut: falls back to ADMIN_SESSION_SECRET only while CUSTOMER_SESSION_SECRET is unset; remove once every environment sets it.
 export function resolveCustomerMasterSecret(): string {
   const customerSecret = getEnv("CUSTOMER_SESSION_SECRET");
   if (customerSecret && customerSecret.length >= 32) {
@@ -76,6 +77,15 @@ export function resolveCustomerMasterSecret(): string {
     return adminSecret;
   }
   return requireSecretEnv("CUSTOMER_SESSION_SECRET", 32);
+}
+
+// Key for new PII encryption. Until PII_ENCRYPTION_KEY is set this is the customer master secret, and old values still decrypt.
+export function resolvePiiEncryptionSecret(): string {
+  const piiSecret = getEnv("PII_ENCRYPTION_KEY");
+  if (piiSecret && piiSecret.length >= 32) {
+    return piiSecret;
+  }
+  return resolveCustomerMasterSecret();
 }
 
 export function setTestD1Database(db: D1Database | null): void {

@@ -15,18 +15,25 @@ import {
   verifyCartPrices,
 } from "@/lib/payment-service";
 import {
+  countCouponRedemptions,
   hasCustomerPreviousPaidOrders,
   loadCurrentProductsCatalog,
   loadCurrentSettings,
 } from "@/lib/order-store";
-import {
-  getAuthService,
-  getRequestIp,
-  getSessionTokenFromRequest,
-} from "@/lib/auth/runtime";
+import { getRequestIp } from "@/lib/auth/runtime";
+import { isCheckoutRequestThrottled } from "@/lib/checkout-request";
+import { resolveCheckoutCustomer } from "@/lib/checkout-identity";
+import { findOverlongOrderField } from "@/lib/personal-data-guards";
 
 export async function POST(request: NextRequest) {
   try {
+    if (await isCheckoutRequestThrottled("payment-token", getRequestIp(request), 20, 600)) {
+      return NextResponse.json(
+        { success: false, error: "Çok fazla ödeme denemesi yapıldı. Lütfen daha sonra tekrar deneyin." },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const {
       items,
@@ -40,30 +47,63 @@ export async function POST(request: NextRequest) {
       couponCode,
     } = body;
 
-    let resolvedEmail = typeof email === "string" && email.includes("@") ? email.trim() : "";
+    // A verified session decides the email. The body email is only used for guest checkout.
+    const customer = await resolveCheckoutCustomer(request);
+    const resolvedEmail =
+      customer?.email || (typeof email === "string" && email.includes("@") ? email.trim() : "");
+    const contactPhone = typeof phone === "string" ? phone.trim() : "";
+    const contactAddress = [address, district, city]
+      .map((part) => (typeof part === "string" ? part.trim() : ""))
+      .filter(Boolean)
+      .join(", ");
+
+    // PayTR and its fraud checks get only what the customer entered, so missing contact details are an error.
     if (!resolvedEmail) {
-      try {
-        const token = getSessionTokenFromRequest(request);
-        if (token) {
-          const meResult = await getAuthService().me(token);
-          const customer = meResult.body?.customer as { email?: string } | undefined;
-          if (customer?.email) {
-            resolvedEmail = customer.email.trim();
-          }
-        }
-      } catch {}
+      return NextResponse.json({ success: false, error: "E-posta adresi gereklidir." }, { status: 400 });
+    }
+    if (!contactPhone) {
+      return NextResponse.json({ success: false, error: "Telefon numarası gereklidir." }, { status: 400 });
+    }
+    if (!contactAddress) {
+      return NextResponse.json({ success: false, error: "Teslimat adresi gereklidir." }, { status: 400 });
     }
 
-    const [catalog, settings, hasPreviousOrders] = await Promise.all([
+    // Same limits as POST /api/orders, checked before PayTR is called so the customer sees the error early.
+    const billing = body?.billingAddress && typeof body.billingAddress === "object" ? body.billingAddress : {};
+    const overlongField = findOverlongOrderField({
+      customerName: fullName,
+      customerPhone: contactPhone,
+      shippingAddress: address,
+      shippingCity: city,
+      shippingDistrict: district,
+      billingContactName: billing.contactName,
+      billingAddress: billing.address,
+      billingCity: billing.city,
+      billingDistrict: billing.district,
+    });
+    if (overlongField) {
+      return NextResponse.json(
+        { success: false, error: "Girilen bilgilerden biri izin verilen uzunluğu aşıyor." },
+        { status: 400 }
+      );
+    }
+
+    const normalizedCouponCode = typeof couponCode === "string" ? couponCode.trim() : "";
+    const [catalog, settings, hasPreviousOrders, couponUsage] = await Promise.all([
       loadCurrentProductsCatalog(),
       loadCurrentSettings(),
-      hasCustomerPreviousPaidOrders(resolvedEmail, phone, orderNumber),
+      hasCustomerPreviousPaidOrders(resolvedEmail, contactPhone),
+      countCouponRedemptions(normalizedCouponCode, {
+        customerId: customer?.id,
+        email: resolvedEmail,
+      }),
     ]);
 
     const validation = verifyCartPrices(items, catalog, {
-      couponCode: typeof couponCode === "string" ? couponCode : undefined,
+      couponCode: normalizedCouponCode || undefined,
       coupons: settings.coupons,
       hasPreviousOrders,
+      couponUsage,
       freeShippingThreshold: settings.freeShippingThreshold,
     });
     if (!validation.valid || !validation.summary) {
@@ -77,7 +117,6 @@ export async function POST(request: NextRequest) {
     const displayOrderNumber = String(orderNumber || `MB-2026-${fallbackOrderSuffix}`).trim();
     const safeMerchantOid = formatPaytrMerchantOid(displayOrderNumber);
     const userIp = getRequestIp(request);
-    const customerEmail = resolvedEmail || "musteri@missbetyy.com";
 
     const paymentAmountKurus = Math.round(validation.summary.totalAmount * 100);
     const userBasketBase64 = buildPaytrBasketBase64(validation.summary);
@@ -88,15 +127,13 @@ export async function POST(request: NextRequest) {
       const merchantOkUrl = `${baseUrl}/checkout?orderNumber=${encodeURIComponent(displayOrderNumber)}&paymentStatus=paid`;
       const merchantFailUrl = `${baseUrl}/checkout?orderNumber=${encodeURIComponent(displayOrderNumber)}&paymentStatus=failed`;
 
-      const fullAddress = [address, district, city].filter(Boolean).join(", ") || "Karatay, Konya";
-
       const paytrResult = await requestPaytrIframeToken({
         orderNumber: displayOrderNumber,
         userIp,
         customerName: fullName || "Misafir Müşteri",
-        customerEmail,
-        customerPhone: phone || "05320532085",
-        customerAddress: fullAddress,
+        customerEmail: resolvedEmail,
+        customerPhone: contactPhone,
+        customerAddress: contactAddress,
         summary: validation.summary,
         merchantOkUrl,
         merchantFailUrl,
@@ -127,22 +164,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. PRE-CREDENTIALS FALLBACK: Strict fail-closed in production; simulation allowed only in local non-prod dev
-    if (isProductionEnvironment()) {
-      return NextResponse.json(
-        { success: false, error: "Ödeme altyapısı (PayTR) üretim ortamında yapılandırılmamış." },
-        { status: 503 }
-      );
+    // 2. SIMULATION: local development only, and only when ENABLE_SIMULATED_PAYMENT=1 is set explicitly.
+    // Production never reaches this branch, so a misdetected environment cannot show a payment-free success.
+    if (!isProductionEnvironment() && getEnv("ENABLE_SIMULATED_PAYMENT") === "1") {
+      return NextResponse.json({
+        success: true,
+        mode: "3d_simulation",
+        merchantOid: safeMerchantOid,
+        paymentAmountKurus,
+        totalAmount: validation.summary.totalAmount,
+        userBasketBase64,
+      });
     }
 
-    return NextResponse.json({
-      success: true,
-      mode: "3d_simulation",
-      merchantOid: safeMerchantOid,
-      paymentAmountKurus,
-      totalAmount: validation.summary.totalAmount,
-      userBasketBase64,
-    });
+    return NextResponse.json(
+      { success: false, error: "Ödeme altyapısı (PayTR) yapılandırılmamış." },
+      { status: 503 }
+    );
   } catch {
     return NextResponse.json(
       { success: false, error: "PayTR ödeme oturumu başlatılamadı." },
