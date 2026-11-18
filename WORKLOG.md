@@ -11,7 +11,21 @@ This log records all architectural decisions, implementations, and verified stat
 - **Ödeme**: Callback yalnızca `pending` siparişi değiştiriyor (compare-and-set). Bilinmeyen sipariş veya tutar uyuşmazlığı `payment_audit`'e yazılıyor (migration 0003). Fiyat yalnızca canlı katalogdan alınıyor, varyant stoğu zorunlu. İade önce `payment_refunds` claim'i alıyor, kesin tutar gidiyor, yeniden stoklanıyor. Stok düşümü tek batch'te, eksik stok sıfıra kırpılmak yerine işaretleniyor. İade süresi teslimden (`delivered_at`) itibaren sayılıyor. Kuponlarda `maxUses` ve `perCustomer` var, ilk sipariş kontrolü oturum hesabıyla yapılıyor, kupon ve ödeme token'ında D1 throttle var. Public settings'ten kuponlar ve kargo anlaşma kodu çıkarıldı. Sabit PayTR fallback'leri ve simülasyon yolu kapatıldı.
 - **Admin API**: Katalog kaydı stoğu mutlak yazmıyor, yalnızca delta uyguluyor. Sipariş PATCH ödeme durumunda compare-and-set yapıyor. Fatura adresi saklanıyor (migration 0004). Parametresiz `DELETE /api/products` 400 dönüyor. Upload magic-byte ile kontrol ediliyor. Cookie'li mutasyonlarda Origin kontrolü var. İç hata mesajları istemciye gitmiyor. Footer'daki admin linki kaldırıldı. Migration betiği şifre yazdırmıyor. İade talebi tam satır yerine hedefli UPDATE yapıyor.
 - **Altyapı**: Worker'da enforce modunda CSP (`security-headers.ts`). Next 15.5.29 ile `npm audit --omit=dev` temiz. Preview'da prod D1/R2 bağlaması yok. `npm run backup:d1` export betiği eklendi. CI'da `npm ci` ve audit adımı var. Backup JSON'ları git takibinden çıkarıldı.
-- **Doğrulama**: `npm test` 156/156, `tsc --noEmit` temiz, `buildCloudflarePages.mjs` başarılı. Canlıya deploy YAPILMADI.
+- **Doğrulama**: `npm test` 156/156, `tsc --noEmit` temiz, `buildCloudflarePages.mjs` başarılı.
+- **Canlıya alma (2026-11-18, v1.8)**:
+  - Önce D1 yedeği alındı: `web/data/backups/d1/d1-misbetyy-db-2026-11-18T11-05-42-225Z.sql`.
+  - 0002–0004 `misbetyy-db`'ye uygulandı.
+  - Pages `master` olarak deploy edildi (`d54b2647`).
+  - Kargo anlaşma kodu D1 ayarlarında zaten vardı. Mail relay kullanılmıyor (`MAIL_RELAY_URL` yok).
+- **Canlıda bulunan ek hata**: Mağaza sayfası `/api/settings` ve `/api/products` isteklerini saniyede ~14 kez sonsuz döngüde atıyordu. Önceki sürümde de vardı. Ürün önbelleği yenilemesi `misbetyy_store_updated` olayını tetikliyordu, mağaza sayfası da bu olayı yeniden çekmeyle yanıtlıyordu. Artık olay yalnızca admin kaydında tetikleniyor (`store-service.ts`). CSP'ye Cloudflare Insights eklendi.
+- **missbetyy.com doğrulaması**:
+  - CSP başlığı geliyor.
+  - `/api/settings` kupon döndürmüyor.
+  - Anonim `/api/orders` 401, `/api/auth/captcha` 404, çapraz origin cookie'li POST 403 dönüyor.
+  - Ürünler listeleniyor, Turnstile yükleniyor, döngü bitti (10 sn'de 3 istek).
+  - Tarayıcıdaki Firestore telemetri isteği 403 alıyor (önceden de böyleydi; telemetri kararı bekliyor).
+  - Gerçek PayTR ödemesi ve 3DS akışı test EDİLMEDİ (canlı mod, gerçek para).
+- **Geri dönüş**: Önceki prod deploy `674e3e95`. Migration'lar yalnızca sütun ve tablo ekliyor, eski kod onlarla çalışır.
 - **Deploy sırası (zorunlu)**: Önce `wrangler d1 migrations apply misbetyy-db --remote` ile 0002, 0003 ve 0004 uygulanmalı, sonra Worker deploy edilmeli. Aksi halde sipariş insert'leri hata verir. Ayrıca kargo anlaşma kodu admin ayarlarına veya `RETURN_AGREEMENT_CODE`'a girilmeli (yoksa iade talebi 503 döner). Mail relay kullanılıyorsa `MAIL_RELAY_SECRET` ayarlanıp iki taraf birlikte deploy edilmeli.
 - **Sahibin kararı gerekenler**: Ayrı preview D1/R2 oluşturmak, yedeği zamanlayıp offsite ve şifreli saklamak, Firebase telemetrisi, kişisel Gmail yedek kanalı, multi-tenant iddiası, `CUSTOMER_SESSION_SECRET`/`PII_ENCRYPTION_KEY` geçişi, varsayılan kuponların (BETTY10, ILKSIPARIS) limitleri, `payment_audit` için uyarı kanalı ve admin görünümü, stok rezervasyonu, failed sonrası success retry politikası, `web/.data/customers.json` ve `.env.local` izinleri.
 
