@@ -62,8 +62,8 @@ export async function verifyAdminSessionFromToken(token?: string): Promise<Admin
       },
     };
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "Auth error";
-    return { status: 503, body: { authenticated: false, error: msg } };
+    console.error("[AdminAuth] session check failed:", error);
+    return { status: 503, body: { authenticated: false, error: "Yönetici doğrulama servisi kullanılamıyor." } };
   }
 }
 
@@ -211,7 +211,7 @@ export async function loginAdminWithPassword(input: {
     logger.error("ADMIN_AUTH_ERROR", { error: message, ip: input.ip });
     return {
       status: 503,
-      body: { success: false, error: message },
+      body: { success: false, error: "Yönetici doğrulama servisi kullanılamıyor." },
     };
   }
 }
@@ -332,7 +332,7 @@ export async function changeAdminPassword(input: {
       },
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Parola güncellenemedi.";
-    return { status: 503, body: { success: false, error: message } };
+    console.error("[AdminAuth] password change failed:", error);
+    return { status: 503, body: { success: false, error: "Parola güncellenemedi." } };
   }
 }

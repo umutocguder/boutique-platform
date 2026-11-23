@@ -9,8 +9,9 @@ import { promisify } from "node:util";
 
 const pbkdf2 = promisify(crypto.pbkdf2);
 
-// New hashes use the OWASP PBKDF2-HMAC-SHA512 recommendation and carry their cost in the stored string.
-const PBKDF2_ITERATIONS = 210000;
+// New hashes carry their cost in the stored string. Cloudflare Workers reject PBKDF2 above 100000 iterations
+// ("iteration counts above 100000 are not supported"), so this is the highest cost the production runtime can run.
+const PBKDF2_ITERATIONS = 100000;
 // Hashes stored without a cost tag were written with one of these two counts; verify both, then rehash on login.
 const UNTAGGED_PBKDF2_ITERATIONS = [100000, 210000];
 const PBKDF2_HASH_TAG = "pbkdf2-sha512";
@@ -79,7 +80,13 @@ export function passwordHashNeedsUpgrade(storedHash: string): boolean {
 
 async function derivedMatches(password: string, salt: string, iterations: number, expectedHex: string): Promise<boolean> {
   const expected = Buffer.from(expectedHex, "hex");
-  const derived = await pbkdf2(password, salt, iterations, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
+  let derived: Buffer;
+  try {
+    derived = await pbkdf2(password, salt, iterations, PBKDF2_KEY_LENGTH, PBKDF2_DIGEST);
+  } catch {
+    // A cost the runtime cannot compute (above 100000 on Workers) cannot match; never turn it into a 503.
+    return false;
+  }
   return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
 }
 

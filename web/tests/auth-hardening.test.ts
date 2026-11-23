@@ -89,7 +89,8 @@ test("Login: a locked e-mail is released after the short lock, not 15 minutes la
 
 test("Password hashing: new hashes carry their cost, legacy hashes still verify and are flagged for upgrade", async () => {
   const { salt, hash } = await hashPassword("GucluSifre42");
-  assert.match(hash, /^pbkdf2-sha512\$210000\$[0-9a-f]+$/);
+  // Cloudflare Workers cap PBKDF2 at 100000 iterations; a higher cost breaks every login in production.
+  assert.match(hash, /^pbkdf2-sha512\$100000\$[0-9a-f]+$/);
   assert.strictEqual(await verifyPassword("GucluSifre42", salt, hash), true);
   assert.strictEqual(await verifyPassword("Yanlis12345", salt, hash), false);
   assert.strictEqual(passwordHashNeedsUpgrade(hash), false);
