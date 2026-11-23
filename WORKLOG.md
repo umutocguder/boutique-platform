@@ -4,6 +4,22 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-23] Canlıda Giriş Yapılamaması (v1.8.1 hotfix)
+- **Belirti**: v1.8'den sonra müşteri girişi, kayıt, şifre sıfırlama ve admin girişi 503 veriyordu. Admin uç noktası `Pbkdf2 failed: iteration counts above 100000 are not supported (requested 210000)` döndürüyordu.
+- **Kök neden**: v1.8, PBKDF2 iterasyonunu 210000'e çıkarmıştı. Cloudflare Workers PBKDF2'de 100000 üstünü desteklemiyor. Node testleri bu limiti göremedi.
+- **Çözüm**:
+  - `web/src/lib/auth/crypto.ts`: `PBKDF2_ITERATIONS = 100000`. Çalışma ortamının hesaplayamadığı bir maliyet artık hata fırlatmıyor, eşleşmedi sayılıyor.
+  - `admin-auth-service.ts`: iç hata metni istemciye dönmüyor.
+  - Test regex'i güncellendi.
+- **Veri etkisi**: Yok. 210k hash üretmeye çalışan her istek hata verdiği için 210k ile yazılmış hash yok.
+- **Doğrulama**:
+  - 156/156 test, tsc ve build geçti.
+  - Deploy `acb9e686` yapıldı. Admin uç noktası sahte hesapla artık normal 401 "E-posta veya parola hatalı" dönüyor.
+  - Müşteri girişi Turnstile gerektirdiği için gerçek kullanıcıyla denenmeli.
+- **Ders**: Kriptografi parametreleri yalnızca Node'da değil, Workers çalışma ortamında da denenmeli.
+
+---
+
 ### [2026-11-18] Güvenlik Denetimi Düzeltmeleri (97 bulgu; auth, sipariş gizliliği, ödeme, admin API, altyapı)
 - **Neden**: Tam denetimde 97 bulgu doğrulandı (çoğu tekrar). Ciddi olanlar: matematik captcha'nın Turnstile'ı devre dışı bırakması, telefonla başkasının siparişlerini görme ve silme (IDOR), iade edilmiş siparişin callback ile tekrar "paid" olması, silinmiş ürünün sabit fiyatla satılması, çift iade yarışı, preview ortamının prod D1/R2'yi paylaşması, CSP olmaması.
 - **Auth**: Production'da yalnızca Turnstile kabul ediliyor. Throttle tek atomik `UPDATE ... RETURNING`. PBKDF2-SHA512 210k ile hash'leniyor ve girişte yükseltiliyor. IP yalnızca `cf-connecting-ip`'den alınıyor. Kilit 60 saniyeden başlayıp kademeli artıyor. Oturumun mutlak ömrü 7 gün. Mail relay imzası html ve zaman damgasını da kapsıyor. Turnstile secret yoksa fail-closed; hostname ve action kontrol ediliyor. İsteğe bağlı `PII_ENCRYPTION_KEY` var. Hesap silme login throttle'ına tabi.
