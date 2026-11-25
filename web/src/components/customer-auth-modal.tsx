@@ -86,6 +86,12 @@ export default function CustomerAuthModal() {
 
 
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  // Turnstile tokens are single-use. Bumping this remounts the widget so the customer can solve it again.
+  const [captchaRound, setCaptchaRound] = useState(0);
+  const spendTurnstileToken = useCallback(() => {
+    setTurnstileToken(null);
+    setCaptchaRound((round) => round + 1);
+  }, []);
 
   const handleTurnstileVerify = useCallback((token: string) => {
     setTurnstileToken(token);
@@ -94,6 +100,17 @@ export default function CustomerAuthModal() {
   const handleTurnstileExpire = useCallback(() => {
     setTurnstileToken(null);
   }, []);
+
+  // The server lock is short; without this the disabled button kept the customer stuck after it expired.
+  useEffect(() => {
+    if (!isLocked) return;
+    const timer = setTimeout(() => {
+      setIsLocked(false);
+      setLockoutMinutes(undefined);
+      setErrorMsg("");
+    }, Math.max(1, lockoutMinutes ?? 1) * 60 * 1000);
+    return () => clearTimeout(timer);
+  }, [isLocked, lockoutMinutes]);
 
   if (!isAuthModalOpen) return null;
 
@@ -144,9 +161,9 @@ export default function CustomerAuthModal() {
         captchaToken: turnstileToken || "turnstile-dev-bypass",
         website: websiteHoneypot,
       });
+      spendTurnstileToken();
 
       if (!result.success) {
-        setTurnstileToken(null);
         if (result.needsVerification) {
           setEmail(result.email || cleanEmail);
           setTab("register");
@@ -211,9 +228,9 @@ export default function CustomerAuthModal() {
         captchaToken: turnstileToken || "turnstile-dev-bypass",
         website: websiteHoneypot,
       });
+      spendTurnstileToken();
 
       if (!result.success) {
-        setTurnstileToken(null);
         setErrorMsg(result.error || "Kayıt işlemi başlatılamadı.");
         return;
       }
@@ -260,6 +277,13 @@ export default function CustomerAuthModal() {
 
   const handleResendRegisterCode = async () => {
     resetMessages();
+    const siteKey =
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY?.trim();
+    if (siteKey && !turnstileToken) {
+      setErrorMsg("Lütfen Cloudflare güvenlik doğrulamasını onaylayınız.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const result = await resendVerificationCode({
@@ -267,6 +291,7 @@ export default function CustomerAuthModal() {
         captchaToken: turnstileToken || "turnstile-dev-bypass",
         website: websiteHoneypot,
       });
+      spendTurnstileToken();
       if (!result.success) {
         setErrorMsg(result.error || "Yeni kod gönderilemedi.");
       } else {
@@ -302,9 +327,9 @@ export default function CustomerAuthModal() {
         captchaToken: turnstileToken || "turnstile-dev-bypass",
         website: websiteHoneypot,
       });
+      spendTurnstileToken();
 
       if (!result.success) {
-        setTurnstileToken(null);
         setErrorMsg(result.error || "Şifre sıfırlama kodu gönderilemedi.");
         return;
       }
@@ -384,7 +409,7 @@ export default function CustomerAuthModal() {
         aria-hidden="true"
       />
       <TurnstileWidget
-        key={`cf-turnstile-${action}`}
+        key={`cf-turnstile-${action}-${captchaRound}`}
         id={`cf-turnstile-${action}`}
         action={action}
         onVerify={handleTurnstileVerify}

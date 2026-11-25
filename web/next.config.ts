@@ -10,6 +10,15 @@ const cspHeaders =
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // mailer.ts imports cloudflare:sockets only inside the Worker runtime; webpack cannot resolve the scheme,
+  // which made `next dev` return 500 on every API route.
+  webpack(config, { isServer }) {
+    if (isServer) {
+      const externals = Array.isArray(config.externals) ? config.externals : [config.externals].filter(Boolean);
+      config.externals = [...externals, { "cloudflare:sockets": "commonjs cloudflare:sockets" }];
+    }
+    return config;
+  },
   ...(isCfExport
     ? {
         output: "export",

@@ -6,8 +6,8 @@
 
 "use client";
 
-import React, { useRef, useMemo, memo } from "react";
-import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
+import React, { useMemo, memo } from "react";
+import { Turnstile } from "@marsidev/react-turnstile";
 import { ShieldCheck } from "lucide-react";
 
 interface TurnstileWidgetProps {
@@ -23,7 +23,6 @@ export const TurnstileWidget = memo(function TurnstileWidget({
   onVerify,
   onExpire,
 }: TurnstileWidgetProps) {
-  const turnstileRef = useRef<TurnstileInstance | null>(null);
 
   const siteKey =
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ||
@@ -35,6 +34,8 @@ export const TurnstileWidget = memo(function TurnstileWidget({
       theme: "light" as const,
       size: "normal" as const,
       retry: "auto" as const,
+      // A token that expires while the form is open is renewed instead of leaving a dead "verified" box.
+      refreshExpired: "auto" as const,
     }),
     [action]
   );
@@ -52,13 +53,14 @@ export const TurnstileWidget = memo(function TurnstileWidget({
     <div className="flex flex-col items-center justify-center my-2 min-h-[65px]">
       <Turnstile
         id={id || `turnstile-${action}`}
-        ref={turnstileRef}
         siteKey={siteKey}
         options={options}
         onSuccess={onVerify}
         onExpire={onExpire}
         onError={(err) => {
           console.warn("[Cloudflare Turnstile] Widget error:", err);
+          // Drop any token from before the error so the form does not submit a dead one.
+          onExpire?.();
         }}
       />
     </div>

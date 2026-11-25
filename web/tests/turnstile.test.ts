@@ -112,8 +112,26 @@ test("Turnstile: rejects tokens solved on another hostname or without an action"
     respond({ action: "login", hostname: "evil.example.net" });
     assert.strictEqual(await verifyTurnstile("relayed-token", "login"), false);
 
+    // Production rejects a token without an action; local runs accept it because Cloudflare test keys omit it.
+    const originalNodeEnv = process.env.NODE_ENV;
     respond({ hostname: "missbetyy.com" });
-    assert.strictEqual(await verifyTurnstile("no-action-token", "login"), false);
+    try {
+      process.env.NODE_ENV = "production";
+      assert.strictEqual(await verifyTurnstile("no-action-token", "login"), false);
+    } finally {
+      process.env.NODE_ENV = originalNodeEnv;
+    }
+    assert.strictEqual(await verifyTurnstile("no-action-token", "login"), true);
+
+    // Cloudflare test keys report example.com; accepted locally, never in production.
+    respond({ action: "login", hostname: "example.com" });
+    assert.strictEqual(await verifyTurnstile("test-key-token", "login"), true);
+    try {
+      process.env.NODE_ENV = "production";
+      assert.strictEqual(await verifyTurnstile("test-key-token", "login"), false);
+    } finally {
+      process.env.NODE_ENV = originalNodeEnv;
+    }
   } finally {
     globalThis.fetch = originalFetch;
     if (originalSecret) process.env.TURNSTILE_SECRET_KEY = originalSecret;

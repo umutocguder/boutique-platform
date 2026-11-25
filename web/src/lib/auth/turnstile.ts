@@ -37,6 +37,8 @@ function allowedTurnstileHostnames(): string[] {
   if (!isProductionEnvironment()) {
     hosts.add("localhost");
     hosts.add("127.0.0.1");
+    // Cloudflare's published test secret keys always report this hostname.
+    hosts.add("example.com");
   }
   return [...hosts];
 }
@@ -96,7 +98,9 @@ export async function verifyTurnstile(
       return false;
     }
 
-    if (expectedAction && data.action !== expectedAction) {
+    // Cloudflare's test keys return no action, so an absent action passes only outside production.
+    const actionMissingInTest = !data.action && !isProductionEnvironment();
+    if (expectedAction && data.action !== expectedAction && !actionMissingInTest) {
       console.warn(
         `[Cloudflare Turnstile] Action mismatch: expected "${expectedAction}", got "${data.action}".`
       );
