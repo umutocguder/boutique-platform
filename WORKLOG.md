@@ -4,6 +4,29 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-11-25] Turnstile Sıfırlanmıyordu, Müşteriler Kilitte Kalıyordu (v1.8.2)
+- **Belirti**: Yanlış şifreden sonra Cloudflare tekrar doğrulama istiyor ama kutu işaretlenemiyordu. Müşteriler birçok yerde kilitli kalıyordu.
+- **Kök nedenler**:
+  1. Turnstile token'ı tek kullanımlık, ama widget hiç sıfırlanmıyordu (`ref` vardı, kullanılmıyordu). Modal token'ı boşaltıyor, widget "Success" durumunda donuk kalıyordu.
+  2. "Kodu tekrar gönder" butonu kullanılmış token'ı tekrar yolluyordu.
+  3. Sunucu kilidi bitince de giriş butonu `disabled` kalıyordu; modal kapatılmadan açılmıyordu.
+  4. IP başına limitler CGNAT arkasındaki mobil müşterileri birlikte kilitleyebilirdi.
+- **Çözüm**:
+  - `customer-auth-modal.tsx`: her istekten sonra `spendTurnstileToken()` çağrılıyor ve widget `key` ile yeniden mount ediliyor. Resend de token istiyor. Kilit süresi bitince form kendiliğinden açılıyor.
+  - `turnstile-widget.tsx`: `refreshExpired: auto` ayarlandı; hata durumunda token düşürülüyor.
+  - `service.ts`: `loginMaxFailuresPerIp` 50, `loginHitMax` 150/saat, `hitMax` 30/saat, `hitLockSeconds` 5 dk. E-posta başına 5 hata limiti aynı kaldı.
+- **Yerel geliştirme düzeltmeleri**:
+  - `next.config.ts`: `cloudflare:sockets` webpack external yapıldı; `next dev` her API'de 500 veriyordu.
+  - `turnstile.ts`: Cloudflare test anahtarlarının döndürdüğü `example.com` hostname'i ve boş `action`, yalnızca production dışında kabul ediliyor. Test eklendi.
+- **Uçtan uca test**: Yerelde Cloudflare test anahtarlarıyla (`.claude/launch.json` → `web-turnstile-test`) yapıldı.
+  - 7 yanlış girişin her birinde widget yeni token üretti ve 5. denemede kilit devreye girdi.
+  - Kilit süresi bitince buton kendiliğinden açıldı.
+  - Şifremi unuttum ve kayıt akışı arka arkaya ikişer kez Turnstile'dan geçti.
+- **Canlı**: Deploy `dd5fee41`. Widget yükleniyor, konsolda hata yok. Gerçek Turnstile ile gerçek müşteri denemesi yapılmadı (CAPTCHA'yı ajan çözemez).
+- **Bilinen politika**: Kilit sonrası her ek hatalı deneme kilit süresini ikiye katlıyor (1 → 2 → 4 dk, en fazla 15 dk). Şifre sıfırlama kilidi kaldırır.
+
+---
+
 ### [2026-11-23] Canlıda Giriş Yapılamaması (v1.8.1 hotfix)
 - **Belirti**: v1.8'den sonra müşteri girişi, kayıt, şifre sıfırlama ve admin girişi 503 veriyordu. Admin uç noktası `Pbkdf2 failed: iteration counts above 100000 are not supported (requested 210000)` döndürüyordu.
 - **Kök neden**: v1.8, PBKDF2 iterasyonunu 210000'e çıkarmıştı. Cloudflare Workers PBKDF2'de 100000 üstünü desteklemiyor. Node testleri bu limiti göremedi.
