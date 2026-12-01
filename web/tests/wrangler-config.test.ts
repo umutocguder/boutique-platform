@@ -8,13 +8,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-test("preview environment declares no active D1 or R2 bindings", () => {
+test("preview environment binds only its own D1 database and R2 bucket, never production", () => {
   const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   const preview = toml.slice(toml.indexOf("[env.preview]"));
-  const activeLines = preview
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#"));
+  const productionDbId = "820f576d-d391-41fc-aef1-98d585566798";
 
-  assert.deepEqual(activeLines, ["[env.preview]"]);
+  assert.ok(!preview.includes(productionDbId), "preview must not bind the production D1 database");
+  assert.ok(!/bucket_name\s*=\s*"misbetyy-media"\s*$/m.test(preview), "preview must not bind the production R2 bucket");
+  assert.match(preview, /database_name = "misbetyy-db-preview"/);
+  assert.match(preview, /bucket_name = "misbetyy-media-preview"/);
 });

@@ -1,0 +1,77 @@
+/**
+ * Created by 11Hopem
+ * Copyright (c) 2026 11hopem. All rights reserved.
+ * Licensed under 11Hopem Proprietary License.
+ */
+
+import type { D1Database } from "./types.ts";
+
+// Business tables in insert order (parents before children). Short-lived tables such as otp_codes,
+// throttles, captcha_used, audit_logs and mail_outbox are left out on purpose: they are not needed to restore the shop.
+export const BACKUP_TABLES = [
+  "boutique_settings",
+  "products",
+  "product_stock",
+  "customers",
+  "admin_users",
+  "orders",
+  "order_items",
+  "payment_audit",
+  "payment_refunds",
+] as const;
+
+export const BACKUP_RETENTION_DAYS = 30;
+export const BACKUP_PREFIX = "d1/";
+
+export interface BackupSnapshot {
+  version: 1;
+  createdAt: string;
+  tables: Record<string, Record<string, unknown>[]>;
+}
+
+export async function createSnapshot(db: D1Database, now: Date = new Date()): Promise<BackupSnapshot> {
+  const tables: Record<string, Record<string, unknown>[]> = {};
+  for (const table of BACKUP_TABLES) {
+    const result = await db.prepare(`SELECT * FROM ${table}`).all<Record<string, unknown>>();
+    tables[table] = result.results ?? [];
+  }
+  return { version: 1, createdAt: now.toISOString(), tables };
+}
+
+export function backupKey(now: Date): string {
+  return `${BACKUP_PREFIX}${now.toISOString().slice(0, 10)}.json.gz`;
+}
+
+function sqlValue(value: unknown): string {
+  if (value === null || value === undefined) return "NULL";
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "NULL";
+  if (typeof value === "boolean") return value ? "1" : "0";
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+// Turns a snapshot back into SQL that replaces the business tables. Used by scripts/restoreD1Backup.mjs.
+export function snapshotToSql(snapshot: BackupSnapshot): string {
+  const lines: string[] = [];
+  for (const table of [...BACKUP_TABLES].reverse()) {
+    if (snapshot.tables[table]) lines.push(`DELETE FROM ${table};`);
+  }
+  for (const table of BACKUP_TABLES) {
+    for (const row of snapshot.tables[table] ?? []) {
+      const columns = Object.keys(row);
+      if (columns.length === 0) continue;
+      lines.push(
+        `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((c) => sqlValue(row[c])).join(", ")});`
+      );
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+// Keys look like d1/YYYY-MM-DD.json.gz; anything older than the retention window is returned for deletion.
+export function expiredBackupKeys(keys: string[], now: Date, days: number = BACKUP_RETENTION_DAYS): string[] {
+  const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
+  return keys.filter((key) => {
+    const match = /^d1\/(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(key);
+    return match !== null && Date.parse(`${match[1]}T00:00:00Z`) < cutoff;
+  });
+}
