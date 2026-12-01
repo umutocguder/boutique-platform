@@ -4,6 +4,35 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-01] Müşteriye Teslim Öncesi Sertleştirme (v1.9.0)
+- **Yedek ve KVKK temizliği**:
+  - Yeni Worker `misbetyy-maintenance` (`web/workers/maintenance`) her gün 02:00 UTC'de çalışıyor.
+  - İş tablolarının gzip JSON yedeğini private R2 `misbetyy-backups/d1/YYYY-MM-DD.json.gz` altına yazıyor, 30 günden eski yedekleri siliyor ve `purgeExpiredPersonalData` çalıştırıyor.
+  - İlk gerçek yedek 2026-12-01'de alındı: 9 müşteri, 11 ürün, 1 admin, 0 sipariş.
+  - Geri yükleme `scripts/restoreD1Backup.mjs` ile yapılıyor; test boş bir veritabanına tam geri yüklemeyi provalıyor.
+- **Preview izolasyonu**:
+  - `misbetyy-db-preview` (`a9c50afd…`, migration 0001–0004 uygulandı) ve `misbetyy-media-preview` oluşturuldu.
+  - `wrangler.toml [env.preview]` bunlara bağlı. Test, preview'da prod ID'sini yasaklıyor.
+- **Telemetri**: Firebase'e veri gönderimi kaldırıldı. Logger yalnızca konsola, yani Workers Logs'a yazıyor. `firebaseConfig.ts` silindi, CSP'den `firestore.googleapis.com` çıkarıldı.
+- **Mail**: Production'da yalnızca Resend kullanılıyor. Gmail SMTP ve relay yalnızca production dışında. `mail_outbox` Resend'in çalıştığını gösteriyor.
+- **Ödeme**:
+  - Hash'i doğrulanmış ve tutarı tutan PayTR success bildirimi, `failed` siparişi `paid` yapıyor. `late_success_applied` audit kaydı yazılıyor.
+  - Yeni `payment_audit` kaydı `ALERT_EMAIL` tanımlıysa sahibe mail atıyor.
+- **Admin**:
+  - Kupon editöründe toplam limit, kişi başı limit ve son kullanma tarihi var.
+  - "Ödeme Kayıtları" sekmesi ve `/api/admin/payment-reconciliation` eklendi. "PayTR'de başarılı" işaretlemesi iadeyi siparişe de işliyor (çift iadeyi önler).
+- **Doğrulama**:
+  - 169/169 test, tsc ve build geçti. Deploy `6a2c1cdf`.
+  - Canlıda: sayfalar ve API'ler normal; yeni admin uç noktası anonim 401, çapraz origin 403; sahte PayTR callback 403; Firebase isteği 0.
+- **Sahibin yapması gerekenler**:
+  - `ALERT_EMAIL` secret'ı tanımlanmalı.
+  - Ürün stokları girilmeli (`product_stock` boş, şu an stok sınırı yok).
+  - BETTY10 ve ILKSIPARIS limitleri belirlenmeli.
+  - Gerçek PayTR ödemesi ve 3DS akışı denenmeli.
+  - Preview ortamı için secret'lar ayrıca tanımlanmalı (preview deploy edilecekse).
+
+---
+
 ### [2026-11-25] Turnstile Sıfırlanmıyordu, Müşteriler Kilitte Kalıyordu (v1.8.2)
 - **Belirti**: Yanlış şifreden sonra Cloudflare tekrar doğrulama istiyor ama kutu işaretlenemiyordu. Müşteriler birçok yerde kilitli kalıyordu.
 - **Kök nedenler**:
