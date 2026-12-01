@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { toPublicBoutiqueSettings } from "@/lib/store-service";
 import type { BoutiqueSettings } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/admin-request";
+import { findInvalidCouponSettings } from "@/lib/payment-service";
 import {
   loadSettingsWithMeta,
   resetBoutiqueSettings,
@@ -43,6 +44,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     if (!body || typeof body.settings !== "object" || body.settings === null) {
       return NextResponse.json({ error: "Geçersiz mağaza ayarları verisi" }, { status: 400 });
+    }
+
+    const couponError = findInvalidCouponSettings(body.settings.coupons);
+    if (couponError) {
+      return NextResponse.json({ error: couponError }, { status: 400 });
     }
 
     const saved = await saveBoutiqueSettings(body.settings as BoutiqueSettings, true);

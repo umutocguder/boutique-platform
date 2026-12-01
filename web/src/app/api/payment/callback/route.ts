@@ -102,9 +102,10 @@ export async function POST(request: NextRequest) {
       return OK_RESPONSE();
     }
 
-    // Only a pending order changes from a callback. Paid, refunded, failed and cancelled orders are final here,
-    // so a retried or late notification is acknowledged without touching the order.
-    if (existing.paymentStatus !== "pending") {
+    // A failed order can still become paid: the card may be charged after a decline and a retry under the same merchant_oid.
+    // Paid, refunded and cancelled orders are final here, so a retried or late notification is acknowledged without touching the order.
+    const isLateSuccess = isSuccess && existing.paymentStatus === "failed";
+    if (existing.paymentStatus !== "pending" && !isLateSuccess) {
       if (isSuccess && existing.paymentStatus !== "paid") {
         await recordPaymentAudit({
           kind: "callback_after_final_state",
@@ -148,13 +149,17 @@ export async function POST(request: NextRequest) {
     // Stock is deducted before the order is marked paid: if the deduction fails, the callback returns 500 and PayTR retries.
     const baseOrder = await deductStockForOrder(existing);
     const nextOrderStatus = existing.orderStatus === "cancelled" ? ("received" as const) : existing.orderStatus;
-    const moved = await transitionPendingOrderPayment(existing.orderNumber, {
-      paymentStatus: "paid",
-      orderStatus: nextOrderStatus,
-    });
+    const moved = await transitionPendingOrderPayment(
+      existing.orderNumber,
+      { paymentStatus: "paid", orderStatus: nextOrderStatus },
+      existing.paymentStatus
+    );
     if (!moved) {
       // The order changed while this callback ran. The 500 makes PayTR retry, and the retry is recorded by the final-state branch.
       throw new Error("ORDER_STATE_CHANGED_DURING_CALLBACK");
+    }
+    if (isLateSuccess) {
+      await recordPaymentAudit({ kind: "late_success_applied", merchantOid, status, totalAmount, paymentAmount, detail: "failed" });
     }
 
     await sendOrderConfirmationEmail({

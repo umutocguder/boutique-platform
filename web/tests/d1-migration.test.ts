@@ -34,7 +34,7 @@ import {
   saveOrderRecord,
 } from "../src/lib/order-store.ts";
 import { D1AuthStore } from "../src/lib/auth/d1-store.ts";
-import { createSmtpExchangeHandler, ProductionMailer } from "../src/lib/auth/mailer.ts";
+import { createSmtpExchangeHandler, isLiveEmailProviderConfigured, ProductionMailer } from "../src/lib/auth/mailer.ts";
 import { hashPassword } from "../src/lib/auth/crypto.ts";
 import { createAuthService } from "../src/lib/auth/service.ts";
 import { CapturingMailer } from "./helpers/memory-store.ts";
@@ -500,7 +500,67 @@ test("R2 Media Store: uploads, reads, rejects unsupported MIME & path traversal"
   });
 });
 
-test("ProductionMailer: fails over from Resend 429 to secondary relay and fails closed when no fallback exists", async () => {
+test("ProductionMailer in production: Resend is the only provider, so a Resend failure fails closed without Gmail or relay fallback", async () => {
+  const db = createTestD1Database();
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    calls.push(url);
+    if (url.includes("api.resend.com")) {
+      return new Response(JSON.stringify({ message: "Daily quota exceeded" }), { status: 429 });
+    }
+    return new Response("unexpected", { status: 500 });
+  }) as typeof fetch;
+
+  try {
+    const mailer = new ProductionMailer();
+    const fakeAssets = { fetch: async () => new Response("ok") };
+    const productionEnv = {
+      DB: db,
+      ASSETS: fakeAssets,
+      RESEND_API_KEY: "re_test_123",
+      MAIL_RELAY_URL: "https://relay.example.com/send",
+      SMTP_USER: "bildirim@example.com",
+      SMTP_PASS: "app-secret",
+    };
+
+    await runWithWorkerContext(productionEnv, async () => {
+      assert.equal(isLiveEmailProviderConfigured(), true);
+    });
+    await runWithWorkerContext({ ASSETS: fakeAssets, SMTP_USER: "x@example.com", SMTP_PASS: "app-secret" }, async () => {
+      assert.equal(isLiveEmailProviderConfigured(), false);
+    });
+
+    await assert.rejects(
+      () =>
+        runWithWorkerContext(productionEnv, async () => {
+          await mailer.send({
+            to: "musteri@example.com",
+            subject: "Doğrulama",
+            text: "Kod: 654321",
+            html: "<p>Kod: 654321</p>",
+          });
+        }),
+      /RESEND_HTTP_429/
+    );
+    assert.deepEqual(calls, ["https://api.resend.com/emails"]);
+
+    const outbox = await db
+      .prepare("SELECT provider, status, error_message FROM mail_outbox ORDER BY sent_at ASC")
+      .all<{ provider: string; status: string; error_message: string | null }>();
+    assert.equal(outbox.results.length, 1);
+    assert.equal(outbox.results[0].provider, "resend");
+    assert.equal(outbox.results[0].status, "failed");
+    assert.equal(outbox.results[0].error_message, "RESEND_HTTP_429");
+  } finally {
+    globalThis.fetch = originalFetch;
+    db.close();
+  }
+});
+
+test("ProductionMailer outside production: Resend failure still fails over to the relay and SMTP stays a fallback", async () => {
   const db = createTestD1Database();
   const originalFetch = globalThis.fetch;
   const calls: string[] = [];
@@ -519,13 +579,11 @@ test("ProductionMailer: fails over from Resend 429 to secondary relay and fails 
 
   try {
     const mailer = new ProductionMailer();
-    const fakeAssets = { fetch: async () => new Response("ok") };
+    setTestD1Database(db);
 
-    // 1. Failover succeeds via secondary provider when Resend returns 429
+    // 1. Failover succeeds via the relay when Resend returns 429 outside production
     await runWithWorkerContext(
       {
-        DB: db,
-        ASSETS: fakeAssets,
         RESEND_API_KEY: "re_test_123",
         MAIL_RELAY_URL: "https://relay.example.com/send",
         SMTP_PASS: "app-secret",
@@ -551,23 +609,21 @@ test("ProductionMailer: fails over from Resend 429 to secondary relay and fails 
     assert.equal(outbox.results[1].provider, "relay");
     assert.equal(outbox.results[1].status, "sent");
 
-    // 2. Fails closed when no secondary provider is configured
+    // 2. Still fails closed when no secondary provider is configured
     await assert.rejects(
       () =>
-        runWithWorkerContext(
-          { DB: db, ASSETS: fakeAssets, RESEND_API_KEY: "re_test_123" },
-          async () => {
-            await mailer.send({
-              to: "musteri@example.com",
-              subject: "Test",
-              text: "Body",
-              html: "<p>Body</p>",
-            });
-          }
-        ),
+        runWithWorkerContext({ RESEND_API_KEY: "re_test_123" }, async () => {
+          await mailer.send({
+            to: "musteri@example.com",
+            subject: "Test",
+            text: "Body",
+            html: "<p>Body</p>",
+          });
+        }),
       /RESEND_HTTP_429/
     );
   } finally {
+    setTestD1Database(null);
     globalThis.fetch = originalFetch;
     db.close();
   }

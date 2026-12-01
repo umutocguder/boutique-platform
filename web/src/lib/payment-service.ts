@@ -129,6 +129,30 @@ function bytesToBase64(bytes: Uint8Array | ArrayBuffer): string {
   return btoa(binary);
 }
 
+// Admin save check for coupon limits: empty means unlimited, otherwise a positive integer. Returns the first problem or null.
+export function findInvalidCouponSettings(coupons: unknown): string | null {
+  if (!Array.isArray(coupons)) return null;
+  for (const coupon of coupons) {
+    if (!coupon || typeof coupon !== "object") return "Geçersiz kupon kaydı.";
+    const c = coupon as Partial<CouponConfig>;
+    const code = String(c.code || "").trim() || "(kodsuz)";
+    for (const [field, label] of [
+      ["maxUses", "Toplam kullanım limiti"],
+      ["perCustomer", "Kişi başı kullanım limiti"],
+    ] as const) {
+      const limit = c[field];
+      if (limit === undefined || limit === null || (limit as unknown) === "") continue;
+      if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1) {
+        return `${code}: ${label} boş bırakılabilir ya da 1 veya daha büyük bir tam sayı olmalıdır.`;
+      }
+    }
+    if (c.expiresAt && Number.isNaN(Date.parse(c.expiresAt))) {
+      return `${code}: son kullanma tarihi geçersiz.`;
+    }
+  }
+  return null;
+}
+
 export function validateAndApplyCoupon(
   subtotal: number,
   couponCode?: string,

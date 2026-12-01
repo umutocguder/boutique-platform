@@ -6,7 +6,7 @@
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Fragment } from "react";
 import { 
   ShoppingBag, 
   Sparkles, 
@@ -67,7 +67,6 @@ import {
 } from "@/lib/store-service";
 import type { ColorVariant } from "@/types";
 import { logger, LogEntry } from "@/telemetry/logger";
-import { FIREBASE_ECOSYSTEM_CONFIG } from "@/telemetry/firebaseConfig";
 import { sanitizeInput, isValidShopierUrl } from "@/lib/security";
 
 const SIZE_PRESETS = [
@@ -92,7 +91,11 @@ export default function AdminPage() {
   const [isSubmittingAuth, setIsSubmittingAuth] = useState<boolean>(false);
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "telemetry">("orders");
+  const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "payments" | "telemetry">("orders");
+  const [paymentAudit, setPaymentAudit] = useState<any[]>([]);
+  const [pendingRefunds, setPendingRefunds] = useState<any[]>([]);
+  const [paymentRecordsError, setPaymentRecordsError] = useState<string>("");
+  const [resolvingRefundId, setResolvingRefundId] = useState<string | null>(null);
   const [orders, setOrders] = useState<any[]>([]);
   const [ordersTotal, setOrdersTotal] = useState<number>(0);
   const [ordersPage, setOrdersPage] = useState<number>(1);
@@ -637,6 +640,44 @@ export default function AdminPage() {
   };
 
   // 4. Save Settings Handler
+  const loadPaymentRecords = async () => {
+    setPaymentRecordsError("");
+    try {
+      const res = await fetch("/api/admin/payment-reconciliation");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Ödeme kayıtları alınamadı.");
+      setPaymentAudit(data.audit || []);
+      setPendingRefunds(data.pendingRefunds || []);
+    } catch (err: any) {
+      setPaymentRecordsError(err?.message || "Ödeme kayıtları alınamadı.");
+    }
+  };
+
+  // "succeeded" also books the refund on the order (server side); "failed" only clears the stuck claim.
+  const resolvePendingRefund = async (refundId: string, status: "succeeded" | "failed") => {
+    const question =
+      status === "succeeded"
+        ? "Bu iade PayTR panelinde BAŞARILI görünüyor mu? Onaylarsanız iade tutarı siparişe işlenir."
+        : "Bu iade PayTR panelinde BAŞARISIZ görünüyor mu? Onaylarsanız bekleyen iade kaydı kapatılır, sipariş değişmez.";
+    if (!window.confirm(question)) return;
+    setResolvingRefundId(refundId);
+    try {
+      const res = await fetch("/api/admin/payment-reconciliation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refundId, status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "İade kaydı güncellenemedi.");
+      showSuccessToast("İade kaydı güncellendi.");
+      await loadPaymentRecords();
+    } catch (err: any) {
+      setPaymentRecordsError(err?.message || "İade kaydı güncellenemedi.");
+    } finally {
+      setResolvingRefundId(null);
+    }
+  };
+
   const handleSaveSettings = async (customToastMsg?: string) => {
     setIsSavingSettings(true);
     try {
@@ -999,7 +1040,7 @@ export default function AdminPage() {
                   Yönetim Masası
                 </span>
               </h1>
-              <p className="text-[11px] text-stone-400">Cloudflare D1 SQL + Firebase Telemetri</p>
+              <p className="text-[11px] text-stone-400">Cloudflare D1 SQL + Telemetri</p>
             </div>
           </div>
 
@@ -1098,6 +1139,21 @@ export default function AdminPage() {
             >
               <Package className="w-4 h-4" />
               <span>Ürün Kataloğu ({products.length})</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveTab("payments");
+                loadPaymentRecords();
+              }}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === "payments"
+                  ? "bg-stone-900 text-white shadow-xs"
+                  : "bg-white text-stone-700 hover:bg-stone-200"
+              }`}
+            >
+              <Activity className="w-4 h-4" />
+              <span>Ödeme Kayıtları</span>
             </button>
 
             <button
@@ -1865,7 +1921,8 @@ export default function AdminPage() {
 
               <div className="space-y-2">
                 {(settings.coupons || []).map((coupon, cIdx) => (
-                  <div key={`${coupon.code}-${cIdx}`} className="grid grid-cols-12 gap-2 items-center bg-stone-50 p-2.5 rounded-xl border border-stone-200 text-xs">
+                  <Fragment key={`${coupon.code}-${cIdx}`}>
+                  <div className="grid grid-cols-12 gap-2 items-center bg-stone-50 p-2.5 rounded-xl border border-stone-200 text-xs">
                     <input
                       type="text"
                       value={coupon.code}
@@ -1937,6 +1994,55 @@ export default function AdminPage() {
                       Sil
                     </button>
                   </div>
+                  <div className="grid grid-cols-3 gap-2 px-1 text-[11px] text-stone-600">
+                    <label className="flex flex-col gap-1">
+                      <span className="font-semibold">Toplam kullanım limiti</span>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={coupon.maxUses ?? ""}
+                        onChange={(e) => {
+                          const next = [...(settings.coupons || [])];
+                          next[cIdx] = { ...next[cIdx], maxUses: e.target.value === "" ? undefined : Number(e.target.value) };
+                          setSettings({ ...settings, coupons: next });
+                        }}
+                        className="px-2 py-1.5 bg-white border border-stone-200 rounded-lg font-mono"
+                        placeholder="Sınırsız"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-semibold">Kişi başı kullanım limiti</span>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={coupon.perCustomer ?? ""}
+                        onChange={(e) => {
+                          const next = [...(settings.coupons || [])];
+                          next[cIdx] = { ...next[cIdx], perCustomer: e.target.value === "" ? undefined : Number(e.target.value) };
+                          setSettings({ ...settings, coupons: next });
+                        }}
+                        className="px-2 py-1.5 bg-white border border-stone-200 rounded-lg font-mono"
+                        placeholder="Sınırsız"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-semibold">Son kullanma tarihi</span>
+                      <input
+                        type="date"
+                        value={coupon.expiresAt ? coupon.expiresAt.slice(0, 10) : ""}
+                        onChange={(e) => {
+                          const next = [...(settings.coupons || [])];
+                          // Expires at the end of the chosen day in Turkey time (UTC+3, no DST).
+                          next[cIdx] = { ...next[cIdx], expiresAt: e.target.value ? `${e.target.value}T23:59:59+03:00` : undefined };
+                          setSettings({ ...settings, coupons: next });
+                        }}
+                        className="px-2 py-1.5 bg-white border border-stone-200 rounded-lg font-mono"
+                      />
+                    </label>
+                  </div>
+                  </Fragment>
                 ))}
               </div>
             </div>
@@ -2935,6 +3041,103 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* ================= TAB: ÖDEME KAYITLARI ================= */}
+        {activeTab === "payments" && (
+          <div className="mt-6 space-y-4">
+            <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+                <div>
+                  <h3 className="text-sm font-bold text-stone-900">Ödeme Kayıtları</h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    PayTR bildirimleri ve iade hareketleri. Bekleyen bir iadeyi PayTR panelinden kontrol ettikten sonra kapatabilirsiniz.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => loadPaymentRecords()}
+                  className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Yenile
+                </button>
+              </div>
+
+              {paymentRecordsError && (
+                <p className="text-xs font-semibold text-rose-600">{paymentRecordsError}</p>
+              )}
+
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold text-stone-800">Bekleyen İadeler ({pendingRefunds.length})</h4>
+                {pendingRefunds.length === 0 && <p className="text-xs text-stone-500">Bekleyen iade yok.</p>}
+                {pendingRefunds.map((refund) => (
+                  <div key={refund.id} className="flex flex-wrap items-center justify-between gap-2 bg-stone-50 p-2.5 rounded-xl border border-stone-200 text-xs">
+                    <div className="space-y-0.5">
+                      <p className="font-mono font-bold">
+                        {refund.orderNumber} · {Number(refund.requestedAmount).toFixed(2)} ₺
+                      </p>
+                      <p className="text-stone-500">
+                        Talep: {new Date(refund.createdAt).toLocaleString("tr-TR")} · Kayıt: {refund.id}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={resolvingRefundId === refund.id}
+                        onClick={() => resolvePendingRefund(refund.id, "succeeded")}
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        PayTR&apos;de başarılı
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resolvingRefundId === refund.id}
+                        onClick={() => resolvePendingRefund(refund.id, "failed")}
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        PayTR&apos;de başarısız
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold text-stone-800">Son Ödeme Olayları (en fazla 100)</h4>
+                {paymentAudit.length === 0 && <p className="text-xs text-stone-500">Kayıt yok.</p>}
+                {paymentAudit.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead>
+                        <tr className="border-b border-stone-200 text-stone-500">
+                          <th className="py-2 pr-3 font-semibold">Zaman</th>
+                          <th className="py-2 pr-3 font-semibold">Olay</th>
+                          <th className="py-2 pr-3 font-semibold">Sipariş</th>
+                          <th className="py-2 pr-3 font-semibold">PayTR durumu</th>
+                          <th className="py-2 pr-3 font-semibold">Toplam (kuruş)</th>
+                          <th className="py-2 pr-3 font-semibold">Ödenen (kuruş)</th>
+                          <th className="py-2 font-semibold">Detay</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paymentAudit.map((row) => (
+                          <tr key={row.id} className="border-b border-stone-100 align-top">
+                            <td className="py-2 pr-3 whitespace-nowrap">{new Date(row.createdAt).toLocaleString("tr-TR")}</td>
+                            <td className="py-2 pr-3 font-mono">{row.kind}</td>
+                            <td className="py-2 pr-3 font-mono">{row.merchantOid}</td>
+                            <td className="py-2 pr-3">{row.status || "-"}</td>
+                            <td className="py-2 pr-3 font-mono">{row.totalAmount || "-"}</td>
+                            <td className="py-2 pr-3 font-mono">{row.paymentAmount || "-"}</td>
+                            <td className="py-2 font-mono break-all">{row.detail || "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ================= TAB 4: GOOGLE CLOUD TELEMETRY ================= */}
         {activeTab === "telemetry" && (
           <div className="mt-6 space-y-4">
@@ -2943,10 +3146,10 @@ export default function AdminPage() {
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <Activity className="w-5 h-5 text-amber-400" />
-                    <span>Google Cloud & Firebase Canlı Telemetri Akışı</span>
+                    <span>Canlı Telemetri Akışı</span>
                   </h3>
                   <p className="text-xs text-stone-400 mt-1">
-                    Hedef Proje: <span className="font-mono text-amber-300">{FIREBASE_ECOSYSTEM_CONFIG.projectId}</span> ({FIREBASE_ECOSYSTEM_CONFIG.account})
+                    Kayıtlar yalnızca konsola yazılır (harici servis yok). Bu liste bu tarayıcının yerel günlüğüdür.
                   </p>
                 </div>
 
@@ -2970,12 +3173,12 @@ export default function AdminPage() {
               {/* Status Pills */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4 text-xs">
                 <div className="bg-stone-800/80 p-3 rounded-xl border border-stone-700/60">
-                  <span className="text-stone-400 block text-[11px]">Google Cloud Logging</span>
-                  <span className="font-mono text-emerald-400 font-bold">AKTİF & ENTEGRE</span>
+                  <span className="text-stone-400 block text-[11px]">Sunucu Logları</span>
+                  <span className="font-mono text-emerald-400 font-bold">KONSOL (WORKERS LOGS)</span>
                 </div>
                 <div className="bg-stone-800/80 p-3 rounded-xl border border-stone-700/60">
-                  <span className="text-stone-400 block text-[11px]">Error Reporting</span>
-                  <span className="font-mono text-emerald-400 font-bold">OTOMATİK YAKALAMA</span>
+                  <span className="text-stone-400 block text-[11px]">Uzak Hata Raporu</span>
+                  <span className="font-mono text-stone-300 font-bold">KAPALI</span>
                 </div>
                 <div className="bg-stone-800/80 p-3 rounded-xl border border-stone-700/60">
                   <span className="text-stone-400 block text-[11px]">Tampon Kayıt Sayısı</span>

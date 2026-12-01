@@ -9,6 +9,7 @@ import { isCrossOriginCookieMutation } from "../../src/lib/request-origin.ts";
 import { applySecurityHeaders } from "../../src/lib/security-headers.ts";
 import { NextRequest } from "./next-server-shim.ts";
 import * as adminAuthRoute from "../../src/app/api/admin/auth/route.ts";
+import * as adminPaymentReconciliationRoute from "../../src/app/api/admin/payment-reconciliation/route.ts";
 import * as adminRefundRoute from "../../src/app/api/admin/refund/route.ts";
 import * as adminUploadRoute from "../../src/app/api/admin/upload/route.ts";
 import * as authAddressRoute from "../../src/app/api/auth/address/route.ts";
@@ -42,6 +43,7 @@ type RouteModule = {
 
 const API_ROUTES: Record<string, RouteModule> = {
   "/api/admin/auth": adminAuthRoute as unknown as RouteModule,
+  "/api/admin/payment-reconciliation": adminPaymentReconciliationRoute as unknown as RouteModule,
   "/api/admin/refund": adminRefundRoute as unknown as RouteModule,
   "/api/admin/upload": adminUploadRoute as unknown as RouteModule,
   "/api/auth/address": authAddressRoute as unknown as RouteModule,

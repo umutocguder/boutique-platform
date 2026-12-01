@@ -5,8 +5,7 @@
  */
 
 // Shared by next.config.ts (next start, dev) and the Cloudflare Worker that serves the static export.
-// Origins: Turnstile (challenges.cloudflare.com), PayTR iframe and resizer (paytr.com), Google Fonts,
-// and the Firestore telemetry endpoint the browser logger still posts to (see telemetry/firebaseConfig.ts).
+// Origins: Turnstile (challenges.cloudflare.com), PayTR iframe and resizer (paytr.com), Google Fonts.
 // shortcut: script-src allows 'unsafe-inline' because Next's static export emits inline RSC bootstrap scripts
 // without nonces, upgrade to build-time sha256 hashes once the export pipeline can emit them.
 export const CONTENT_SECURITY_POLICY = [
@@ -16,7 +15,7 @@ export const CONTENT_SECURITY_POLICY = [
   "font-src 'self' data: https://fonts.gstatic.com",
   // Admins paste product image URLs from arbitrary https hosts, so images stay open to https.
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://challenges.cloudflare.com https://firestore.googleapis.com https://cloudflareinsights.com",
+  "connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com",
   "frame-src https://challenges.cloudflare.com https://www.paytr.com",
   "frame-ancestors 'self'",
   "base-uri 'self'",

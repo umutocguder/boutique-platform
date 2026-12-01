@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 import tls from "node:tls";
-import { getD1Database, getEnv, isCloudflareWorkerRuntime } from "../runtime-env.ts";
+import { getD1Database, getEnv, isCloudflareWorkerRuntime, isProductionEnvironment } from "../runtime-env.ts";
 import { randomId } from "./crypto.ts";
 import type { MailMessage, Mailer } from "./types.ts";
 
@@ -27,7 +27,7 @@ export function computeMailRelaySignature(
 export function isLiveEmailProviderConfigured(): boolean {
   const hasResend = Boolean(getEnv("RESEND_API_KEY"));
   const hasSmtp = Boolean(getEnv("SMTP_USER") && getEnv("SMTP_PASS"));
-  return hasResend || hasSmtp;
+  return hasResend || (!isProductionEnvironment() && hasSmtp);
 }
 
 function encodeMimeHeader(value: string): string {
@@ -324,10 +324,10 @@ export class ProductionMailer implements Mailer {
     const smtpUser = getEnv("SMTP_USER");
     const smtpPass = getEnv("SMTP_PASS")?.replace(/\s+/g, "");
     const externalRelayUrl = getEnv("MAIL_RELAY_URL");
-    const hasRelayFallback = Boolean(
-      isCloudflareWorkerRuntime() && externalRelayUrl && smtpPass && !options?.skipRelay
-    );
-    const hasSmtpFallback = Boolean(smtpUser && smtpPass);
+    // Production sends only through Resend (fail closed); Gmail SMTP and the relay are non-production fallbacks.
+    const secondaryAllowed = !isProductionEnvironment();
+    const hasRelayFallback = Boolean(secondaryAllowed && externalRelayUrl && smtpPass && !options?.skipRelay);
+    const hasSmtpFallback = Boolean(secondaryAllowed && smtpUser && smtpPass);
     const hasSecondaryProvider = hasRelayFallback || hasSmtpFallback;
 
     // 1. Prefer HTTP-based Resend API (works natively in Cloudflare Workers & Node.js)
@@ -428,7 +428,7 @@ export class ProductionMailer implements Mailer {
     }
 
     // 3. Direct TLS SMTP (Cloudflare Workers cloudflare:sockets or Node.js node:tls)
-    if (smtpUser && smtpPass) {
+    if (secondaryAllowed && smtpUser && smtpPass) {
       const smtpHost = getEnv("SMTP_HOST") || "smtp.gmail.com";
       const smtpPort = Number(getEnv("SMTP_PORT") || "465");
       const fromName = getEnv("MAIL_FROM_NAME") || "Miss Betyy Butik";

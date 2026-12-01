@@ -27,6 +27,10 @@ test("CSP has no eval, blocks plugins and allows only the required third-party o
   assert.match(directive(CONTENT_SECURITY_POLICY, "script-src"), /www\.paytr\.com/);
 });
 
+test("CSP connect-src no longer allows Firestore (telemetry is console-only)", () => {
+  assert.doesNotMatch(directive(CONTENT_SECURITY_POLICY, "connect-src"), /firestore\.googleapis\.com/);
+});
+
 test("applySecurityHeaders sets CSP and Permissions-Policy on storefront responses", () => {
   const response = applySecurityHeaders(new Response("<!doctype html>", { status: 200 }), "/");
   assert.equal(response.status, 200);

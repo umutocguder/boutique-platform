@@ -13,6 +13,7 @@ import {
 } from "../store-service.ts";
 import type { BoutiqueSettings, StoreProduct } from "../store-service.ts";
 import type { D1Database, D1PreparedStatement } from "./types.ts";
+import { sendPaymentAuditAlert } from "../order-mailer.ts";
 
 const DEFAULT_BOUTIQUE_ID = "b_misbetyy";
 const CATALOG_META_ID = "b_misbetyy:catalog_meta";
@@ -1208,9 +1209,11 @@ export interface PaymentAuditEntry {
     | "callback_unknown_order"
     | "callback_amount_mismatch"
     | "callback_after_final_state"
+    | "late_success_applied"
     | "stock_shortfall"
     | "refund_stale_order"
-    | "refund_unknown_outcome";
+    | "refund_unknown_outcome"
+    | "refund_manual_resolution";
   merchantOid: string;
   status?: string;
   totalAmount?: string;
@@ -1219,9 +1222,10 @@ export interface PaymentAuditEntry {
 }
 
 // Keeps a record of PayTR notifications and money movements that need reconciliation. Repeats are stored once.
-export async function recordPaymentAudit(entry: PaymentAuditEntry): Promise<void> {
+// Returns true only for a new row; a new row also alerts the shop owner (a mail failure never throws).
+export async function recordPaymentAudit(entry: PaymentAuditEntry): Promise<boolean> {
   const db = await getD1Database();
-  await db
+  const res = await db
     .prepare(
       `INSERT OR IGNORE INTO payment_audit
          (id, kind, merchant_oid, status, total_amount, payment_amount, detail, created_at)
@@ -1238,20 +1242,26 @@ export async function recordPaymentAudit(entry: PaymentAuditEntry): Promise<void
       new Date().toISOString()
     )
     .run();
+  const inserted = (res.meta.changes ?? 0) > 0;
+  if (inserted) {
+    await sendPaymentAuditAlert(entry);
+  }
+  return inserted;
 }
 
-// Moves an order out of 'pending' only while it is still in the status the caller read. False means a lost race.
+// Moves an order out of `from` (default 'pending') only while it is still in that status. False means a lost race.
 export async function transitionPendingOrderPayment(
   orderNumber: string,
-  next: { paymentStatus: PaymentStatus; orderStatus: OrderStatus }
+  next: { paymentStatus: PaymentStatus; orderStatus: OrderStatus },
+  from: PaymentStatus = "pending"
 ): Promise<boolean> {
   const db = await getD1Database();
   const res = await db
     .prepare(
       `UPDATE orders SET payment_status = ?, order_status = ?, updated_at = ?
-       WHERE order_number = ? AND payment_status = 'pending'`
+       WHERE order_number = ? AND payment_status = ?`
     )
-    .bind(next.paymentStatus, next.orderStatus, new Date().toISOString(), orderNumber)
+    .bind(next.paymentStatus, next.orderStatus, new Date().toISOString(), orderNumber, from)
     .run();
   return (res.meta.changes ?? 0) > 0;
 }
@@ -1340,6 +1350,99 @@ export async function settlePaytrRefund(
     .prepare("UPDATE payment_refunds SET status = ?, paytr_reference_no = ?, updated_at = ? WHERE id = ?")
     .bind(status, referenceNo ?? null, new Date().toISOString(), id)
     .run();
+}
+
+export interface PaymentAuditRecord {
+  id: string;
+  kind: string;
+  merchantOid: string;
+  status: string;
+  totalAmount: string;
+  paymentAmount: string;
+  detail: string;
+  createdAt: string;
+}
+
+export interface PendingPaytrRefund {
+  id: string;
+  orderNumber: string;
+  requestedAmount: number;
+  paytrReferenceNo: string | null;
+  createdAt: string;
+}
+
+// Admin reconciliation view: the newest payment_audit rows first.
+export async function listRecentPaymentAudit(limit: number): Promise<PaymentAuditRecord[]> {
+  const db = await getD1Database();
+  const res = await db
+    .prepare(
+      `SELECT id, kind, merchant_oid, status, total_amount, payment_amount, detail, created_at
+       FROM payment_audit ORDER BY created_at DESC, id DESC LIMIT ?`
+    )
+    .bind(limit)
+    .all<{
+      id: string;
+      kind: string;
+      merchant_oid: string;
+      status: string;
+      total_amount: string;
+      payment_amount: string;
+      detail: string;
+      created_at: string;
+    }>();
+  return (res.results || []).map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    merchantOid: row.merchant_oid,
+    status: row.status,
+    totalAmount: row.total_amount,
+    paymentAmount: row.payment_amount,
+    detail: row.detail,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function listPendingPaytrRefunds(): Promise<PendingPaytrRefund[]> {
+  const db = await getD1Database();
+  const res = await db
+    .prepare(
+      `SELECT id, order_number, requested_amount, paytr_reference_no, created_at
+       FROM payment_refunds WHERE status = 'pending' ORDER BY created_at DESC`
+    )
+    .all<{
+      id: string;
+      order_number: string;
+      requested_amount: number;
+      paytr_reference_no: string | null;
+      created_at: string;
+    }>();
+  return (res.results || []).map((row) => ({
+    id: row.id,
+    orderNumber: row.order_number,
+    requestedAmount: Number(row.requested_amount),
+    paytrReferenceNo: row.paytr_reference_no,
+    createdAt: row.created_at,
+  }));
+}
+
+// Admin clears a stuck 'pending' claim after checking PayTR's panel. Only pending rows change.
+// Returns the order number of the resolved claim, or null when no pending claim has this id.
+// This does not touch the order's payment status or refund amounts.
+export async function resolvePendingPaytrRefund(
+  id: string,
+  status: "succeeded" | "failed"
+): Promise<string | null> {
+  const db = await getD1Database();
+  const row = await db
+    .prepare("SELECT order_number FROM payment_refunds WHERE id = ? AND status = 'pending'")
+    .bind(id)
+    .first<{ order_number: string }>();
+  if (!row) return null;
+  const res = await db
+    .prepare("UPDATE payment_refunds SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'")
+    .bind(status, new Date().toISOString(), id)
+    .run();
+  return (res.meta.changes ?? 0) > 0 ? row.order_number : null;
 }
 
 export interface RefundOutcomePatch {
