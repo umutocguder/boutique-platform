@@ -89,6 +89,15 @@ export default function AdminPage() {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>("");
   const [isSubmittingAuth, setIsSubmittingAuth] = useState<boolean>(false);
+  // Forgot-password flow on the login screen: request a code, then set a new password with it.
+  const [isResetMode, setIsResetMode] = useState<boolean>(false);
+  const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
+  const [resetCodeInput, setResetCodeInput] = useState<string>("");
+  const [resetNewPasswordInput, setResetNewPasswordInput] = useState<string>("");
+  const [resetNewPasswordConfirmInput, setResetNewPasswordConfirmInput] = useState<string>("");
+  const [resetInfo, setResetInfo] = useState<string>("");
+  const [resetError, setResetError] = useState<string>("");
+  const [isResetting, setIsResetting] = useState<boolean>(false);
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "payments" | "telemetry">("orders");
@@ -896,6 +905,89 @@ export default function AdminPage() {
     setTimeout(() => setSaveSuccessMsg(""), 4000);
   };
 
+  // Reset codes go to the owner's recovery address; the server answers the same way whether or not the admin exists.
+  const openResetMode = () => {
+    setAuthError("");
+    setResetError("");
+    setResetInfo("");
+    setResetStep("request");
+    setResetCodeInput("");
+    setResetNewPasswordInput("");
+    setResetNewPasswordConfirmInput("");
+    setIsResetMode(true);
+  };
+
+  const closeResetMode = () => {
+    setResetError("");
+    setIsResetMode(false);
+  };
+
+  const requestResetCode = async () => {
+    setResetError("");
+    setIsResetting(true);
+    try {
+      const res = await fetch("/api/admin/auth/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: "request", email: adminEmailInput.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setResetInfo(data.message);
+        setResetStep("confirm");
+      } else {
+        setResetError(data.error || "Kod gönderilemedi.");
+      }
+    } catch {
+      setResetError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetStep === "request") {
+      await requestResetCode();
+      return;
+    }
+
+    setResetError("");
+    if (resetNewPasswordInput !== resetNewPasswordConfirmInput) {
+      setResetError("Yeni parolalar eşleşmiyor.");
+      return;
+    }
+
+    setIsResetting(true);
+    try {
+      const res = await fetch("/api/admin/auth/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          step: "confirm",
+          email: adminEmailInput.trim(),
+          code: resetCodeInput,
+          newPassword: resetNewPasswordInput,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setResetCodeInput("");
+        setResetNewPasswordInput("");
+        setResetNewPasswordConfirmInput("");
+        setAdminPasswordInput("");
+        setIsResetMode(false);
+        setResetInfo(data.message);
+      } else {
+        setResetError(data.error || "Parola sıfırlanamadı.");
+      }
+    } catch {
+      setResetError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
   // ================= ADMIN LOGIN SCREEN =================
   if (!isAuthenticated) {
     return (
@@ -912,6 +1004,129 @@ export default function AdminPage() {
             Güvenli Yönetim Masası • Yetkili Girişi
           </p>
 
+          {resetInfo && (
+            <div className="mt-5 p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-300 text-xs text-center">
+              {resetInfo}
+            </div>
+          )}
+
+          {isResetMode ? (
+            <form onSubmit={handleResetSubmit} className="mt-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-stone-300 mb-2">
+                  Yönetici E-posta Adresi
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={adminEmailInput}
+                  onChange={(e) => setAdminEmailInput(e.target.value)}
+                  placeholder="yonetici@missbetyy.com"
+                  disabled={isResetting || resetStep === "confirm"}
+                  className="w-full text-sm py-3 px-4 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+                />
+              </div>
+
+              {resetStep === "confirm" && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-300 mb-2">
+                      E-postanıza gelen 6 haneli kod
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      value={resetCodeInput}
+                      onChange={(e) => setResetCodeInput(e.target.value.replace(/\D/g, ""))}
+                      placeholder="123456"
+                      disabled={isResetting}
+                      className="w-full text-sm py-3 px-4 bg-stone-950 border border-stone-800 rounded-xl text-white tracking-widest outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-300 mb-2">
+                      Yeni Parola <span className="font-normal text-stone-500">(En az 10 karakter, büyük/küçük harf ve rakam)</span>
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      autoComplete="new-password"
+                      value={resetNewPasswordInput}
+                      onChange={(e) => setResetNewPasswordInput(e.target.value)}
+                      disabled={isResetting}
+                      className="w-full text-sm py-3 px-4 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-300 mb-2">
+                      Yeni Parola (Tekrar)
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      autoComplete="new-password"
+                      value={resetNewPasswordConfirmInput}
+                      onChange={(e) => setResetNewPasswordConfirmInput(e.target.value)}
+                      disabled={isResetting}
+                      className="w-full text-sm py-3 px-4 bg-stone-950 border border-stone-800 rounded-xl text-white outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+                    />
+                  </div>
+                </>
+              )}
+
+              {resetInfo && resetStep === "confirm" && (
+                <p className="text-[11px] text-stone-400 text-center">
+                  Kod 10 dakika geçerlidir. Kod gelmediyse bir dakika sonra yeni kod isteyebilirsiniz.
+                </p>
+              )}
+
+              {resetError && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs text-center flex items-center justify-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{resetError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isResetting || !adminEmailInput.trim()}
+                className="w-full bg-amber-500 hover:bg-amber-400 disabled:bg-stone-700 disabled:text-stone-400 text-stone-950 font-bold py-3 rounded-xl text-sm transition-all shadow-md cursor-pointer"
+              >
+                {isResetting
+                  ? "İşleniyor..."
+                  : resetStep === "request"
+                    ? "Doğrulama Kodu Gönder"
+                    : "Parolayı Sıfırla"}
+              </button>
+
+              <div className="flex items-center justify-between pt-2 text-xs">
+                {resetStep === "confirm" ? (
+                  <button
+                    type="button"
+                    onClick={requestResetCode}
+                    disabled={isResetting}
+                    className="text-stone-400 hover:text-stone-200 transition-colors disabled:opacity-50"
+                  >
+                    Yeni kod iste
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="button"
+                  onClick={closeResetMode}
+                  disabled={isResetting}
+                  className="text-stone-500 hover:text-stone-300 transition-colors disabled:opacity-50"
+                >
+                  ← Girişe dön
+                </button>
+              </div>
+            </form>
+          ) : (
           <form onSubmit={handleAdminLoginSubmit} className="mt-6 space-y-4">
             <div>
               <label className="block text-xs font-semibold text-stone-300 mb-2">
@@ -976,6 +1191,17 @@ export default function AdminPage() {
               </div>
             </div>
 
+            <div className="flex justify-end -mt-2">
+              <button
+                type="button"
+                onClick={openResetMode}
+                disabled={isSubmittingAuth}
+                className="text-[11px] text-amber-400 hover:text-amber-300 transition-colors disabled:opacity-50"
+              >
+                Şifremi unuttum
+              </button>
+            </div>
+
             {authError && (
               <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs text-center flex items-center justify-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -1018,6 +1244,7 @@ export default function AdminPage() {
               </p>
             </div>
           </form>
+          )}
         </div>
       </div>
     );

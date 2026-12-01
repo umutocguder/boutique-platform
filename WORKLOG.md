@@ -4,6 +4,18 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-01] Yönetici "Şifremi Unuttum" Akışı (admin password reset)
+- **Neden**: Yönetici girişi `admin@missbetyy.com` gerçek bir posta kutusu değil; kod sahibin kendi adresine gider.
+- **Akış** (`web/src/lib/auth/admin-auth-service.ts`, yeni rota `web/src/app/api/admin/auth/reset/route.ts`, `API_ROUTES` kaydı `web/scripts/cf-worker/entry.ts`):
+  1. `step: "request"` (e-posta): her zaman aynı genel mesaj. Yönetici aktif ise `otp_codes` tablosunda `admin_reset` amaçlı 6 haneli kod (10 dk, 5 deneme, 60 sn bekleme) üretilir ve `ADMIN_RECOVERY_EMAIL` (yoksa `ALERT_EMAIL`) adresine gönderilir. İkisi de yoksa hiçbir şey gönderilmez.
+  2. `step: "confirm"` (e-posta + kod + yeni parola): kod tüketilir, parola `hashPassword` ile yazılır, `token_version` artar (tüm yönetici oturumları düşer), giriş kilidi temizlenir, audit yazılır. Yanlış kod sayılır, sınırda kod kilitlenir.
+- **Limitler**: e-posta başına 5 istek/saat, IP başına 20 istek/saat (`throttles` tablosu, mevcut `registerFailure`).
+- **Turnstile**: eklenmedi, çünkü yönetici girişinde de yok.
+- **UI**: `web/src/app/yonetici-masasi-mb2026/page.tsx` giriş ekranına "Şifremi unuttum" linki ve iki adımlı form eklendi.
+- **Test**: `web/tests/admin-password-reset.test.ts` (9 test). `npm test` 178/178, `npx tsc --noEmit` ve `buildCloudflarePages.mjs` geçti.
+- **Yapılmadı**: commit, push, deploy. Canlı doğrulama (`https://missbetyy.com`) bekliyor. `ADMIN_RECOVERY_EMAIL` Cloudflare ortam değişkeni olarak eklenmeli.
+
+---
 ### [2026-12-01] Apex Domain (`missbetyy.com`) Çerezli Mutasyon 403 Forbidden Düzeltmesi (v1.9.1)
 - **Belirti**: `https://missbetyy.com/yonetici-masasi-mb2026` üzerinden yeni ürün ekleme/düzenleme, görsel yükleme (`/api/admin/upload`) veya çerezli diğer mutasyon isteklerinde tarayıcıda `"Forbidden"` (HTTP 403) hatası çıkıyordu.
 - **Kök Neden**: Cloudflare Pages yönlendirmesinde kök alan adı (`https://missbetyy.com`) istekleri Worker'a `request.url = https://misbetyy-butik.pages.dev/...` olarak iletiliyordu; tarayıcı `Origin: https://missbetyy.com` gönderdiği için `isCrossOriginCookieMutation` (`web/src/lib/request-origin.ts`) birebir `new URL(request.url).origin` eşitliğini sağlayamayıp isteği `403 Forbidden` ile reddediyordu.

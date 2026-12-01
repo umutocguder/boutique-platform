@@ -10,13 +10,65 @@ import {
   verifySignedSessionToken,
 } from "../crypto-auth.ts";
 import { logger } from "../../telemetry/logger.ts";
-import { burnPasswordCheck, hashPassword, passwordHashNeedsUpgrade, verifyPassword } from "./crypto.ts";
+import {
+  burnPasswordCheck,
+  deriveKey,
+  hashPassword,
+  hmacHex,
+  passwordHashNeedsUpgrade,
+  randomOtpCode,
+  safeEqualHex,
+  verifyPassword,
+} from "./crypto.ts";
+import { adminPasswordResetEmail } from "./email-templates.ts";
 import { D1AuthStore } from "./d1-store.ts";
+import { ProductionMailer } from "./mailer.ts";
+import type { Mailer } from "./types.ts";
+import { getEnv, resolveCustomerMasterSecret } from "../runtime-env.ts";
 
 const ADMIN_MAX_ATTEMPTS = 5;
 const ADMIN_WINDOW_SECONDS = 15 * 60;
 // Short base lock that doubles per extra failure (capped at the window), so the owner cannot be locked out for long.
 const ADMIN_LOCK_SECONDS = 60;
+
+// Reset codes reuse the customer otp_codes table and hashing, under their own purpose so they never match a customer code.
+const ADMIN_RESET_PURPOSE = "admin_reset";
+const ADMIN_RESET_OTP_TTL_MS = 10 * 60 * 1000;
+const ADMIN_RESET_OTP_MAX_ATTEMPTS = 5;
+const ADMIN_RESET_RESEND_COOLDOWN_MS = 60 * 1000;
+const ADMIN_RESET_EMAIL_MAX_REQUESTS = 5;
+const ADMIN_RESET_IP_MAX_REQUESTS = 20;
+const ADMIN_RESET_WINDOW_SECONDS = 60 * 60;
+const ADMIN_RESET_LOCK_SECONDS = 15 * 60;
+// Confirm calls are unauthenticated and each writes an audit row, so they are capped per IP as well.
+const ADMIN_RESET_CONFIRM_IP_MAX_REQUESTS = 20;
+// Keeps attacker-chosen addresses from growing the throttles and audit tables without bound.
+const ADMIN_RESET_EMAIL_MAX_LENGTH = 254;
+const ADMIN_RESET_REQUESTED_MESSAGE =
+  "Bu e-posta yönetici hesabına aitse, kayıtlı kurtarma adresine 6 haneli kod gönderildi.";
+const ADMIN_RESET_INVALID_CODE_MESSAGE = "Kod geçersiz veya süresi dolmuş. Yeni bir kod isteyiniz.";
+
+export interface AdminResetDeps {
+  // Defaults: the Resend-backed production mailer, the customer OTP master secret, and the wall clock.
+  mailer?: Mailer;
+  masterSecret?: string;
+  now?: () => number;
+}
+
+function validateAdminNewPassword(password: string): string | null {
+  if (password.length < 10 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+    return "Yeni parola en az 10 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir.";
+  }
+  return null;
+}
+
+function adminResetCodeHash(masterSecret: string, email: string, code: string): string {
+  return hmacHex(deriveKey(masterSecret, "otp"), `${email}:${ADMIN_RESET_PURPOSE}:${code}`);
+}
+
+function isThrottled(lockedUntil: number | null, now: number): boolean {
+  return (lockedUntil ?? 0) > now;
+}
 
 export interface AdminAuthResult {
   status: number;
@@ -263,19 +315,9 @@ export async function changeAdminPassword(input: {
     };
   }
 
-  if (
-    newPassword.length < 10 ||
-    !/[A-Z]/.test(newPassword) ||
-    !/[a-z]/.test(newPassword) ||
-    !/[0-9]/.test(newPassword)
-  ) {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: "Yeni parola en az 10 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir.",
-      },
-    };
+  const passwordError = validateAdminNewPassword(newPassword);
+  if (passwordError) {
+    return { status: 400, body: { success: false, error: passwordError } };
   }
 
   try {
@@ -334,5 +376,130 @@ export async function changeAdminPassword(input: {
   } catch (error) {
     console.error("[AdminAuth] password change failed:", error);
     return { status: 503, body: { success: false, error: "Parola güncellenemedi." } };
+  }
+}
+
+// Step 1 of the admin password reset. Always answers with the same generic message, so it never reveals whether the admin exists.
+export async function requestAdminPasswordReset(
+  input: { email: unknown; ip: string },
+  deps: AdminResetDeps = {}
+): Promise<AdminAuthResult> {
+  const generic: AdminAuthResult = { status: 200, body: { success: true, message: ADMIN_RESET_REQUESTED_MESSAGE } };
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  if (!email.includes("@") || email.length > ADMIN_RESET_EMAIL_MAX_LENGTH) return generic;
+
+  const now = (deps.now ?? Date.now)();
+  const store = new D1AuthStore();
+  try {
+    // Counted per IP and per submitted address, whether or not the admin exists. The +1 makes the (limit + 1)th request the first refused.
+    const [ipState, emailState] = await Promise.all([
+      store.registerFailure(`admin:reset:ip:${input.ip}`, ADMIN_RESET_IP_MAX_REQUESTS + 1, ADMIN_RESET_WINDOW_SECONDS, ADMIN_RESET_LOCK_SECONDS),
+      store.registerFailure(`admin:reset:email:${email}`, ADMIN_RESET_EMAIL_MAX_REQUESTS + 1, ADMIN_RESET_WINDOW_SECONDS, ADMIN_RESET_LOCK_SECONDS),
+    ]);
+    if (isThrottled(ipState.lockedUntil, now) || isThrottled(emailState.lockedUntil, now)) return generic;
+
+    const admin = await store.findAdminByEmail(email);
+    if (!admin || !admin.isActive) return generic;
+
+    // The admin login address is not a real mailbox, so the code goes to the owner's recovery address.
+    const recipient = getEnv("ADMIN_RECOVERY_EMAIL") || getEnv("ALERT_EMAIL");
+    if (!recipient) {
+      console.error("[AdminAuth] Password reset requested but ADMIN_RECOVERY_EMAIL and ALERT_EMAIL are both unset.");
+      return generic;
+    }
+
+    const latest = await store.getLatestOtp(email, ADMIN_RESET_PURPOSE);
+    if (latest && now - latest.createdAt < ADMIN_RESET_RESEND_COOLDOWN_MS) return generic;
+
+    const code = randomOtpCode();
+    const masterSecret = deps.masterSecret ?? resolveCustomerMasterSecret();
+    await store.createOtp({
+      email,
+      purpose: ADMIN_RESET_PURPOSE,
+      codeHash: adminResetCodeHash(masterSecret, email, code),
+      expiresAt: now + ADMIN_RESET_OTP_TTL_MS,
+    });
+    await (deps.mailer ?? new ProductionMailer()).send(
+      adminPasswordResetEmail(recipient, code, Math.round(ADMIN_RESET_OTP_TTL_MS / 60000))
+    );
+
+    await store.writeAudit({ event: "ADMIN_PASSWORD_RESET_REQUESTED", email, ip: input.ip });
+    logger.trackAdminAction("ADMIN_PASSWORD_RESET_REQUESTED", { email, ip: input.ip });
+  } catch (error) {
+    // Still generic: a mail failure must not reveal that the admin exists.
+    console.error("[AdminAuth] password reset request failed:", error);
+  }
+  return generic;
+}
+
+// Step 2 of the admin password reset: checks the emailed code, then sets the new password.
+export async function confirmAdminPasswordReset(
+  input: { email: unknown; code: unknown; newPassword: unknown; ip: string },
+  deps: AdminResetDeps = {}
+): Promise<AdminAuthResult> {
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const newPassword = typeof input.newPassword === "string" ? input.newPassword : "";
+  if (!email || email.length > ADMIN_RESET_EMAIL_MAX_LENGTH) {
+    return { status: 400, body: { success: false, error: ADMIN_RESET_INVALID_CODE_MESSAGE } };
+  }
+
+  // Checked before the code is used, so a weak password does not burn the code.
+  const passwordError = validateAdminNewPassword(newPassword);
+  if (passwordError) {
+    return { status: 400, body: { success: false, error: passwordError } };
+  }
+
+  const now = (deps.now ?? Date.now)();
+  const store = new D1AuthStore();
+  try {
+    // Checked before any audit write, so a locked IP costs no more than the throttle row.
+    const ipState = await store.registerFailure(
+      `admin:reset:confirm:ip:${input.ip}`,
+      ADMIN_RESET_CONFIRM_IP_MAX_REQUESTS + 1,
+      ADMIN_RESET_WINDOW_SECONDS,
+      ADMIN_RESET_LOCK_SECONDS
+    );
+    if (isThrottled(ipState.lockedUntil, now)) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((ipState.lockedUntil! - now) / 1000));
+      return {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSeconds) },
+        body: { success: false, error: "Çok fazla deneme yapıldı. Lütfen daha sonra tekrar deneyiniz." },
+      };
+    }
+    const masterSecret = deps.masterSecret ?? resolveCustomerMasterSecret();
+    const code = typeof input.code === "string" ? input.code.trim() : "";
+    // Same rules as the customer OTP check: format, expiry, attempt cap, then constant-time compare.
+    let codeValid = false;
+    const otp = /^\d{6}$/.test(code) ? await store.getLatestOtp(email, ADMIN_RESET_PURPOSE) : null;
+    if (otp && !otp.consumedAt && otp.expiresAt > now) {
+      const attempts = await store.bumpOtpAttempts(otp.id);
+      if (attempts > ADMIN_RESET_OTP_MAX_ATTEMPTS) {
+        await store.consumeOtp(otp.id);
+      } else if (safeEqualHex(otp.codeHash, adminResetCodeHash(masterSecret, email, code))) {
+        codeValid = await store.consumeOtp(otp.id);
+      }
+    }
+
+    const admin = await store.findAdminByEmail(email);
+    if (!codeValid || !admin || !admin.isActive) {
+      await store.writeAudit({ event: "ADMIN_PASSWORD_RESET_FAILED", email, ip: input.ip });
+      return { status: 400, body: { success: false, error: ADMIN_RESET_INVALID_CODE_MESSAGE } };
+    }
+
+    const { salt, hash } = await hashPassword(newPassword);
+    // updateAdminPassword bumps token_version, which ends every existing admin session.
+    await store.updateAdminPassword(admin.id, hash, salt);
+    await store.clearThrottle(`admin:login:email:${email}`);
+    await store.writeAudit({ event: "ADMIN_PASSWORD_RESET", email, ip: input.ip });
+    logger.trackAdminAction("ADMIN_PASSWORD_RESET", { email, ip: input.ip });
+
+    return {
+      status: 200,
+      body: { success: true, message: "Yönetici parolası sıfırlandı. Yeni parolanızla giriş yapabilirsiniz." },
+    };
+  } catch (error) {
+    console.error("[AdminAuth] password reset confirm failed:", error);
+    return { status: 503, body: { success: false, error: "Parola sıfırlanamadı." } };
   }
 }
