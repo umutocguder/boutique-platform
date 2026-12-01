@@ -4,6 +4,17 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-01] Apex Domain (`missbetyy.com`) Çerezli Mutasyon 403 Forbidden Düzeltmesi (v1.9.1)
+- **Belirti**: `https://missbetyy.com/yonetici-masasi-mb2026` üzerinden yeni ürün ekleme/düzenleme, görsel yükleme (`/api/admin/upload`) veya çerezli diğer mutasyon isteklerinde tarayıcıda `"Forbidden"` (HTTP 403) hatası çıkıyordu.
+- **Kök Neden**: Cloudflare Pages yönlendirmesinde kök alan adı (`https://missbetyy.com`) istekleri Worker'a `request.url = https://misbetyy-butik.pages.dev/...` olarak iletiliyordu; tarayıcı `Origin: https://missbetyy.com` gönderdiği için `isCrossOriginCookieMutation` (`web/src/lib/request-origin.ts`) birebir `new URL(request.url).origin` eşitliğini sağlayamayıp isteği `403 Forbidden` ile reddediyordu.
+- **Çözüm**:
+  - `web/src/lib/request-origin.ts`: `sec-fetch-site === "cross-site"` her zaman reddedilir; birinci taraf HTTPS Cloudflare Pages hostları (`missbetyy.com`, `www.missbetyy.com`, `*.misbetyy-butik.pages.dev`) için `https://missbetyy.com` ve `https://www.missbetyy.com` origin'leri (ve varsa `NEXT_PUBLIC_SITE_URL`) güvenilir birinci taraf origin kümesine eklendi. Yabancı/HTTP origin'ler ve unit test örnekleri hâlâ reddediliyor.
+  - `web/scripts/cf-worker/entry.ts`: `NEXT_PUBLIC_SITE_URL` env değeri de `isCrossOriginCookieMutation`'a geçirildi.
+  - `web/tests/admin-api-hardening.test.ts`: Apex `missbetyy.com` -> `misbetyy-butik.pages.dev` senaryosu ile çapraz site/HTTP red testleri eklendi.
+- **Doğrulama**: `npm test` (169/169), `npx tsc --noEmit`, `buildCloudflarePages.mjs` geçti; canlıda `https://missbetyy.com` ve `https://www.missbetyy.com` üzerinde `Origin: https://missbetyy.com` ile `POST /api/products` artık `403` değil `401` (kimlik kontrolüne ulaşıyor) döndürüyor, `Origin: https://evil.test` ise hâlâ `403 Forbidden` alıyor.
+
+---
+
 ### [2026-12-01] Müşteriye Teslim Öncesi Sertleştirme (v1.9.0)
 - **Yedek ve KVKK temizliği**:
   - Yeni Worker `misbetyy-maintenance` (`web/workers/maintenance`) her gün 02:00 UTC'de çalışıyor.

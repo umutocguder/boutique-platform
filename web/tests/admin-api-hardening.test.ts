@@ -272,6 +272,30 @@ test("Cookie-authenticated mutations must come from the site's own origin", () =
   assert.equal(isCrossOriginCookieMutation(post({ cookie: "s=1", "sec-fetch-site": "cross-site" })), true);
   assert.equal(isCrossOriginCookieMutation(post({ origin: "https://evil.test" })), false, "no cookie, not cookie-authenticated");
   assert.equal(isCrossOriginCookieMutation(post({ cookie: "s=1", origin: "https://evil.test" }, "GET")), false);
+
+  // Cloudflare Pages routes apex missbetyy.com requests to misbetyy-butik.pages.dev while browsers send Origin: https://missbetyy.com.
+  const cfApex = (headers: Record<string, string>) =>
+    new Request("https://misbetyy-butik.pages.dev/api/products", { method: "POST", headers });
+  assert.equal(
+    isCrossOriginCookieMutation(cfApex({ cookie: "s=1", origin: "https://missbetyy.com", "sec-fetch-site": "same-origin" })),
+    false
+  );
+  assert.equal(
+    isCrossOriginCookieMutation(cfApex({ cookie: "s=1", origin: "https://www.missbetyy.com" })),
+    false
+  );
+  assert.equal(
+    isCrossOriginCookieMutation(cfApex({ cookie: "s=1", origin: "http://missbetyy.com" })),
+    true
+  );
+  assert.equal(
+    isCrossOriginCookieMutation(cfApex({ cookie: "s=1", origin: "https://missbetyy.com", "sec-fetch-site": "cross-site" })),
+    true
+  );
+  assert.equal(
+    isCrossOriginCookieMutation(cfApex({ cookie: "s=1", origin: "https://evil.test" })),
+    true
+  );
 });
 
 test("Uploads and media reads only accept bytes that are the declared image type", async () => {

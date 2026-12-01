@@ -4,7 +4,7 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
-import { runWithWorkerContext, type WorkerRuntimeBindings } from "../../src/lib/runtime-env.ts";
+import { getEnv, runWithWorkerContext, type WorkerRuntimeBindings } from "../../src/lib/runtime-env.ts";
 import { isCrossOriginCookieMutation } from "../../src/lib/request-origin.ts";
 import { applySecurityHeaders } from "../../src/lib/security-headers.ts";
 import { NextRequest } from "./next-server-shim.ts";
@@ -97,7 +97,8 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
     }
 
     try {
-      if (isCrossOriginCookieMutation(request)) {
+      const configuredSiteUrl = getEnv("NEXT_PUBLIC_SITE_URL");
+      if (isCrossOriginCookieMutation(request, configuredSiteUrl ? [configuredSiteUrl] : undefined)) {
         return applySecurityHeaders(
           new Response(JSON.stringify({ error: "Forbidden" }), {
             status: 403,
