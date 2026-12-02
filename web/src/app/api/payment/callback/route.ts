@@ -11,6 +11,7 @@ import {
   deductStockForOrder,
   findOrderByNumber,
   recordPaymentAudit,
+  releaseCheckoutHold,
   transitionPendingOrderPayment,
 } from "@/lib/order-store";
 import { sendOrderConfirmationEmail } from "@/lib/order-mailer";
@@ -34,6 +35,8 @@ export async function POST(request: NextRequest) {
     let status = "";
     let totalAmount = "";
     let paymentAmount = "";
+    let currency = "";
+    let testMode = "";
     let hash = "";
 
     if (
@@ -45,6 +48,8 @@ export async function POST(request: NextRequest) {
       status = String(formData.get("status") || "");
       totalAmount = String(formData.get("total_amount") || "");
       paymentAmount = String(formData.get("payment_amount") || "");
+      currency = String(formData.get("currency") || "");
+      testMode = String(formData.get("test_mode") || "");
       hash = String(formData.get("hash") || "");
     } else {
       try {
@@ -53,6 +58,8 @@ export async function POST(request: NextRequest) {
         status = String(body.status || "");
         totalAmount = String(body.total_amount || "");
         paymentAmount = String(body.payment_amount || "");
+        currency = String(body.currency || "");
+        testMode = String(body.test_mode || "");
         hash = String(body.hash || "");
       } catch {}
     }
@@ -122,7 +129,38 @@ export async function POST(request: NextRequest) {
     if (!isSuccess) {
       // PayTR sends merchant_oid without the order number's hyphens, so the write uses the stored order number.
       await transitionPendingOrderPayment(existing.orderNumber, { paymentStatus: "failed", orderStatus: "cancelled" });
+      await releaseCheckoutHold(existing.orderNumber);
       return OK_RESPONSE();
+    }
+
+    if (currency && currency.trim().toUpperCase() !== "TL") {
+      await recordPaymentAudit({
+        kind: "callback_currency_mismatch",
+        merchantOid,
+        status,
+        totalAmount,
+        paymentAmount,
+        detail: currency.trim(),
+      });
+      return new NextResponse("CURRENCY_MISMATCH", {
+        status: 400,
+        headers: { "Content-Type": "text/plain" },
+      });
+    }
+
+    if (testMode === "1" && getEnv("PAYTR_TEST_MODE") !== "1") {
+      await recordPaymentAudit({
+        kind: "callback_test_mode_rejected",
+        merchantOid,
+        status,
+        totalAmount,
+        paymentAmount,
+        detail: "test_mode=1",
+      });
+      return new NextResponse("TEST_MODE_REJECTED", {
+        status: 403,
+        headers: { "Content-Type": "text/plain" },
+      });
     }
 
     const expectedKurus = Math.round(existing.totalAmount * 100);
@@ -131,7 +169,12 @@ export async function POST(request: NextRequest) {
 
     // In PayTR, total_amount may be greater than payment_amount when customer selects
     // an installment plan with interest (vade farkı), but must never be less than base order amount.
-    if (receivedTotalKurus < expectedKurus || receivedBaseKurus !== expectedKurus) {
+    if (
+      !Number.isInteger(receivedTotalKurus) ||
+      !Number.isInteger(receivedBaseKurus) ||
+      receivedTotalKurus < expectedKurus ||
+      receivedBaseKurus !== expectedKurus
+    ) {
       await recordPaymentAudit({
         kind: "callback_amount_mismatch",
         merchantOid,
@@ -162,11 +205,15 @@ export async function POST(request: NextRequest) {
       await recordPaymentAudit({ kind: "late_success_applied", merchantOid, status, totalAmount, paymentAmount, detail: "failed" });
     }
 
-    await sendOrderConfirmationEmail({
-      ...baseOrder,
-      paymentStatus: "paid",
-      orderStatus: nextOrderStatus,
-    });
+    if (baseOrder.stockShortfall) {
+      console.error("[payment-callback] STOCK_SHORTFALL", existing.orderNumber);
+    } else {
+      await sendOrderConfirmationEmail({
+        ...baseOrder,
+        paymentStatus: "paid",
+        orderStatus: nextOrderStatus,
+      });
+    }
 
     return OK_RESPONSE();
   } catch {

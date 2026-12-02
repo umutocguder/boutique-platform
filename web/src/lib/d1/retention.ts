@@ -17,6 +17,7 @@ export const RETENTION_MS = {
 
 export interface RetentionPurgeResult {
   otpCodes: number;
+  unverifiedCustomers: number;
   mailOutbox: number;
   auditLogs: number;
   captchaUsed: number;
@@ -28,6 +29,11 @@ export async function purgeExpiredPersonalData(
   nowMs: number = Date.now()
 ): Promise<RetentionPurgeResult> {
   const otp = await db.prepare("DELETE FROM otp_codes WHERE created_at < ?").bind(nowMs - RETENTION_MS.otpCodes).run();
+  const unverifiedCutoffIso = new Date(nowMs - RETENTION_MS.otpCodes).toISOString();
+  const unverified = await db
+    .prepare("DELETE FROM customers WHERE email_verified_at IS NULL AND anonymized_at IS NULL AND created_at < ?")
+    .bind(unverifiedCutoffIso)
+    .run();
   const mail = await db.prepare("DELETE FROM mail_outbox WHERE sent_at < ?").bind(nowMs - RETENTION_MS.mailOutbox).run();
   const audit = await db.prepare("DELETE FROM audit_logs WHERE created_at < ?").bind(nowMs - RETENTION_MS.auditLogs).run();
   // Spent or expired captcha nonces are only needed until the challenge expires.
@@ -35,6 +41,7 @@ export async function purgeExpiredPersonalData(
 
   return {
     otpCodes: Number(otp.meta.changes ?? 0),
+    unverifiedCustomers: Number(unverified.meta.changes ?? 0),
     mailOutbox: Number(mail.meta.changes ?? 0),
     auditLogs: Number(audit.meta.changes ?? 0),
     captchaUsed: Number(captcha.meta.changes ?? 0),

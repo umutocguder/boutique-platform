@@ -6,27 +6,42 @@
 
 // Shared by next.config.ts (next start, dev) and the Cloudflare Worker that serves the static export.
 // Origins: Turnstile (challenges.cloudflare.com), PayTR iframe and resizer (paytr.com), Google Fonts.
-// shortcut: script-src allows 'unsafe-inline' because Next's static export emits inline RSC bootstrap scripts
-// without nonces, upgrade to build-time sha256 hashes once the export pipeline can emit them.
-export const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.paytr.com https://static.cloudflareinsights.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  // Admins paste product image URLs from arbitrary https hosts, so images stay open to https.
-  "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com",
-  "frame-src https://challenges.cloudflare.com https://www.paytr.com",
-  "frame-ancestors 'self'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "object-src 'none'",
-].join("; ");
+export function buildContentSecurityPolicy(
+  pathname: string = "/",
+  scriptHashes?: readonly string[]
+): string {
+  const isAdminPath = pathname.startsWith("/yonetici-masasi-mb2026") || pathname.startsWith("/admin");
+  const scriptSrc =
+    scriptHashes && scriptHashes.length > 0
+      ? `script-src 'self' ${scriptHashes.join(" ")} https://challenges.cloudflare.com https://www.paytr.com https://static.cloudflareinsights.com`
+      : "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.paytr.com https://static.cloudflareinsights.com";
+
+  return [
+    "default-src 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    // Admins paste product image URLs from arbitrary https hosts, so images stay open to https.
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com",
+    "frame-src https://challenges.cloudflare.com https://www.paytr.com",
+    isAdminPath ? "frame-ancestors 'none'" : "frame-ancestors 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join("; ");
+}
+
+export const CONTENT_SECURITY_POLICY = buildContentSecurityPolicy("/");
 
 export const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(self)";
 
 // Used by the Cloudflare Worker for every response, including static assets served from the export.
-export function applySecurityHeaders(response: Response, pathname: string): Response {
+export function applySecurityHeaders(
+  response: Response,
+  pathname: string,
+  scriptHashes?: readonly string[]
+): Response {
   const headers = new Headers(response.headers);
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -34,7 +49,9 @@ export function applySecurityHeaders(response: Response, pathname: string): Resp
   headers.set("X-XSS-Protection", "1; mode=block");
   headers.set("Permissions-Policy", PERMISSIONS_POLICY);
   // Keep a route's own CSP (the media route serves images with a sandboxed `default-src 'none'`).
-  if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  if (!headers.has("Content-Security-Policy")) {
+    headers.set("Content-Security-Policy", buildContentSecurityPolicy(pathname, scriptHashes));
+  }
 
   if (pathname.startsWith("/yonetici-masasi-mb2026") || pathname.startsWith("/admin")) {
     headers.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");

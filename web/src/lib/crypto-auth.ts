@@ -135,6 +135,9 @@ export async function verifySignedSessionToken(
 
   try {
     const resolvedSecret = secret ?? SERVER_SECURITY_CONFIG.sessionSecret;
+    if (typeof resolvedSecret !== "string" || resolvedSecret.length < 32) {
+      return { valid: false, error: "Oturum gizli anahtarı geçersiz." };
+    }
     const key = await getCryptoKey(resolvedSecret);
     const signatureBuffer = base64UrlToArrayBuffer(encodedSignature);
 
@@ -153,8 +156,15 @@ export async function verifySignedSessionToken(
     const payload: AdminSessionPayload = JSON.parse(payloadJson);
 
     const now = Date.now();
-    if (payload.expiresAt && payload.expiresAt < now) {
-      return { valid: false, error: "Oturum süresi doldu." };
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      payload.role !== "admin" ||
+      typeof payload.expiresAt !== "number" ||
+      !Number.isFinite(payload.expiresAt) ||
+      payload.expiresAt <= now
+    ) {
+      return { valid: false, error: "Oturum süresi doldu veya geçersiz." };
     }
 
     return { valid: true, payload };

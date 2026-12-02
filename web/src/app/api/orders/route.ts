@@ -12,21 +12,29 @@ import { isAdminRequest } from "@/lib/admin-request";
 import { encryptSensitiveField } from "@/lib/auth/crypto";
 import {
   getAuthService,
+  getRequestIp,
   getSessionTokenFromRequest,
   resolvePiiSecret,
 } from "@/lib/auth/runtime";
+import { resolveCustomerMasterSecret } from "@/lib/runtime-env";
+import { verifyCheckoutTicket } from "@/lib/checkout-ticket";
+import { isCheckoutRequestThrottled } from "@/lib/checkout-request";
 import {
-  countCouponRedemptions,
   applyAdminOrderUpdate,
+  applyStockReservationsToCatalog,
+  countCouponRedemptions,
   deductStockForOrder,
   findOrderByNumber,
   hasCustomerPreviousPaidOrders,
+  insertNewOrderRecord,
+  loadActiveStockReservations,
   loadCurrentProductsCatalog,
-  restockOrderItems,
   loadCurrentSettings,
   loadOrdersForCustomer,
   loadOrdersPage,
-  saveOrderRecord,
+  releaseCheckoutHold,
+  reserveCheckoutHold,
+  restockOrderItems,
 } from "@/lib/order-store";
 import type { OrdersPageQuery } from "@/lib/order-store";
 import { sendOrderConfirmationEmail, sendOrderShippedEmail } from "@/lib/order-mailer";
@@ -115,6 +123,13 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    if (await isCheckoutRequestThrottled("order-create", getRequestIp(request), 20, 600)) {
+      return NextResponse.json(
+        { error: "Çok fazla sipariş denemesi yapıldı. Lütfen daha sonra tekrar deneyin." },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const {
       boutiqueId,
@@ -189,16 +204,35 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const hasCheckoutTicket = typeof body.checkoutTicket === "string" && body.checkoutTicket.trim().length > 0;
+    const verifiedTicket = hasCheckoutTicket
+      ? verifyCheckoutTicket(body.checkoutTicket, resolveCustomerMasterSecret())
+      : null;
+    if (hasCheckoutTicket && !verifiedTicket) {
+      return NextResponse.json(
+        { error: "Ödeme oturumu süresi dolmuş veya geçersiz. Lütfen tekrar deneyin." },
+        { status: 400 }
+      );
+    }
+
+    // 96 random bits, so generated order numbers cannot be enumerated.
+    const randomHex = crypto.randomBytes(12).toString("hex").toUpperCase();
+    const orderNumber = verifiedTicket ? verifiedTicket.orderNumber : `MB-2026-${randomHex}`;
+
     const couponCodeInput = typeof couponCode === "string" ? couponCode.trim() : "";
-    const [currentCatalog, settings, hasPreviousOrders, couponUsage] = await Promise.all([
+    const [rawCatalog, activeReservations, settings, hasPreviousOrders, couponUsage] = await Promise.all([
       loadCurrentProductsCatalog(),
+      loadActiveStockReservations(verifiedTicket ? orderNumber : undefined),
       loadCurrentSettings(),
       hasCustomerPreviousPaidOrders(resolvedCustomerEmail, cleanPhone),
       countCouponRedemptions(couponCodeInput, {
         customerId: sessionCustomer?.id,
         email: resolvedCustomerEmail,
+        phone: cleanPhone,
+        excludeOrderNumber: verifiedTicket ? orderNumber : undefined,
       }),
     ]);
+    const currentCatalog = applyStockReservationsToCatalog(rawCatalog, activeReservations);
 
     const cartValidation = verifyCartPrices(items, currentCatalog, {
       couponCode: couponCodeInput || undefined,
@@ -216,13 +250,16 @@ export async function POST(request: NextRequest) {
     }
 
     const { summary } = cartValidation;
-    // 96 random bits, so generated order numbers cannot be enumerated.
-    const randomHex = crypto.randomBytes(12).toString("hex").toUpperCase();
-    const requestedOrderNumber =
-      typeof body.orderNumber === "string" && /^[a-zA-Z0-9-]{4,64}$/.test(body.orderNumber.trim())
-        ? body.orderNumber.trim()
-        : null;
-    const orderNumber = requestedOrderNumber || `MB-2026-${randomHex}`;
+    if (
+      verifiedTicket &&
+      (Math.round(summary.totalAmount * 100) !== verifiedTicket.totalKurus ||
+        (summary.couponCode || "").toUpperCase() !== verifiedTicket.couponCode.toUpperCase())
+    ) {
+      return NextResponse.json(
+        { error: "Sepet tutarı veya kupon ödeme oturumu ile eşleşmiyor. Lütfen sayfayı yenileyip tekrar deneyin." },
+        { status: 409 }
+      );
+    }
 
     const duplicate = await findOrderByNumber(orderNumber);
     if (duplicate) {
@@ -230,6 +267,24 @@ export async function POST(request: NextRequest) {
         { error: "Bu sipariş numarası zaten mevcut. Lütfen tekrar deneyiniz." },
         { status: 409 }
       );
+    }
+
+    const matchedCoupon = summary.couponCode
+      ? (settings.coupons || []).find(
+          (c) => c.code.trim().toUpperCase() === summary.couponCode!.toUpperCase()
+        )
+      : undefined;
+    const holdResult = await reserveCheckoutHold({
+      orderNumber,
+      items: summary.items,
+      catalog: rawCatalog,
+      coupon: matchedCoupon,
+      customerId: sessionCustomer?.id,
+      email: resolvedCustomerEmail,
+      phone: cleanPhone,
+    });
+    if (!holdResult.ok) {
+      return NextResponse.json({ error: holdResult.error }, { status: 409 });
     }
 
     const normalizedPaymentMethod: PaymentMethod =
@@ -297,7 +352,18 @@ export async function POST(request: NextRequest) {
       createdAt: new Date().toISOString(),
     };
 
-    await saveOrderRecord(newOrder);
+    try {
+      await insertNewOrderRecord(newOrder);
+    } catch (insertError) {
+      if (insertError instanceof Error && insertError.message === "DUPLICATE_ORDER_NUMBER") {
+        return NextResponse.json(
+          { error: "Bu sipariş numarası zaten mevcut. Lütfen tekrar deneyiniz." },
+          { status: 409 }
+        );
+      }
+      await releaseCheckoutHold(orderNumber).catch(() => {});
+      throw insertError;
+    }
 
     return NextResponse.json(
       {
@@ -355,7 +421,7 @@ export async function PATCH(request: NextRequest) {
     const restockOnCancel =
       updated.orderStatus === "cancelled" && existing.orderStatus !== "cancelled" && Boolean(existing.stockDeducted);
 
-    if (newlyPaid) {
+    if (newlyPaid && updated.orderStatus !== "cancelled") {
       updated = await deductStockForOrder(updated);
     }
     if (newlyDelivered && !updated.deliveredAt) {

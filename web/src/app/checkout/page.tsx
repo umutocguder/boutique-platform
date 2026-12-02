@@ -269,12 +269,6 @@ function CheckoutContent() {
         address: sanitizeInput(address),
       };
 
-      const bytes = new Uint8Array(12);
-      window.crypto.getRandomValues(bytes);
-      const randHex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"))
-        .join("")
-        .toUpperCase();
-      const randOrderNo = `MB-2026-${randHex}`;
       const cartItemsPayload = items.map((item) => ({
         productId: item.productId,
         title: item.title,
@@ -303,7 +297,6 @@ function CheckoutContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          orderNumber: randOrderNo,
           email: customerData.email,
           fullName: customerData.fullName,
           phone: customerData.phone,
@@ -322,8 +315,12 @@ function CheckoutContent() {
         throw new Error(tokenData.error || "Sepet tutarı doğrulanamadı.");
       }
 
+      const authoritativeOrderNo = String(tokenData.orderNumber || "").trim();
       const payload = {
-        orderNumber: randOrderNo,
+        ...(authoritativeOrderNo ? { orderNumber: authoritativeOrderNo } : {}),
+        ...(typeof tokenData.checkoutTicket === "string" && tokenData.checkoutTicket
+          ? { checkoutTicket: tokenData.checkoutTicket }
+          : {}),
         boutiqueId: "b_misbetyy",
         customerName: customerData.fullName,
         customerEmail: customerData.email,
@@ -351,7 +348,7 @@ function CheckoutContent() {
         paymentStatus: "pending",
       };
 
-      setTempOrderNumber(randOrderNo);
+      setTempOrderNumber(authoritativeOrderNo);
       setPendingOrderPayload(payload);
 
       // Persist phone, TCKN and address to the customer account so they are pre-filled next time

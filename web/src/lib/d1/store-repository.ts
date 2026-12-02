@@ -4,11 +4,12 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
-import type { Order, OrderItem, OrderStatus, PaymentStatus, ReturnRequest } from "../../types/index.ts";
+import type { CouponConfig, Order, OrderItem, OrderStatus, PaymentStatus, ReturnRequest } from "../../types/index.ts";
 import { getD1Database } from "../runtime-env.ts";
 import {
   DEFAULT_BOUTIQUE_SETTINGS,
   DEFAULT_STORE_PRODUCTS,
+  getProductSizeStock,
   mergeWithDefaultSettings,
 } from "../store-service.ts";
 import type { BoutiqueSettings, StoreProduct } from "../store-service.ts";
@@ -141,6 +142,29 @@ function normalizePhoneDigits(phone?: string): string {
 
 function normalizeOrderRef(value: string): string {
   return String(value || "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+}
+
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+async function loadOrderItemsByOrderIds(db: D1Database, orderIds: string[]): Promise<Map<string, OrderItemRow[]>> {
+  const itemsByOrder = new Map<string, OrderItemRow[]>();
+  const CHUNK_SIZE = 90; // D1 allows up to 100 bound parameters per statement.
+  for (let i = 0; i < orderIds.length; i += CHUNK_SIZE) {
+    const chunk = orderIds.slice(i, i + CHUNK_SIZE);
+    const placeholders = chunk.map(() => "?").join(",");
+    const itemsRes = await db
+      .prepare(`SELECT * FROM order_items WHERE order_id IN (${placeholders})`)
+      .bind(...chunk)
+      .all<OrderItemRow>();
+    for (const item of itemsRes.results || []) {
+      const list = itemsByOrder.get(item.order_id) || [];
+      list.push(item);
+      itemsByOrder.set(item.order_id, list);
+    }
+  }
+  return itemsByOrder;
 }
 
 function hasAnyRemainingTrackedStock(product: StoreProduct): boolean | null {
@@ -706,9 +730,9 @@ export async function loadOrdersPage(query: OrdersPageQuery = {}): Promise<Order
   }
 
   if (query.search && query.search.trim().length > 0) {
-    const like = `%${query.search.trim()}%`;
+    const like = `%${escapeLikePattern(query.search.trim())}%`;
     conditions.push(
-      "(order_number LIKE ? OR customer_name LIKE ? OR customer_email LIKE ? OR customer_phone LIKE ?)"
+      "(order_number LIKE ? ESCAPE '\\' OR customer_name LIKE ? ESCAPE '\\' OR customer_email LIKE ? ESCAPE '\\' OR customer_phone LIKE ? ESCAPE '\\')"
     );
     params.push(like, like, like, like);
   }
@@ -731,18 +755,7 @@ export async function loadOrdersPage(query: OrdersPageQuery = {}): Promise<Order
     return { orders: [], total, page, limit, hasMore: false };
   }
 
-  const placeholders = orderRows.map(() => "?").join(",");
-  const itemsRes = await db
-    .prepare(`SELECT * FROM order_items WHERE order_id IN (${placeholders})`)
-    .bind(...orderRows.map((o) => o.id))
-    .all<OrderItemRow>();
-
-  const itemsByOrder = new Map<string, OrderItemRow[]>();
-  for (const item of itemsRes.results || []) {
-    const list = itemsByOrder.get(item.order_id) || [];
-    list.push(item);
-    itemsByOrder.set(item.order_id, list);
-  }
+  const itemsByOrder = await loadOrderItemsByOrderIds(db, orderRows.map((o) => o.id));
 
   return {
     orders: orderRows.map((row) => hydrateOrderRow(row, itemsByOrder.get(row.id) || [])),
@@ -779,40 +792,17 @@ export async function loadOrdersForCustomer(customerId: string): Promise<Order[]
   const orderRows = ordersRes.results || [];
   if (orderRows.length === 0) return [];
 
-  const placeholders = orderRows.map(() => "?").join(",");
-  const itemsRes = await db
-    .prepare(`SELECT * FROM order_items WHERE order_id IN (${placeholders})`)
-    .bind(...orderRows.map((o) => o.id))
-    .all<OrderItemRow>();
-
-  const itemsByOrder = new Map<string, OrderItemRow[]>();
-  for (const item of itemsRes.results || []) {
-    const list = itemsByOrder.get(item.order_id) || [];
-    list.push(item);
-    itemsByOrder.set(item.order_id, list);
-  }
+  const itemsByOrder = await loadOrderItemsByOrderIds(db, orderRows.map((o) => o.id));
 
   return orderRows.map((row) => hydrateOrderRow(row, itemsByOrder.get(row.id) || []));
 }
 
-export async function saveOrderRecord(order: Order): Promise<void> {
-  const db = await getD1Database();
-  const now = new Date().toISOString();
+function buildOrderInsertStatements(db: D1Database, order: Order, now: string, allowUpsert: boolean): D1PreparedStatement[] {
   const phoneDigits = normalizePhoneDigits(order.customerPhone);
-
-  const stmts: D1PreparedStatement[] = [
-    db
-      .prepare(
-        `INSERT INTO orders (
-          id, order_number, boutique_id, customer_name, customer_email, customer_phone,
-          customer_phone_digits, encrypted_identity_number, shipping_address, shipping_city,
-          shipping_district, shipping_postal_code, notes, payment_method, payment_status,
-          order_status, total_amount, shipping_fee, discount_amount, coupon_code,
-          tracking_number, stock_deducted, refund_amount, refunded_at, refund_reason,
-          paytr_reference_no, return_request_json, anonymized_at, delivered_at, created_at, updated_at, customer_id,
-          billing_contact_name, billing_address, billing_city, billing_district
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(order_number) DO UPDATE SET
+  const merchantOid = normalizeOrderRef(order.orderNumber) || null;
+  const upsertClause = allowUpsert
+    ? `ON CONFLICT(order_number) DO UPDATE SET
+          merchant_oid = excluded.merchant_oid,
           customer_name = excluded.customer_name,
           customer_email = excluded.customer_email,
           customer_phone = excluded.customer_phone,
@@ -844,10 +834,26 @@ export async function saveOrderRecord(order: Order): Promise<void> {
           billing_city = excluded.billing_city,
           billing_district = excluded.billing_district,
           updated_at = excluded.updated_at`
+    : "";
+
+  const stmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT INTO orders (
+          id, order_number, merchant_oid, boutique_id, customer_name, customer_email, customer_phone,
+          customer_phone_digits, encrypted_identity_number, shipping_address, shipping_city,
+          shipping_district, shipping_postal_code, notes, payment_method, payment_status,
+          order_status, total_amount, shipping_fee, discount_amount, coupon_code,
+          tracking_number, stock_deducted, refund_amount, refunded_at, refund_reason,
+          paytr_reference_no, return_request_json, anonymized_at, delivered_at, created_at, updated_at, customer_id,
+          billing_contact_name, billing_address, billing_city, billing_district
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ${upsertClause}`
       )
       .bind(
         order.id,
         order.orderNumber,
+        merchantOid,
         order.boutiqueId || DEFAULT_BOUTIQUE_ID,
         order.customerName,
         (order.customerEmail || "").trim().toLowerCase(),
@@ -886,8 +892,11 @@ export async function saveOrderRecord(order: Order): Promise<void> {
         order.billingCity ?? null,
         order.billingDistrict ?? null
       ),
-    db.prepare("DELETE FROM order_items WHERE order_id = ?").bind(order.id),
   ];
+
+  if (allowUpsert) {
+    stmts.push(db.prepare("DELETE FROM order_items WHERE order_id = ?").bind(order.id));
+  }
 
   for (const item of order.items || []) {
     stmts.push(
@@ -911,8 +920,28 @@ export async function saveOrderRecord(order: Order): Promise<void> {
         )
     );
   }
+  return stmts;
+}
 
-  await db.batch(stmts);
+export async function saveOrderRecord(order: Order): Promise<void> {
+  const db = await getD1Database();
+  const now = new Date().toISOString();
+  await db.batch(buildOrderInsertStatements(db, order, now, true));
+}
+
+// Strict insert-only path for customer checkout creation so concurrent requests cannot overwrite an existing order.
+export async function insertNewOrderRecord(order: Order): Promise<void> {
+  const db = await getD1Database();
+  const now = new Date().toISOString();
+  try {
+    await db.batch(buildOrderInsertStatements(db, order, now, false));
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (/UNIQUE constraint failed/i.test(msg)) {
+      throw new Error("DUPLICATE_ORDER_NUMBER");
+    }
+    throw error;
+  }
 }
 
 export async function findOrderByNumber(orderNumber: string): Promise<Order | null> {
@@ -931,10 +960,11 @@ export async function findOrderByNumber(orderNumber: string): Promise<Order | nu
       row = await db
         .prepare(
           `SELECT * FROM orders
-           WHERE UPPER(REPLACE(REPLACE(order_number, '-', ''), ' ', '')) = ?
+           WHERE merchant_oid = ?
+              OR UPPER(REPLACE(REPLACE(order_number, '-', ''), ' ', '')) = ?
            LIMIT 1`
         )
-        .bind(normTarget)
+        .bind(normTarget, normTarget)
         .first<OrderRow>();
     }
   }
@@ -1066,11 +1096,10 @@ async function syncProductStockCache(
   }
 }
 
-// The stock decrements and the stock_deducted claim run in one D1 batch (one transaction). Each decrement
-// requires stock_deducted = 0 and enough stock on hand, and the claim runs last. A replay or a concurrent
-// callback sees the flag and changes nothing; a failure rolls back the claim, so PayTR's retry deducts again.
-// A line that cannot be applied is not clamped to zero: it is recorded as a stock_shortfall audit entry.
-export async function deductStockForOrder(order: Order): Promise<Order> {
+// The stock decrements, shortfall audits, reservation cleanup, and the stock_deducted claim run in one D1 batch
+// (one transaction). Each decrement requires stock_deducted = 0 and enough stock on hand, and the claim runs last.
+// A replay or a concurrent callback sees the flag and changes nothing; a failure rolls back the claim, so PayTR's retry deducts again.
+export async function deductStockForOrder(order: Order): Promise<Order & { stockShortfall?: boolean }> {
   if (order.stockDeducted) {
     return order;
   }
@@ -1096,7 +1125,12 @@ export async function deductStockForOrder(order: Order): Promise<Order> {
   }
 
   const currentCatalog = await loadCurrentProductsCatalog();
-  const lines: Array<{ stmt: D1PreparedStatement | null; label: string; productId: string }> = [];
+  const lines: Array<{
+    auditStmt: D1PreparedStatement;
+    updateStmt: D1PreparedStatement | null;
+    label: string;
+    productId: string;
+  }> = [];
 
   for (const item of order.items || []) {
     const qty = Math.max(1, Number(item.quantity) || 1);
@@ -1111,28 +1145,63 @@ export async function deductStockForOrder(order: Order): Promise<Order> {
 
     const label = `${item.productId}|${item.color || ""}|${sizeKey}|${qty}`;
     if (!product) {
-      lines.push({ stmt: null, label, productId: item.productId });
+      lines.push({
+        auditStmt: db
+          .prepare(
+            `INSERT OR IGNORE INTO payment_audit
+               (id, kind, merchant_oid, status, total_amount, payment_amount, detail, created_at)
+             SELECT ?, 'stock_shortfall', ?, '', '', '', ?, ?
+             WHERE (SELECT stock_deducted FROM orders WHERE order_number = ?) = 0`
+          )
+          .bind(crypto.randomUUID(), order.orderNumber, label, now, order.orderNumber),
+        updateStmt: null,
+        label,
+        productId: item.productId,
+      });
       continue;
     }
 
+    const resolvedColor = resolveVariantColorKey(product, colorKey, sizeKey);
     lines.push({
-      stmt: db
+      // Written before the decrement while stock still holds its pre-deduction value.
+      auditStmt: db
+        .prepare(
+          `INSERT OR IGNORE INTO payment_audit
+             (id, kind, merchant_oid, status, total_amount, payment_amount, detail, created_at)
+           SELECT ?, 'stock_shortfall', ?, '', '', '', ?, ?
+           WHERE (SELECT stock_deducted FROM orders WHERE order_number = ?) = 0
+             AND COALESCE((SELECT stock FROM product_stock WHERE product_id = ? AND color_key = ? AND size_key = ?), -1) < ?`
+        )
+        .bind(crypto.randomUUID(), order.orderNumber, label, now, order.orderNumber, product.id, resolvedColor, sizeKey, qty),
+      updateStmt: db
         .prepare(
           `UPDATE product_stock
            SET stock = stock - ?, updated_at = ?
            WHERE product_id = ? AND color_key = ? AND size_key = ? AND stock >= ?
              AND (SELECT stock_deducted FROM orders WHERE order_number = ?) = 0`
         )
-        .bind(qty, now, product.id, resolveVariantColorKey(product, colorKey, sizeKey), sizeKey, qty, order.orderNumber),
+        .bind(qty, now, product.id, resolvedColor, sizeKey, qty, order.orderNumber),
       label,
       productId: product.id,
     });
   }
 
+  const clearStockResStmt = db
+    .prepare("DELETE FROM stock_reservations WHERE order_number = ?")
+    .bind(order.orderNumber);
+  const clearCouponResStmt = db
+    .prepare("DELETE FROM coupon_reservations WHERE order_number = ?")
+    .bind(order.orderNumber);
   const claimStmt = db
     .prepare("UPDATE orders SET stock_deducted = 1, updated_at = ? WHERE order_number = ? AND stock_deducted = 0")
     .bind(now, order.orderNumber);
-  const statements = [...lines.flatMap((line) => (line.stmt ? [line.stmt] : [])), claimStmt];
+
+  const statements: D1PreparedStatement[] = [];
+  for (const line of lines) {
+    statements.push(line.auditStmt);
+    if (line.updateStmt) statements.push(line.updateStmt);
+  }
+  statements.push(clearStockResStmt, clearCouponResStmt, claimStmt);
   const results = await db.batch(statements);
 
   const claimed = (results[results.length - 1]?.meta.changes ?? 0) > 0;
@@ -1140,24 +1209,24 @@ export async function deductStockForOrder(order: Order): Promise<Order> {
     return { ...order, stockDeducted: true };
   }
 
-  let resultIndex = 0;
+  let cursor = 0;
   const shortfalls: string[] = [];
   const affectedProductIds = new Set<string>();
   for (const line of lines) {
-    if (!line.stmt) {
+    cursor += 1; // skip auditStmt result
+    if (!line.updateStmt) {
       shortfalls.push(line.label);
       continue;
     }
     affectedProductIds.add(line.productId);
-    if ((results[resultIndex]?.meta.changes ?? 0) === 0) {
+    if ((results[cursor]?.meta.changes ?? 0) === 0) {
       shortfalls.push(line.label);
     }
-    resultIndex += 1;
+    cursor += 1;
   }
 
-  // shortcut: the shortfall rows are written after the stock batch, so a D1 failure in between loses the flag; upgrade by writing them inside the batch.
   for (const detail of shortfalls) {
-    await recordPaymentAudit({ kind: "stock_shortfall", merchantOid: order.orderNumber, detail });
+    await sendPaymentAuditAlert({ kind: "stock_shortfall", merchantOid: order.orderNumber, detail });
   }
 
   await syncProductStockCache(db, [...affectedProductIds], now, false);
@@ -1165,10 +1234,11 @@ export async function deductStockForOrder(order: Order): Promise<Order> {
   return {
     ...order,
     stockDeducted: true,
+    ...(shortfalls.length > 0 ? { stockShortfall: true } : {}),
   };
 }
 
-// Puts units back on the shelf for returned or cancelled items. Only tracked variants are touched.
+// Puts units back on the shelf for returned or cancelled items. Each order_item can only be restocked once.
 export async function restockOrderItems(order: Order, itemIds?: string[]): Promise<void> {
   const db = await getD1Database();
   const now = new Date().toISOString();
@@ -1192,9 +1262,13 @@ export async function restockOrderItems(order: Order, itemIds?: string[]): Promi
       db
         .prepare(
           `UPDATE product_stock SET stock = stock + ?, updated_at = ?
-           WHERE product_id = ? AND color_key = ? AND size_key = ?`
+           WHERE product_id = ? AND color_key = ? AND size_key = ?
+             AND NOT EXISTS (SELECT 1 FROM order_items WHERE id = ? AND restocked = 1)`
         )
-        .bind(qty, now, product.id, resolveVariantColorKey(product, colorKey, sizeKey), sizeKey)
+        .bind(qty, now, product.id, resolveVariantColorKey(product, colorKey, sizeKey), sizeKey, item.id),
+      db
+        .prepare("UPDATE order_items SET restocked = 1 WHERE id = ? AND restocked = 0")
+        .bind(item.id)
     );
     affectedProductIds.add(product.id);
   }
@@ -1204,10 +1278,263 @@ export async function restockOrderItems(order: Order, itemIds?: string[]): Promi
   await syncProductStockCache(db, [...affectedProductIds], now, true);
 }
 
+export async function areAllOrderItemsRestocked(orderId: string): Promise<boolean> {
+  const db = await getD1Database();
+  const row = await db
+    .prepare("SELECT COUNT(*) AS remaining FROM order_items WHERE order_id = ? AND restocked = 0")
+    .bind(orderId)
+    .first<{ remaining: number }>();
+  return Number(row?.remaining ?? 0) === 0;
+}
+
+export const CHECKOUT_HOLD_TTL_MS = 15 * 60 * 1000;
+
+// Returns active reserved quantities keyed by `${productId}|${colorKey}|${sizeKey}`.
+export async function loadActiveStockReservations(excludeOrderNumber?: string): Promise<Map<string, number>> {
+  const db = await getD1Database();
+  const nowMs = Date.now();
+  const exclude = String(excludeOrderNumber || "").trim();
+  const res = await db
+    .prepare(
+      `SELECT product_id, color_key, size_key, SUM(quantity) AS total_qty
+       FROM stock_reservations
+       WHERE expires_at > ? AND (? = '' OR order_number != ?)
+       GROUP BY product_id, color_key, size_key`
+    )
+    .bind(nowMs, exclude, exclude)
+    .all<{ product_id: string; color_key: string; size_key: string; total_qty: number }>();
+
+  const map = new Map<string, number>();
+  for (const row of res.results || []) {
+    map.set(`${row.product_id}|${row.color_key}|${row.size_key}`, Number(row.total_qty) || 0);
+  }
+  return map;
+}
+
+// Returns a copy of catalog with active stock_reservations subtracted so verifyCartPrices enforces live availability.
+export function applyStockReservationsToCatalog(
+  catalog: StoreProduct[],
+  reservations: Map<string, number>
+): StoreProduct[] {
+  if (reservations.size === 0) return catalog;
+  return catalog.map((product) => {
+    const hasRelevant = [...reservations.keys()].some((k) => k.startsWith(`${product.id}|`));
+    if (!hasRelevant) return product;
+    return {
+      ...product,
+      sizeStocks: product.sizeStocks
+        ? Object.fromEntries(
+            Object.entries(product.sizeStocks).map(([sizeKey, qty]) => {
+              const reserved = reservations.get(`${product.id}||${sizeKey}`) || 0;
+              return [sizeKey, Math.max(0, (Number(qty) || 0) - reserved)];
+            })
+          )
+        : undefined,
+      colorVariants: product.colorVariants?.map((v) => {
+        const colorKey = v.color.trim().toLowerCase();
+        return {
+          ...v,
+          sizeStocks: v.sizeStocks
+            ? Object.fromEntries(
+                Object.entries(v.sizeStocks).map(([sizeKey, qty]) => {
+                  const reserved = reservations.get(`${product.id}|${colorKey}|${sizeKey}`) || 0;
+                  return [sizeKey, Math.max(0, (Number(qty) || 0) - reserved)];
+                })
+              )
+            : undefined,
+        };
+      }),
+    };
+  });
+}
+
+export async function releaseCheckoutHold(orderNumber: string): Promise<void> {
+  const cleanOrderNumber = String(orderNumber || "").trim();
+  if (!cleanOrderNumber) return;
+  const db = await getD1Database();
+  await db.batch([
+    db.prepare("DELETE FROM stock_reservations WHERE order_number = ?").bind(cleanOrderNumber),
+    db.prepare("DELETE FROM coupon_reservations WHERE order_number = ?").bind(cleanOrderNumber),
+  ]);
+}
+
+// Atomically acquires stock and coupon holds for an orderNumber so concurrent checkouts cannot oversell or exceed maxUses.
+export async function reserveCheckoutHold(params: {
+  orderNumber: string;
+  items: Array<{ productId: string; title: string; size: string; color: string; quantity: number }>;
+  catalog: StoreProduct[];
+  coupon?: CouponConfig;
+  customerId?: string;
+  email?: string;
+  phone?: string;
+  ttlMs?: number;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const db = await getD1Database();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAt = nowMs + (params.ttlMs ?? CHECKOUT_HOLD_TTL_MS);
+
+  // Aggregate duplicate lines per tracked variant.
+  const aggStock = new Map<string, { product: StoreProduct; colorKey: string; sizeKey: string; qty: number }>();
+  for (const item of params.items) {
+    const qty = Math.max(1, Number(item.quantity) || 1);
+    const sizeKey = String(item.size || "").trim();
+    const colorKey = String(item.color || "").trim().toLowerCase();
+    const product =
+      params.catalog.find((p) => p.id === item.productId) ||
+      params.catalog.find((p) => p.title === item.title);
+    if (!product || !isStockTrackedProduct(product) || !sizeKey) continue;
+    const available = getProductSizeStock(product, sizeKey, item.color);
+    if (typeof available !== "number") continue;
+    const resolvedColor = resolveVariantColorKey(product, colorKey, sizeKey);
+    const key = `${product.id}|${resolvedColor}|${sizeKey}`;
+    const existing = aggStock.get(key);
+    if (existing) {
+      existing.qty += qty;
+    } else {
+      aggStock.set(key, { product, colorKey: resolvedColor, sizeKey, qty });
+    }
+  }
+
+  const stmts: D1PreparedStatement[] = [
+    db.prepare("DELETE FROM stock_reservations WHERE expires_at <= ? OR order_number = ?").bind(nowMs, params.orderNumber),
+    db.prepare("DELETE FROM coupon_reservations WHERE expires_at <= ? OR order_number = ?").bind(nowMs, params.orderNumber),
+  ];
+
+  const stockChecks: Array<{ label: string }> = [];
+  for (const entry of aggStock.values()) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO stock_reservations
+             (id, order_number, product_id, color_key, size_key, quantity, expires_at, created_at)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?
+           WHERE (
+             COALESCE((SELECT stock FROM product_stock WHERE product_id = ? AND color_key = ? AND size_key = ?), 0) -
+             COALESCE((SELECT SUM(quantity) FROM stock_reservations
+                       WHERE product_id = ? AND color_key = ? AND size_key = ? AND expires_at > ?), 0)
+           ) >= ?`
+        )
+        .bind(
+          crypto.randomUUID(),
+          params.orderNumber,
+          entry.product.id,
+          entry.colorKey,
+          entry.sizeKey,
+          entry.qty,
+          expiresAt,
+          nowIso,
+          entry.product.id,
+          entry.colorKey,
+          entry.sizeKey,
+          entry.product.id,
+          entry.colorKey,
+          entry.sizeKey,
+          nowMs,
+          entry.qty
+        )
+    );
+    stockChecks.push({ label: entry.product.title });
+  }
+
+  let hasCouponCheck = false;
+  if (params.coupon && (params.coupon.maxUses || params.coupon.perCustomer)) {
+    hasCouponCheck = true;
+    const code = params.coupon.code.trim().toUpperCase();
+    const customerId = String(params.customerId || "").trim();
+    const email = String(params.email || "").trim().toLowerCase();
+    const phoneDigits = normalizePhoneDigits(params.phone);
+    const maxUses = params.coupon.maxUses || 0;
+    const perCustomer = params.coupon.perCustomer || 0;
+
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO coupon_reservations
+             (id, order_number, coupon_code, customer_id, customer_email, customer_phone_digits, expires_at, created_at)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?
+           WHERE (
+             ? <= 0 OR (
+               (SELECT COUNT(*) FROM orders WHERE coupon_code = ? AND payment_status IN ('paid', 'refunded')) +
+               (SELECT COUNT(*) FROM coupon_reservations WHERE coupon_code = ? AND expires_at > ?)
+             ) < ?
+           )
+           AND (
+             ? <= 0 OR (
+               (SELECT COUNT(*) FROM orders
+                WHERE coupon_code = ? AND payment_status IN ('paid', 'refunded')
+                  AND ((? != '' AND customer_id = ?) OR (? != '' AND LOWER(customer_email) = ?) OR (? != '' AND LENGTH(?) = 10 AND customer_phone_digits = ?))) +
+               (SELECT COUNT(*) FROM coupon_reservations
+                WHERE coupon_code = ? AND expires_at > ?
+                  AND ((? != '' AND customer_id = ?) OR (? != '' AND customer_email = ?) OR (? != '' AND LENGTH(?) = 10 AND customer_phone_digits = ?)))
+             ) < ?
+           )`
+        )
+        .bind(
+          crypto.randomUUID(),
+          params.orderNumber,
+          code,
+          customerId,
+          email,
+          phoneDigits,
+          expiresAt,
+          nowIso,
+          maxUses,
+          code,
+          code,
+          nowMs,
+          maxUses,
+          perCustomer,
+          code,
+          customerId,
+          customerId,
+          email,
+          email,
+          phoneDigits,
+          phoneDigits,
+          phoneDigits,
+          code,
+          nowMs,
+          customerId,
+          customerId,
+          email,
+          email,
+          phoneDigits,
+          phoneDigits,
+          phoneDigits,
+          perCustomer
+        )
+    );
+  }
+
+  if (stmts.length === 2) {
+    await db.batch(stmts);
+    return { ok: true };
+  }
+
+  const results = await db.batch(stmts);
+  let cursor = 2;
+  for (const check of stockChecks) {
+    if ((results[cursor]?.meta.changes ?? 0) === 0) {
+      await releaseCheckoutHold(params.orderNumber);
+      return { ok: false, error: `'${check.label}' için yeterli stok kalmadı.` };
+    }
+    cursor += 1;
+  }
+  if (hasCouponCheck && (results[cursor]?.meta.changes ?? 0) === 0) {
+    await releaseCheckoutHold(params.orderNumber);
+    return { ok: false, error: "Kupon kodu geçersiz veya kullanım limitine ulaşmıştır." };
+  }
+
+  return { ok: true };
+}
+
 export interface PaymentAuditEntry {
   kind:
     | "callback_unknown_order"
     | "callback_amount_mismatch"
+    | "callback_currency_mismatch"
+    | "callback_test_mode_rejected"
     | "callback_after_final_state"
     | "late_success_applied"
     | "stock_shortfall"
@@ -1297,29 +1624,62 @@ export async function applyAdminOrderUpdate(
   return (res.meta.changes ?? 0) > 0;
 }
 
-// Paid or refunded orders that carry this coupon code, split by the customer who ordered (account id or email).
-// shortcut: checkouts still in flight are not counted, so concurrent orders can pass maxUses together; upgrade to a reservation row when limits are tight.
+// Paid/refunded orders plus active checkout holds that carry this coupon code, split by customer (account id, email, or phone).
 export async function countCouponRedemptions(
   couponCode: string,
-  identity: { customerId?: string; email?: string }
+  identity: { customerId?: string; email?: string; phone?: string; excludeOrderNumber?: string }
 ): Promise<{ total: number; forCustomer: number }> {
   const code = String(couponCode || "").trim().toUpperCase();
   if (!code) return { total: 0, forCustomer: 0 };
   const customerId = String(identity.customerId || "").trim();
   const email = String(identity.email || "").trim().toLowerCase();
+  const phoneDigits = normalizePhoneDigits(identity.phone);
+  const excludeOrder = String(identity.excludeOrderNumber || "").trim();
+  const nowMs = Date.now();
 
   const db = await getD1Database();
-  const row = await db
-    .prepare(
-      `SELECT COUNT(*) AS total,
-              COALESCE(SUM(CASE WHEN (? != '' AND customer_id = ?) OR (? != '' AND LOWER(customer_email) = ?)
-                                THEN 1 ELSE 0 END), 0) AS mine
-       FROM orders
-       WHERE coupon_code = ? AND payment_status IN ('paid', 'refunded')`
-    )
-    .bind(customerId, customerId, email, email, code)
-    .first<{ total: number; mine: number }>();
-  return { total: Number(row?.total) || 0, forCustomer: Number(row?.mine) || 0 };
+  const [orderRow, resRow] = await Promise.all([
+    db
+      .prepare(
+        `SELECT COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN (? != '' AND customer_id = ?)
+                                    OR (? != '' AND LOWER(customer_email) = ?)
+                                    OR (? != '' AND LENGTH(?) = 10 AND customer_phone_digits = ?)
+                                  THEN 1 ELSE 0 END), 0) AS mine
+         FROM orders
+         WHERE coupon_code = ? AND payment_status IN ('paid', 'refunded')`
+      )
+      .bind(customerId, customerId, email, email, phoneDigits, phoneDigits, phoneDigits, code)
+      .first<{ total: number; mine: number }>(),
+    db
+      .prepare(
+        `SELECT COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN (? != '' AND customer_id = ?)
+                                    OR (? != '' AND customer_email = ?)
+                                    OR (? != '' AND LENGTH(?) = 10 AND customer_phone_digits = ?)
+                                  THEN 1 ELSE 0 END), 0) AS mine
+         FROM coupon_reservations
+         WHERE coupon_code = ? AND expires_at > ? AND (? = '' OR order_number != ?)`
+      )
+      .bind(
+        customerId,
+        customerId,
+        email,
+        email,
+        phoneDigits,
+        phoneDigits,
+        phoneDigits,
+        code,
+        nowMs,
+        excludeOrder,
+        excludeOrder
+      )
+      .first<{ total: number; mine: number }>(),
+  ]);
+  return {
+    total: (Number(orderRow?.total) || 0) + (Number(resRow?.total) || 0),
+    forCustomer: (Number(orderRow?.mine) || 0) + (Number(resRow?.mine) || 0),
+  };
 }
 
 // A refund is claimed by inserting a 'pending' row. The partial unique index allows one pending refund per order,
@@ -1347,8 +1707,14 @@ export async function settlePaytrRefund(
 ): Promise<void> {
   const db = await getD1Database();
   await db
-    .prepare("UPDATE payment_refunds SET status = ?, paytr_reference_no = ?, updated_at = ? WHERE id = ?")
-    .bind(status, referenceNo ?? null, new Date().toISOString(), id)
+    .prepare(
+      `UPDATE payment_refunds
+       SET status = ?, paytr_reference_no = ?,
+           applied_to_order = CASE WHEN ? = 'succeeded' THEN 1 ELSE applied_to_order END,
+           updated_at = ?
+       WHERE id = ?`
+    )
+    .bind(status, referenceNo ?? null, status, new Date().toISOString(), id)
     .run();
 }
 
@@ -1368,6 +1734,7 @@ export interface PendingPaytrRefund {
   orderNumber: string;
   requestedAmount: number;
   paytrReferenceNo: string | null;
+  appliedToOrder: boolean;
   createdAt: string;
 }
 
@@ -1406,7 +1773,7 @@ export async function listPendingPaytrRefunds(): Promise<PendingPaytrRefund[]> {
   const db = await getD1Database();
   const res = await db
     .prepare(
-      `SELECT id, order_number, requested_amount, paytr_reference_no, created_at
+      `SELECT id, order_number, requested_amount, paytr_reference_no, applied_to_order, created_at
        FROM payment_refunds WHERE status = 'pending' ORDER BY created_at DESC`
     )
     .all<{
@@ -1414,6 +1781,7 @@ export async function listPendingPaytrRefunds(): Promise<PendingPaytrRefund[]> {
       order_number: string;
       requested_amount: number;
       paytr_reference_no: string | null;
+      applied_to_order: number;
       created_at: string;
     }>();
   return (res.results || []).map((row) => ({
@@ -1421,6 +1789,7 @@ export async function listPendingPaytrRefunds(): Promise<PendingPaytrRefund[]> {
     orderNumber: row.order_number,
     requestedAmount: Number(row.requested_amount),
     paytrReferenceNo: row.paytr_reference_no,
+    appliedToOrder: Number(row.applied_to_order) === 1,
     createdAt: row.created_at,
   }));
 }
@@ -1439,8 +1808,12 @@ export async function resolvePendingPaytrRefund(
     .first<{ order_number: string }>();
   if (!row) return null;
   const res = await db
-    .prepare("UPDATE payment_refunds SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'")
-    .bind(status, new Date().toISOString(), id)
+    .prepare(
+      `UPDATE payment_refunds
+       SET status = ?, applied_to_order = CASE WHEN ? = 'succeeded' THEN 1 ELSE applied_to_order END, updated_at = ?
+       WHERE id = ? AND status = 'pending'`
+    )
+    .bind(status, status, new Date().toISOString(), id)
     .run();
   return (res.meta.changes ?? 0) > 0 ? row.order_number : null;
 }
@@ -1456,13 +1829,16 @@ export interface RefundOutcomePatch {
 }
 
 // Writes only the refund columns, and only while refund_amount still equals the value the refund was calculated from.
+// When claimId is given, marks payment_refunds.applied_to_order = 1 atomically in the same batch so reconciliation cannot double-book.
 export async function applyRefundOutcome(
   orderNumber: string,
   previousRefundAmount: number,
-  patch: RefundOutcomePatch
+  patch: RefundOutcomePatch,
+  claimId?: string
 ): Promise<boolean> {
   const db = await getD1Database();
-  const res = await db
+  const now = new Date().toISOString();
+  const updateOrderStmt = db
     .prepare(
       `UPDATE orders
        SET payment_status = 'refunded', order_status = ?, refund_amount = ?, refunded_at = ?,
@@ -1477,12 +1853,26 @@ export async function applyRefundOutcome(
       patch.paytrReferenceNo,
       patch.returnRequest ? JSON.stringify(patch.returnRequest) : null,
       patch.stockDeducted ? 1 : 0,
-      new Date().toISOString(),
+      now,
       orderNumber,
       previousRefundAmount
+    );
+
+  if (!claimId) {
+    const res = await updateOrderStmt.run();
+    return (res.meta.changes ?? 0) > 0;
+  }
+
+  const markClaimStmt = db
+    .prepare(
+      `UPDATE payment_refunds
+       SET applied_to_order = 1, updated_at = ?
+       WHERE id = ? AND EXISTS (SELECT 1 FROM orders WHERE order_number = ? AND refund_amount = ?)`
     )
-    .run();
-  return (res.meta.changes ?? 0) > 0;
+    .bind(now, claimId, orderNumber, patch.refundAmount);
+
+  const results = await db.batch([updateOrderStmt, markClaimStmt]);
+  return (results[0]?.meta.changes ?? 0) > 0;
 }
 
 // Writes only return_request_json, and only while the payment status and the stored request still match what was read.

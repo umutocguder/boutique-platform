@@ -87,7 +87,15 @@ export class MemoryAuthStore implements AuthStore {
     return customer.tokenVersion;
   }
 
-  async createOtp(input: { email: string; purpose: OtpPurpose; codeHash: string; expiresAt: number }) {
+  async createOtp(input: {
+    email: string;
+    purpose: OtpPurpose;
+    codeHash: string;
+    expiresAt: number;
+    pendingFullName?: string;
+    pendingPasswordHash?: string;
+    pendingPasswordSalt?: string;
+  }) {
     for (const otp of this.otps) {
       if (otp.email === input.email && otp.purpose === input.purpose && !otp.consumedAt) {
         otp.consumedAt = this.now();
@@ -98,6 +106,9 @@ export class MemoryAuthStore implements AuthStore {
       email: input.email,
       purpose: input.purpose,
       codeHash: input.codeHash,
+      pendingFullName: input.pendingFullName ?? null,
+      pendingPasswordHash: input.pendingPasswordHash ?? null,
+      pendingPasswordSalt: input.pendingPasswordSalt ?? null,
       attempts: 0,
       expiresAt: input.expiresAt,
       consumedAt: null,

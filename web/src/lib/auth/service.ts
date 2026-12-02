@@ -30,7 +30,7 @@ import {
 } from "./email-templates.ts";
 import { isProductionEnvironment } from "../runtime-env.ts";
 import { EmailTakenError } from "./types.ts";
-import type { AuthResult, AuthStore, CustomerPatch, CustomerRecord, Mailer, OtpPurpose } from "./types.ts";
+import type { AuthResult, AuthStore, CustomerPatch, CustomerRecord, Mailer, OtpPurpose, OtpRecord } from "./types.ts";
 
 export const AUTH_LIMITS = {
   otpTtlMs: 10 * 60 * 1000,
@@ -224,8 +224,12 @@ export function createAuthService(deps: AuthServiceDeps) {
   }
 
   async function mailAllowed(scope: string, email: string): Promise<boolean> {
+    const key = `mail:${scope}:${email}`;
+    if ((await activeLock([key])) !== null) {
+      return false;
+    }
     const state = await store.registerFailure(
-      `mail:${scope}:${email}`,
+      key,
       AUTH_LIMITS.mailMax,
       AUTH_LIMITS.hitWindowSeconds,
       AUTH_LIMITS.hitLockSeconds
@@ -265,9 +269,23 @@ export function createAuthService(deps: AuthServiceDeps) {
     return hmacHex(keys.otp, `${email}:${purpose}:${code}`);
   }
 
-  async function sendOtp(customer: CustomerRecord, purpose: OtpPurpose): Promise<"sent" | "cooldown"> {
+  async function sendOtp(
+    customer: CustomerRecord,
+    purpose: OtpPurpose,
+    pending?: { pendingFullName?: string; pendingPasswordHash?: string; pendingPasswordSalt?: string }
+  ): Promise<"sent" | "cooldown"> {
     const latest = await store.getLatestOtp(customer.email, purpose);
     if (latest && now() - latest.createdAt < AUTH_LIMITS.otpResendCooldownMs) return "cooldown";
+
+    const pendingCredentials =
+      pending ??
+      (latest?.pendingPasswordHash && latest?.pendingPasswordSalt
+        ? {
+            pendingFullName: latest.pendingFullName ?? undefined,
+            pendingPasswordHash: latest.pendingPasswordHash,
+            pendingPasswordSalt: latest.pendingPasswordSalt,
+          }
+        : undefined);
 
     const code = randomOtpCode();
     await store.createOtp({
@@ -275,32 +293,35 @@ export function createAuthService(deps: AuthServiceDeps) {
       purpose,
       codeHash: codeHash(customer.email, purpose, code),
       expiresAt: now() + AUTH_LIMITS.otpTtlMs,
+      ...pendingCredentials,
     });
 
     const ttlMinutes = Math.round(AUTH_LIMITS.otpTtlMs / 60000);
+    const displayName = pendingCredentials?.pendingFullName || customer.fullName;
     const message =
       purpose === "verify_email"
-        ? verificationEmail(customer.email, customer.fullName, code, ttlMinutes)
-        : resetPasswordEmail(customer.email, customer.fullName, code, ttlMinutes);
+        ? verificationEmail(customer.email, displayName, code, ttlMinutes)
+        : resetPasswordEmail(customer.email, displayName, code, ttlMinutes);
     await mailer.send(message);
     return "sent";
   }
 
-  async function checkOtp(email: string, purpose: OtpPurpose, rawCode: unknown): Promise<boolean> {
+  async function checkOtp(email: string, purpose: OtpPurpose, rawCode: unknown): Promise<OtpRecord | null> {
     const code = typeof rawCode === "string" ? rawCode.trim() : "";
-    if (!/^\d{6}$/.test(code)) return false;
+    if (!/^\d{6}$/.test(code)) return null;
 
     const otp = await store.getLatestOtp(email, purpose);
-    if (!otp || otp.consumedAt || otp.expiresAt <= now()) return false;
+    if (!otp || otp.consumedAt || otp.expiresAt <= now()) return null;
 
     const attempts = await store.bumpOtpAttempts(otp.id);
     if (attempts > AUTH_LIMITS.otpMaxAttempts) {
       await store.consumeOtp(otp.id);
-      return false;
+      return null;
     }
 
-    if (!safeEqualHex(otp.codeHash, codeHash(email, purpose, code))) return false;
-    return store.consumeOtp(otp.id);
+    if (!safeEqualHex(otp.codeHash, codeHash(email, purpose, code))) return null;
+    const consumed = await store.consumeOtp(otp.id);
+    return consumed ? otp : null;
   }
 
   // sessionStartedAt is carried through sliding refreshes, so the absolute lifetime is measured from the first login.
@@ -453,7 +474,11 @@ export function createAuthService(deps: AuthServiceDeps) {
       if (!(await mailAllowed("verify", email))) return response();
 
       try {
-        await sendOtp(customer, "verify_email");
+        await sendOtp(customer, "verify_email", {
+          pendingFullName: fullName,
+          pendingPasswordHash: hash,
+          pendingPasswordSalt: salt,
+        });
       } catch {
         await audit("mail_failed", email, input.ip, { template: "verify_email" });
         return fail(503, "Doğrulama e-postası gönderilemedi. Lütfen birkaç dakika sonra tekrar deneyiniz.");
@@ -473,9 +498,9 @@ export function createAuthService(deps: AuthServiceDeps) {
       if (locked) return lockedResult(locked);
 
       const customer = await store.findCustomerByEmail(email);
-      const valid = customer && !customer.emailVerifiedAt ? await checkOtp(email, "verify_email", input.code) : false;
+      const matchedOtp = customer && !customer.emailVerifiedAt ? await checkOtp(email, "verify_email", input.code) : null;
 
-      if (!customer || !valid) {
+      if (!customer || !matchedOtp) {
         await store.registerFailure(emailKey, AUTH_LIMITS.verifyMaxFailures, AUTH_LIMITS.verifyWindowSeconds, AUTH_LIMITS.verifyLockSeconds);
         await store.registerFailure(ipKey, AUTH_LIMITS.verifyMaxFailures * 3, AUTH_LIMITS.verifyWindowSeconds, AUTH_LIMITS.verifyLockSeconds);
         await audit("verify_email_failed", email, input.ip);
@@ -483,11 +508,22 @@ export function createAuthService(deps: AuthServiceDeps) {
       }
 
       const verifiedAt = new Date(now()).toISOString();
-      await store.updateCustomer(customer.id, { emailVerifiedAt: verifiedAt, lastLoginAt: verifiedAt });
+      const verifiedPatch: CustomerPatch = {
+        emailVerifiedAt: verifiedAt,
+        lastLoginAt: verifiedAt,
+        ...(matchedOtp.pendingPasswordHash && matchedOtp.pendingPasswordSalt
+          ? {
+              fullName: matchedOtp.pendingFullName || customer.fullName,
+              passwordHash: matchedOtp.pendingPasswordHash,
+              passwordSalt: matchedOtp.pendingPasswordSalt,
+            }
+          : {}),
+      };
+      await store.updateCustomer(customer.id, verifiedPatch);
       await store.clearThrottle(emailKey);
       await audit("email_verified", email, input.ip);
 
-      const verified = { ...customer, emailVerifiedAt: verifiedAt };
+      const verified = { ...customer, ...verifiedPatch };
       return {
         status: 200,
         body: { success: true, customer: toPublicUser(verified, piiKeys) },

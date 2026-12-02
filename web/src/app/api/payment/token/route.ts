@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getEnv, isProductionEnvironment } from "@/lib/runtime-env";
+import { getEnv, isProductionEnvironment, resolveCustomerMasterSecret } from "@/lib/runtime-env";
 import {
   buildPaytrBasketBase64,
   formatPaytrMerchantOid,
@@ -15,11 +15,17 @@ import {
   verifyCartPrices,
 } from "@/lib/payment-service";
 import {
+  applyStockReservationsToCatalog,
   countCouponRedemptions,
+  findOrderByNumber,
   hasCustomerPreviousPaidOrders,
+  loadActiveStockReservations,
   loadCurrentProductsCatalog,
   loadCurrentSettings,
+  releaseCheckoutHold,
+  reserveCheckoutHold,
 } from "@/lib/order-store";
+import { createCheckoutTicket } from "@/lib/checkout-ticket";
 import { getRequestIp } from "@/lib/auth/runtime";
 import { isCheckoutRequestThrottled } from "@/lib/checkout-request";
 import { resolveCheckoutCustomer } from "@/lib/checkout-identity";
@@ -88,16 +94,38 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const requestedOrderNumber =
+      typeof orderNumber === "string" && /^[a-zA-Z0-9-]{4,64}$/.test(orderNumber.trim())
+        ? orderNumber.trim()
+        : "";
+    const displayOrderNumber =
+      requestedOrderNumber || `MB-2026-${crypto.randomBytes(12).toString("hex").toUpperCase()}`;
+
+    const existingOrder = await findOrderByNumber(displayOrderNumber);
+    if (
+      existingOrder &&
+      (existingOrder.paymentStatus === "paid" || existingOrder.paymentStatus === "refunded")
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Bu sipariş numarası ile ödeme zaten tamamlanmıştır." },
+        { status: 409 }
+      );
+    }
+
     const normalizedCouponCode = typeof couponCode === "string" ? couponCode.trim() : "";
-    const [catalog, settings, hasPreviousOrders, couponUsage] = await Promise.all([
+    const [rawCatalog, activeReservations, settings, hasPreviousOrders, couponUsage] = await Promise.all([
       loadCurrentProductsCatalog(),
+      loadActiveStockReservations(displayOrderNumber),
       loadCurrentSettings(),
       hasCustomerPreviousPaidOrders(resolvedEmail, contactPhone),
       countCouponRedemptions(normalizedCouponCode, {
         customerId: customer?.id,
         email: resolvedEmail,
+        phone: contactPhone,
+        excludeOrderNumber: displayOrderNumber,
       }),
     ]);
+    const catalog = applyStockReservationsToCatalog(rawCatalog, activeReservations);
 
     const validation = verifyCartPrices(items, catalog, {
       couponCode: normalizedCouponCode || undefined,
@@ -113,16 +141,44 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const fallbackOrderSuffix = crypto.randomBytes(4).toString("hex").toUpperCase();
-    const displayOrderNumber = String(orderNumber || `MB-2026-${fallbackOrderSuffix}`).trim();
+    const matchedCoupon = validation.summary.couponCode
+      ? (settings.coupons || []).find(
+          (c) => c.code.trim().toUpperCase() === validation.summary!.couponCode!.toUpperCase()
+        )
+      : undefined;
+
     const safeMerchantOid = formatPaytrMerchantOid(displayOrderNumber);
     const userIp = getRequestIp(request);
 
     const paymentAmountKurus = Math.round(validation.summary.totalAmount * 100);
     const userBasketBase64 = buildPaytrBasketBase64(validation.summary);
+    const checkoutTicket = createCheckoutTicket(
+      {
+        orderNumber: displayOrderNumber,
+        totalKurus: paymentAmountKurus,
+        couponCode: validation.summary.couponCode || "",
+      },
+      resolveCustomerMasterSecret()
+    );
 
     // 1. LIVE / SANDBOX PAYTR IFRAME API (Step 1: get-token)
     if (isPaytrConfigured()) {
+      const holdResult = await reserveCheckoutHold({
+        orderNumber: displayOrderNumber,
+        items: validation.summary.items,
+        catalog: rawCatalog,
+        coupon: matchedCoupon,
+        customerId: customer?.id,
+        email: resolvedEmail,
+        phone: contactPhone,
+      });
+      if (!holdResult.ok) {
+        return NextResponse.json(
+          { success: false, error: holdResult.error },
+          { status: 409 }
+        );
+      }
+
       const baseUrl = (getEnv("NEXT_PUBLIC_SITE_URL") || "https://missbetyy.com").replace(/\/+$/, "");
       const merchantOkUrl = `${baseUrl}/checkout?orderNumber=${encodeURIComponent(displayOrderNumber)}&paymentStatus=paid`;
       const merchantFailUrl = `${baseUrl}/checkout?orderNumber=${encodeURIComponent(displayOrderNumber)}&paymentStatus=failed`;
@@ -146,6 +202,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           success: true,
           mode: "paytr_iframe",
+          orderNumber: displayOrderNumber,
+          checkoutTicket,
           token: paytrResult.token,
           iframeUrl: paytrResult.iframeUrl,
           merchantOid: paytrResult.merchantOid || safeMerchantOid,
@@ -154,6 +212,8 @@ export async function POST(request: NextRequest) {
           userBasketBase64,
         });
       }
+
+      await releaseCheckoutHold(displayOrderNumber);
 
       return NextResponse.json(
         {
@@ -170,6 +230,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         mode: "3d_simulation",
+        orderNumber: displayOrderNumber,
+        checkoutTicket,
         merchantOid: safeMerchantOid,
         paymentAmountKurus,
         totalAmount: validation.summary.totalAmount,

@@ -200,7 +200,7 @@ export default function MyOrdersPage() {
     if (order.returnRequest && order.returnRequest.status !== "rejected") {
       return false;
     }
-    const elapsedDays = (Date.now() - new Date(order.createdAt).getTime()) / 86_400_000;
+    const elapsedDays = (Date.now() - new Date(order.deliveredAt || order.createdAt).getTime()) / 86_400_000;
     return elapsedDays <= 14;
   };
 

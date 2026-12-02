@@ -37,6 +37,9 @@ interface OtpRow {
   email: string;
   purpose: OtpPurpose;
   code_hash: string;
+  pending_full_name?: string | null;
+  pending_password_hash?: string | null;
+  pending_password_salt?: string | null;
   attempts: number;
   expires_at: number;
   consumed_at: number | null;
@@ -261,6 +264,9 @@ export class D1AuthStore implements AuthStore {
     purpose: OtpPurpose;
     codeHash: string;
     expiresAt: number;
+    pendingFullName?: string;
+    pendingPasswordHash?: string;
+    pendingPasswordSalt?: string;
   }): Promise<void> {
     const db = await getD1Database();
     const cleanEmail = input.email.trim().toLowerCase();
@@ -277,10 +283,22 @@ export class D1AuthStore implements AuthStore {
         .bind(now, cleanEmail, input.purpose),
       db
         .prepare(
-          `INSERT INTO otp_codes (id, email, purpose, code_hash, attempts, expires_at, consumed_at, created_at)
-           VALUES (?, ?, ?, ?, 0, ?, NULL, ?)`
+          `INSERT INTO otp_codes (
+             id, email, purpose, code_hash, pending_full_name, pending_password_hash, pending_password_salt,
+             attempts, expires_at, consumed_at, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, ?)`
         )
-        .bind(id, cleanEmail, input.purpose, input.codeHash, input.expiresAt, now),
+        .bind(
+          id,
+          cleanEmail,
+          input.purpose,
+          input.codeHash,
+          input.pendingFullName ?? null,
+          input.pendingPasswordHash ?? null,
+          input.pendingPasswordSalt ?? null,
+          input.expiresAt,
+          now
+        ),
     ]);
   }
 
@@ -303,6 +321,9 @@ export class D1AuthStore implements AuthStore {
       email: row.email,
       purpose: row.purpose,
       codeHash: row.code_hash,
+      pendingFullName: row.pending_full_name ?? null,
+      pendingPasswordHash: row.pending_password_hash ?? null,
+      pendingPasswordSalt: row.pending_password_salt ?? null,
       attempts: Number(row.attempts) || 0,
       expiresAt: Number(row.expires_at),
       consumedAt: row.consumed_at !== null ? Number(row.consumed_at) : null,

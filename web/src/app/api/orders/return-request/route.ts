@@ -43,8 +43,11 @@ export async function POST(request: NextRequest) {
     if (!orderNumber) {
       return NextResponse.json({ error: "Sipariş numarası gereklidir." }, { status: 400 });
     }
-    if (!reason || reason.length < 3) {
-      return NextResponse.json({ error: "Lütfen iade nedenini seçiniz." }, { status: 400 });
+    if (!reason || reason.length < 3 || reason.length > 500) {
+      return NextResponse.json({ error: "Lütfen geçerli bir iade nedeni seçiniz (3-500 karakter)." }, { status: 400 });
+    }
+    if (note.length > 1000) {
+      return NextResponse.json({ error: "İade notu en fazla 1000 karakter olabilir." }, { status: 400 });
     }
 
     const order = await findOrderByNumber(orderNumber);
@@ -173,6 +176,12 @@ export async function PATCH(request: NextRequest) {
     const order = await findOrderByNumber(orderNumber);
     if (!order || !order.returnRequest) {
       return NextResponse.json({ error: "İade talebi bulunamadı." }, { status: 404 });
+    }
+    if (order.returnRequest.status === "completed") {
+      return NextResponse.json(
+        { error: "Tamamlanmış bir iade talebinin durumu değiştirilemez." },
+        { status: 409 }
+      );
     }
 
     const nextReturnRequest: ReturnRequest = {

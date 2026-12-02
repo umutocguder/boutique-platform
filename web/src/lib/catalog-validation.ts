@@ -4,6 +4,8 @@
  * Licensed under 11Hopem Proprietary License.
  */
 
+import { isSafeExternalUrl, isSafeImageUrl } from "./security.ts";
+
 // Admin catalog writes are checked here before they reach D1, so a bad price or stock value cannot enter the store.
 const MAX_PRODUCTS = 500;
 const MAX_PRICE = 1_000_000;
@@ -21,7 +23,13 @@ function isText(value: unknown, maxLength: number, minLength = 0): value is stri
 }
 
 function isMoney(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_PRICE;
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_PRICE &&
+    Math.abs(Math.round(value * 100) - value * 100) < 1e-6
+  );
 }
 
 function isStockCount(value: unknown): value is number {
@@ -49,9 +57,18 @@ function isValidProduct(product: unknown, ids: Set<string>): boolean {
     return false;
   }
   if (!isTextList(sizes, 100, 50) || !isTextList(colors, 100, 50)) return false;
-  if (product.imageUrl !== undefined && !isText(product.imageUrl, 2048)) return false;
-  if (product.shopierUrl !== undefined && !isText(product.shopierUrl, 2048)) return false;
-  if (product.images !== undefined && !isTextList(product.images, 20, 2048)) return false;
+  if (product.imageUrl !== undefined) {
+    if (!isText(product.imageUrl, 2048)) return false;
+    if (product.imageUrl.trim() && !isSafeImageUrl(product.imageUrl)) return false;
+  }
+  if (product.shopierUrl !== undefined) {
+    if (!isText(product.shopierUrl, 2048)) return false;
+    if (product.shopierUrl.trim() && !isSafeExternalUrl(product.shopierUrl)) return false;
+  }
+  if (product.images !== undefined) {
+    if (!isTextList(product.images, 20, 2048)) return false;
+    if (!(product.images as string[]).every((img) => !img.trim() || isSafeImageUrl(img))) return false;
+  }
   if (!isOptionalStockMap(product.sizeStocks)) return false;
 
   const { colorVariants } = product;

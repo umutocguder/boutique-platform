@@ -38,8 +38,23 @@ test("Retention purge: removes rows past their window and keeps recent ones", as
     await insertCaptcha.bind("nonce-expired", now - 1).run();
     await insertCaptcha.bind("nonce-live", now + 60_000).run();
 
+    const oldIso = new Date(now - 2 * DAY).toISOString();
+    const recentIso = new Date(now - 60_000).toISOString();
+    const insertCust = db.prepare(
+      "INSERT INTO customers (id, email, full_name, password_hash, password_salt, email_verified_at, saved_addresses_json, token_version, created_at, updated_at) VALUES (?, ?, 'Test', 'h', 's', ?, '[]', 0, ?, ?)"
+    );
+    await insertCust.bind("cust-unverified-old", "unv-old@example.com", null, oldIso, oldIso).run();
+    await insertCust.bind("cust-verified-old", "ver-old@example.com", oldIso, oldIso, oldIso).run();
+    await insertCust.bind("cust-unverified-new", "unv-new@example.com", null, recentIso, recentIso).run();
+
     const result = await purgeExpiredPersonalData(db, now);
-    assert.deepEqual(result, { otpCodes: 1, mailOutbox: 1, auditLogs: 1, captchaUsed: 1 });
+    assert.deepEqual(result, {
+      otpCodes: 1,
+      unverifiedCustomers: 1,
+      mailOutbox: 1,
+      auditLogs: 1,
+      captchaUsed: 1,
+    });
 
     const count = async (sql: string) => {
       const row = await db.prepare(sql).first<{ n: number }>();

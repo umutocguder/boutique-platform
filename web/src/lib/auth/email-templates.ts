@@ -22,7 +22,9 @@ function escapeHtml(value: string): string {
 function resolvePublicAssetUrl(url?: string): string {
   if (!url || !url.trim()) return "";
   const trimmed = url.trim();
+  if (/^(javascript:|data:|vbscript:)/i.test(trimmed)) return "";
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("//")) return "";
   return `${SITE_ORIGIN}${trimmed.startsWith("/") ? trimmed : `/${trimmed}`}`;
 }
 

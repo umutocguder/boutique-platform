@@ -13,6 +13,7 @@ import { ShieldCheck } from "lucide-react";
 interface TurnstileWidgetProps {
   id?: string;
   action?: string;
+  theme?: "light" | "dark" | "auto";
   onVerify: (token: string) => void;
   onExpire?: () => void;
 }
@@ -20,6 +21,7 @@ interface TurnstileWidgetProps {
 export const TurnstileWidget = memo(function TurnstileWidget({
   id,
   action = "login",
+  theme = "light",
   onVerify,
   onExpire,
 }: TurnstileWidgetProps) {
@@ -31,13 +33,13 @@ export const TurnstileWidget = memo(function TurnstileWidget({
   const options = useMemo(
     () => ({
       action,
-      theme: "light" as const,
+      theme,
       size: "normal" as const,
       retry: "auto" as const,
       // A token that expires while the form is open is renewed instead of leaving a dead "verified" box.
       refreshExpired: "auto" as const,
     }),
-    [action]
+    [action, theme]
   );
 
   if (!siteKey) {

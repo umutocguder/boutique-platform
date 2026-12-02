@@ -1014,15 +1014,17 @@ export default function StorefrontView() {
               </div>
 
               <div className="flex items-center gap-3 mt-5">
-                <a
-                  href={settings.googleMapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bg-white text-stone-950 px-4 py-2 rounded-lg text-xs font-bold hover:bg-stone-100 transition-colors flex items-center gap-1.5"
-                >
-                  <MapPin className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Google Haritalar'da Yol Tarifi Al ↗</span>
-                </a>
+                {/^https?:\/\//i.test(String(settings.googleMapsUrl || "").trim()) && (
+                  <a
+                    href={settings.googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-white text-stone-950 px-4 py-2 rounded-lg text-xs font-bold hover:bg-stone-100 transition-colors flex items-center gap-1.5"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-rose-600" />
+                    <span>Google Haritalar'da Yol Tarifi Al ↗</span>
+                  </a>
+                )}
               </div>
             </div>
 
@@ -1641,14 +1643,19 @@ export default function StorefrontView() {
                 </p>
                 <p className="flex items-center gap-2">
                   <Instagram className="w-3.5 h-3.5 text-pink-600 shrink-0" />
-                  <a
-                    href={`https://instagram.com/${settings.instagramHandle}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-pink-600"
-                  >
-                    @{settings.instagramHandle}
-                  </a>
+                  {(() => {
+                    const cleanHandle = String(settings.instagramHandle || "").replace(/[^a-zA-Z0-9._]/g, "");
+                    return (
+                      <a
+                        href={`https://instagram.com/${cleanHandle}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-pink-600"
+                      >
+                        @{cleanHandle}
+                      </a>
+                    );
+                  })()}
                 </p>
               </div>
             </div>

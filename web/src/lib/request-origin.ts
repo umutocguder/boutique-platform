@@ -37,6 +37,26 @@ function buildAllowedOrigins(requestUrl: URL, extraAllowedOrigins?: readonly str
   return allowed;
 }
 
+// Unsafe requests sent by a browser must match the site origin even when no session cookie is attached.
+export function isCrossOriginMutation(
+  request: Request,
+  extraAllowedOrigins?: readonly string[]
+): boolean {
+  if (SAFE_METHODS.has(request.method.toUpperCase())) return false;
+
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite === "cross-site") return true;
+
+  const origin = request.headers.get("origin");
+  if (origin) {
+    const allowedOrigins = buildAllowedOrigins(new URL(request.url), extraAllowedOrigins);
+    return !allowedOrigins.has(origin);
+  }
+
+  // Some clients omit Origin on same-origin requests; Fetch Metadata still says whether the request came from this site.
+  return Boolean(fetchSite && fetchSite !== "same-origin" && fetchSite !== "none");
+}
+
 // Cookie-authenticated mutations must come from this site's own origin. SameSite=strict is the first line of
 // defence; this check also covers same-site subdomains and clients that ignore SameSite. Requests without cookies
 // (PayTR callbacks, public reads) are not cookie-authenticated and are not affected.

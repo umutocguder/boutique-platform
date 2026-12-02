@@ -29,6 +29,8 @@ export async function GET(request: NextRequest) {
     const headers: Record<string, string> = {
       "Content-Type": imageType,
       "Cache-Control": "public, max-age=31536000, immutable",
+      "Content-Disposition": "inline",
+      "Cross-Origin-Resource-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     };

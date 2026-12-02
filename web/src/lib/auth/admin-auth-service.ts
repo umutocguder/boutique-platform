@@ -24,7 +24,7 @@ import { adminPasswordResetEmail } from "./email-templates.ts";
 import { D1AuthStore } from "./d1-store.ts";
 import { ProductionMailer } from "./mailer.ts";
 import type { Mailer } from "./types.ts";
-import { getEnv, resolveCustomerMasterSecret } from "../runtime-env.ts";
+import { getEnv, resolveAdminSessionSecret, resolveCustomerMasterSecret } from "../runtime-env.ts";
 
 const ADMIN_MAX_ATTEMPTS = 5;
 const ADMIN_WINDOW_SECONDS = 15 * 60;
@@ -55,7 +55,12 @@ export interface AdminResetDeps {
   now?: () => number;
 }
 
+const MAX_ADMIN_PASSWORD_LENGTH = 128;
+
 function validateAdminNewPassword(password: string): string | null {
+  if (password.length > MAX_ADMIN_PASSWORD_LENGTH) {
+    return `Yeni parola en fazla ${MAX_ADMIN_PASSWORD_LENGTH} karakter olabilir.`;
+  }
   if (password.length < 10 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
     return "Yeni parola en az 10 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir.";
   }
@@ -85,7 +90,7 @@ export async function verifyAdminSessionFromToken(token?: string): Promise<Admin
   }
 
   try {
-    const result = await verifySignedSessionToken(token);
+    const result = await verifySignedSessionToken(token, resolveAdminSessionSecret());
     if (!result.valid || !result.payload || !result.payload.sub) {
       return {
         status: 401,
@@ -129,7 +134,13 @@ export async function loginAdminWithPassword(input: {
   const rawEmail = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const rawPassword = typeof input.password === "string" ? input.password : "";
 
-  if (!rawEmail || !rawEmail.includes("@") || !rawPassword) {
+  if (
+    !rawEmail ||
+    !rawEmail.includes("@") ||
+    rawEmail.length > ADMIN_RESET_EMAIL_MAX_LENGTH ||
+    !rawPassword ||
+    rawPassword.length > MAX_ADMIN_PASSWORD_LENGTH
+  ) {
     return {
       status: 400,
       body: { success: false, error: "Yönetici e-posta adresi ve parola gereklidir." },
@@ -232,15 +243,18 @@ export async function loginAdminWithPassword(input: {
       }),
     ]);
 
-    const token = await createSignedSessionToken({
-      role: "admin",
-      sub: admin.id,
-      email: admin.email,
-      tokenVersion: admin.tokenVersion,
-      issuedAt: now,
-      expiresAt: now + DEFAULT_SESSION_DURATION_MS,
-      boutiqueId: "b_misbetyy",
-    });
+    const token = await createSignedSessionToken(
+      {
+        role: "admin",
+        sub: admin.id,
+        email: admin.email,
+        tokenVersion: admin.tokenVersion,
+        issuedAt: now,
+        expiresAt: now + DEFAULT_SESSION_DURATION_MS,
+        boutiqueId: "b_misbetyy",
+      },
+      resolveAdminSessionSecret()
+    );
 
     logger.trackAdminAction("ADMIN_LOGIN_SUCCESS", { ip: input.ip, email: admin.email });
 
@@ -270,16 +284,16 @@ export async function loginAdminWithPassword(input: {
 
 export async function logoutAdminSession(
   token: string | undefined,
-  revokeAll: boolean
+  _revokeAll: boolean = true
 ): Promise<AdminAuthResult> {
-  if (revokeAll && token) {
+  if (token) {
     try {
-      const verified = await verifySignedSessionToken(token);
+      const verified = await verifySignedSessionToken(token, resolveAdminSessionSecret());
       if (verified.valid && verified.payload?.sub) {
         await new D1AuthStore().bumpAdminTokenVersion(verified.payload.sub);
       }
     } catch (err) {
-      console.error("[Admin Auth] Failed to revoke all sessions:", err);
+      console.error("[Admin Auth] Failed to revoke sessions on logout:", err);
     }
   }
 
@@ -308,7 +322,7 @@ export async function changeAdminPassword(input: {
   const currentPassword = typeof input.currentPassword === "string" ? input.currentPassword : "";
   const newPassword = typeof input.newPassword === "string" ? input.newPassword : "";
 
-  if (!currentPassword || !newPassword) {
+  if (!currentPassword || !newPassword || currentPassword.length > MAX_ADMIN_PASSWORD_LENGTH) {
     return {
       status: 400,
       body: { success: false, error: "Mevcut parola ve yeni parola alanları zorunludur." },
@@ -321,12 +335,27 @@ export async function changeAdminPassword(input: {
   }
 
   try {
-    const verified = await verifySignedSessionToken(input.token);
+    const store = new D1AuthStore();
+    const pwChangeIpKey = `admin:pwchange:ip:${input.ip}`;
+    const existingThrottle = await store.getThrottle(pwChangeIpKey);
+    const checkNow = Date.now();
+    if (existingThrottle?.lockedUntil && existingThrottle.lockedUntil > checkNow) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((existingThrottle.lockedUntil - checkNow) / 1000));
+      return {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSeconds) },
+        body: {
+          success: false,
+          error: `Çok fazla başarısız deneme yapıldı. Lütfen ${retryAfterSeconds} saniye sonra tekrar deneyiniz.`,
+        },
+      };
+    }
+
+    const verified = await verifySignedSessionToken(input.token, resolveAdminSessionSecret());
     if (!verified.valid || !verified.payload?.sub) {
       return { status: 401, body: { success: false, error: "Geçersiz yönetici oturumu." } };
     }
 
-    const store = new D1AuthStore();
     const admin = await store.findAdminById(verified.payload.sub);
     if (!admin || !admin.isActive || admin.tokenVersion !== (verified.payload.tokenVersion ?? 0)) {
       return { status: 401, body: { success: false, error: "Oturum geçersiz kılındı." } };
@@ -334,6 +363,7 @@ export async function changeAdminPassword(input: {
 
     const currentValid = await verifyPassword(currentPassword, admin.passwordSalt, admin.passwordHash);
     if (!currentValid) {
+      await store.registerFailure(pwChangeIpKey, ADMIN_MAX_ATTEMPTS, ADMIN_WINDOW_SECONDS, ADMIN_LOCK_SECONDS);
       await store.writeAudit({
         event: "ADMIN_PASSWORD_CHANGE_FAILED",
         email: admin.email,
@@ -342,6 +372,7 @@ export async function changeAdminPassword(input: {
       return { status: 401, body: { success: false, error: "Mevcut parola hatalı." } };
     }
 
+    await store.clearThrottle(pwChangeIpKey);
     const { salt, hash } = await hashPassword(newPassword);
     const nextTokenVersion = await store.updateAdminPassword(admin.id, hash, salt);
 
@@ -352,15 +383,18 @@ export async function changeAdminPassword(input: {
     });
 
     const now = Date.now();
-    const rotatedToken = await createSignedSessionToken({
-      role: "admin",
-      sub: admin.id,
-      email: admin.email,
-      tokenVersion: nextTokenVersion,
-      issuedAt: now,
-      expiresAt: now + DEFAULT_SESSION_DURATION_MS,
-      boutiqueId: "b_misbetyy",
-    });
+    const rotatedToken = await createSignedSessionToken(
+      {
+        role: "admin",
+        sub: admin.id,
+        email: admin.email,
+        tokenVersion: nextTokenVersion,
+        issuedAt: now,
+        expiresAt: now + DEFAULT_SESSION_DURATION_MS,
+        boutiqueId: "b_misbetyy",
+      },
+      resolveAdminSessionSecret()
+    );
 
     logger.trackAdminAction("ADMIN_PASSWORD_CHANGED", { email: admin.email, ip: input.ip });
 
@@ -391,10 +425,20 @@ export async function requestAdminPasswordReset(
   const now = (deps.now ?? Date.now)();
   const store = new D1AuthStore();
   try {
+    const resetIpKey = `admin:reset:ip:${input.ip}`;
+    const resetEmailKey = `admin:reset:email:${email}`;
+    const [existingIpThrottle, existingEmailThrottle] = await Promise.all([
+      store.getThrottle(resetIpKey),
+      store.getThrottle(resetEmailKey),
+    ]);
+    if (isThrottled(existingIpThrottle?.lockedUntil ?? null, now) || isThrottled(existingEmailThrottle?.lockedUntil ?? null, now)) {
+      return generic;
+    }
+
     // Counted per IP and per submitted address, whether or not the admin exists. The +1 makes the (limit + 1)th request the first refused.
     const [ipState, emailState] = await Promise.all([
-      store.registerFailure(`admin:reset:ip:${input.ip}`, ADMIN_RESET_IP_MAX_REQUESTS + 1, ADMIN_RESET_WINDOW_SECONDS, ADMIN_RESET_LOCK_SECONDS),
-      store.registerFailure(`admin:reset:email:${email}`, ADMIN_RESET_EMAIL_MAX_REQUESTS + 1, ADMIN_RESET_WINDOW_SECONDS, ADMIN_RESET_LOCK_SECONDS),
+      store.registerFailure(resetIpKey, ADMIN_RESET_IP_MAX_REQUESTS + 1, ADMIN_RESET_WINDOW_SECONDS, ADMIN_RESET_LOCK_SECONDS),
+      store.registerFailure(resetEmailKey, ADMIN_RESET_EMAIL_MAX_REQUESTS + 1, ADMIN_RESET_WINDOW_SECONDS, ADMIN_RESET_LOCK_SECONDS),
     ]);
     if (isThrottled(ipState.lockedUntil, now) || isThrottled(emailState.lockedUntil, now)) return generic;
 
@@ -452,9 +496,20 @@ export async function confirmAdminPasswordReset(
   const now = (deps.now ?? Date.now)();
   const store = new D1AuthStore();
   try {
+    const confirmIpKey = `admin:reset:confirm:ip:${input.ip}`;
+    const existingConfirmThrottle = await store.getThrottle(confirmIpKey);
+    if (isThrottled(existingConfirmThrottle?.lockedUntil ?? null, now)) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((existingConfirmThrottle!.lockedUntil! - now) / 1000));
+      return {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSeconds) },
+        body: { success: false, error: "Çok fazla deneme yapıldı. Lütfen daha sonra tekrar deneyiniz." },
+      };
+    }
+
     // Checked before any audit write, so a locked IP costs no more than the throttle row.
     const ipState = await store.registerFailure(
-      `admin:reset:confirm:ip:${input.ip}`,
+      confirmIpKey,
       ADMIN_RESET_CONFIRM_IP_MAX_REQUESTS + 1,
       ADMIN_RESET_WINDOW_SECONDS,
       ADMIN_RESET_LOCK_SECONDS

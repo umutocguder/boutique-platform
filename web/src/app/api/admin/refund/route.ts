@@ -147,6 +147,12 @@ export async function POST(request: NextRequest) {
       : undefined;
     const restockAll = !openReturn && isFullyRefunded && alreadyRefunded === 0 && Boolean(current.stockDeducted);
     const restockReturnItems = Boolean(openReturn) && Boolean(current.stockDeducted);
+    const allItemsTargetedByReturn = Boolean(
+      restockReturnItems &&
+        openReturn &&
+        (openReturn.itemIds.length === 0 ||
+          current.items.every((item) => openReturn.itemIds.includes(item.id)))
+    );
 
     const nextReturnRequest = current.returnRequest
       ? {
@@ -156,19 +162,24 @@ export async function POST(request: NextRequest) {
         }
       : undefined;
     const nextOrderStatus = isFullyRefunded ? ("cancelled" as const) : current.orderStatus;
-    const nextStockDeducted = restockAll ? false : Boolean(current.stockDeducted);
+    const nextStockDeducted = restockAll || allItemsTargetedByReturn ? false : Boolean(current.stockDeducted);
     const refundReason = reason ? String(reason).trim() : "Yönetici Masası İadesi";
 
     // Targeted write, guarded by the refund amount this refund was calculated from. A failure here leaves the claim pending.
-    const applied = await applyRefundOutcome(current.orderNumber, alreadyRefunded, {
-      orderStatus: nextOrderStatus,
-      refundAmount: newRefundAmount,
-      refundedAt: nowIso,
-      refundReason,
-      paytrReferenceNo: refundResult.referenceNo ?? null,
-      returnRequest: nextReturnRequest,
-      stockDeducted: nextStockDeducted,
-    });
+    const applied = await applyRefundOutcome(
+      current.orderNumber,
+      alreadyRefunded,
+      {
+        orderStatus: nextOrderStatus,
+        refundAmount: newRefundAmount,
+        refundedAt: nowIso,
+        refundReason,
+        paytrReferenceNo: refundResult.referenceNo ?? null,
+        returnRequest: nextReturnRequest,
+        stockDeducted: nextStockDeducted,
+      },
+      claimId
+    );
     if (!applied) {
       await recordPaymentAudit({
         kind: "refund_stale_order",
@@ -204,10 +215,12 @@ export async function POST(request: NextRequest) {
 
     await sendOrderRefundedEmail(updatedOrder);
 
+    const { encryptedIdentityNumber: _enc, ...safeUpdatedOrder } = updatedOrder;
+
     return NextResponse.json({
       success: true,
       message: `${requestedAmount} ₺ tutarındaki iade PayTR üzerinden başarıyla gerçekleştirildi.`,
-      order: updatedOrder,
+      order: safeUpdatedOrder,
       refundResult,
     });
   } catch (error: any) {

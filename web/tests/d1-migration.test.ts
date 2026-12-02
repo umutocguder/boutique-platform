@@ -581,12 +581,12 @@ test("ProductionMailer outside production: Resend failure still fails over to th
     const mailer = new ProductionMailer();
     setTestD1Database(db);
 
-    // 1. Failover succeeds via the relay when Resend returns 429 outside production
+    // 1. Failover succeeds via the relay when Resend returns 429 outside production and MAIL_RELAY_SECRET is configured
     await runWithWorkerContext(
       {
         RESEND_API_KEY: "re_test_123",
         MAIL_RELAY_URL: "https://relay.example.com/send",
-        SMTP_PASS: "app-secret",
+        MAIL_RELAY_SECRET: "relay-secret-32-chars-minimum-01",
       },
       async () => {
         await mailer.send({

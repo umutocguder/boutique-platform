@@ -9,6 +9,7 @@ import { toPublicBoutiqueSettings } from "@/lib/store-service";
 import type { BoutiqueSettings } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/admin-request";
 import { findInvalidCouponSettings } from "@/lib/payment-service";
+import { isSafeExternalUrl } from "@/lib/security";
 import {
   loadSettingsWithMeta,
   resetBoutiqueSettings,
@@ -49,6 +50,20 @@ export async function POST(req: NextRequest) {
     const couponError = findInvalidCouponSettings(body.settings.coupons);
     if (couponError) {
       return NextResponse.json({ error: couponError }, { status: 400 });
+    }
+
+    const s = body.settings as Partial<BoutiqueSettings>;
+    if (s.googleMapsUrl && !isSafeExternalUrl(s.googleMapsUrl)) {
+      return NextResponse.json({ error: "Google Haritalar bağlantısı geçersiz (yalnızca http/https)." }, { status: 400 });
+    }
+    if (s.announcement?.linkUrl && !isSafeExternalUrl(s.announcement.linkUrl)) {
+      return NextResponse.json({ error: "Duyuru bağlantısı geçersiz (yalnızca http/https veya /yol)." }, { status: 400 });
+    }
+    if (s.heroBanner?.shopierLinkUrl && !isSafeExternalUrl(s.heroBanner.shopierLinkUrl)) {
+      return NextResponse.json({ error: "Banner bağlantısı geçersiz." }, { status: 400 });
+    }
+    if (s.instagramHandle && !/^[a-zA-Z0-9._]{1,64}$/.test(String(s.instagramHandle).replace(/^@/, "").trim())) {
+      return NextResponse.json({ error: "Instagram kullanıcı adı yalnızca harf, rakam, nokta ve alt çizgi içerebilir." }, { status: 400 });
     }
 
     const saved = await saveBoutiqueSettings(body.settings as BoutiqueSettings, true);

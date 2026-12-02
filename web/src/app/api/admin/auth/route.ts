@@ -13,6 +13,7 @@ import {
   verifyAdminSessionFromToken,
 } from "@/lib/auth/admin-auth-service";
 import { getRequestIp } from "@/lib/auth/runtime";
+import { isCaptchaBypassAllowed, isTurnstileConfigured, verifyTurnstile } from "@/lib/auth/turnstile";
 import { isProductionEnvironment } from "@/lib/runtime-env";
 
 export async function GET(request: NextRequest) {
@@ -22,17 +23,32 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  let body: { email?: unknown; password?: unknown };
+  let body: { email?: unknown; password?: unknown; captchaToken?: unknown };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400 });
   }
 
+  const ip = getRequestIp(request);
+  if ((isProductionEnvironment() || isTurnstileConfigured()) && !isCaptchaBypassAllowed()) {
+    const captchaOk = await verifyTurnstile(body?.captchaToken, "admin_login", ip);
+    if (!captchaOk) {
+      return NextResponse.json(
+        {
+          success: false,
+          captchaRequired: true,
+          error: "Güvenlik doğrulaması tamamlanamadı. Lütfen doğrulama kutucuğunu işaretleyiniz.",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   const result = await loginAdminWithPassword({
     email: body.email,
     password: body.password,
-    ip: getRequestIp(request),
+    ip,
   });
 
   const response = NextResponse.json(result.body, {

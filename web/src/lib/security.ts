@@ -54,6 +54,23 @@ export function isValidShopierUrl(url?: string | null): boolean {
   return isSafeExternalUrl(url, ["shopier.com"]);
 }
 
+const SAFE_RASTER_DATA_IMAGE = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+// Validates product/banner image URLs: HTTPS, relative /path (not //), or safe raster data URLs (blocks SVG/HTML).
+export function isSafeImageUrl(url?: string | null): boolean {
+  if (!url || typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (SAFE_RASTER_DATA_IMAGE.test(trimmed)) return true;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Rate limiting / lockout tracker for Admin PIN attempts.
  */

@@ -68,6 +68,7 @@ import {
 import type { ColorVariant } from "@/types";
 import { logger, LogEntry } from "@/telemetry/logger";
 import { sanitizeInput, isValidShopierUrl } from "@/lib/security";
+import { TurnstileWidget } from "@/components/turnstile-widget";
 
 const SIZE_PRESETS = [
   { label: "1 - 2 - 3 - 4 - 5 Seri", sizes: ["1", "2", "3", "4", "5"] },
@@ -89,6 +90,8 @@ export default function AdminPage() {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>("");
   const [isSubmittingAuth, setIsSubmittingAuth] = useState<boolean>(false);
+  const [loginCaptchaToken, setLoginCaptchaToken] = useState<string>("");
+  const [loginCaptchaKey, setLoginCaptchaKey] = useState<number>(0);
   // Forgot-password flow on the login screen: request a code, then set a new password with it.
   const [isResetMode, setIsResetMode] = useState<boolean>(false);
   const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
@@ -98,6 +101,8 @@ export default function AdminPage() {
   const [resetInfo, setResetInfo] = useState<string>("");
   const [resetError, setResetError] = useState<string>("");
   const [isResetting, setIsResetting] = useState<boolean>(false);
+  const [resetCaptchaToken, setResetCaptchaToken] = useState<string>("");
+  const [resetCaptchaKey, setResetCaptchaKey] = useState<number>(0);
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "payments" | "telemetry">("orders");
@@ -573,6 +578,7 @@ export default function AdminPage() {
         body: JSON.stringify({
           email: adminEmailInput.trim(),
           password: adminPasswordInput,
+          captchaToken: loginCaptchaToken,
         }),
       });
 
@@ -581,13 +587,18 @@ export default function AdminPage() {
         setIsAuthenticated(true);
         setAdminPasswordInput("");
         setAuthError("");
+        setLoginCaptchaToken("");
         logger.trackAdminAction("ADMIN_LOGIN_SUCCESS");
         loadOrders(1);
       } else {
         setAuthError(data.error || "E-posta veya parola hatalı!");
+        setLoginCaptchaToken("");
+        setLoginCaptchaKey((k) => k + 1);
       }
     } catch {
       setAuthError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+      setLoginCaptchaToken("");
+      setLoginCaptchaKey((k) => k + 1);
     } finally {
       setIsSubmittingAuth(false);
     }
@@ -645,7 +656,7 @@ export default function AdminPage() {
       await fetch("/api/admin/auth", { method: "DELETE" });
     } catch (_) {}
     setIsAuthenticated(false);
-    logger.trackAdminAction("ADMIN_LOGOUT");
+    logger.clearLogs();
   };
 
   // 4. Save Settings Handler
@@ -914,11 +925,14 @@ export default function AdminPage() {
     setResetCodeInput("");
     setResetNewPasswordInput("");
     setResetNewPasswordConfirmInput("");
+    setResetCaptchaToken("");
+    setResetCaptchaKey((k) => k + 1);
     setIsResetMode(true);
   };
 
   const closeResetMode = () => {
     setResetError("");
+    setResetCaptchaToken("");
     setIsResetMode(false);
   };
 
@@ -929,9 +943,15 @@ export default function AdminPage() {
       const res = await fetch("/api/admin/auth/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ step: "request", email: adminEmailInput.trim() }),
+        body: JSON.stringify({
+          step: "request",
+          email: adminEmailInput.trim(),
+          captchaToken: resetCaptchaToken,
+        }),
       });
       const data = await res.json();
+      setResetCaptchaToken("");
+      setResetCaptchaKey((k) => k + 1);
       if (res.ok) {
         setResetInfo(data.message);
         setResetStep("confirm");
@@ -940,6 +960,8 @@ export default function AdminPage() {
       }
     } catch {
       setResetError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+      setResetCaptchaToken("");
+      setResetCaptchaKey((k) => k + 1);
     } finally {
       setIsResetting(false);
     }
@@ -1084,6 +1106,15 @@ export default function AdminPage() {
                 </p>
               )}
 
+              <TurnstileWidget
+                key={`admin-reset-ts-${resetCaptchaKey}`}
+                id="admin-reset-turnstile"
+                action="admin_reset"
+                theme="dark"
+                onVerify={setResetCaptchaToken}
+                onExpire={() => setResetCaptchaToken("")}
+              />
+
               {resetError && (
                 <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs text-center flex items-center justify-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -1201,6 +1232,15 @@ export default function AdminPage() {
                 Şifremi unuttum
               </button>
             </div>
+
+            <TurnstileWidget
+              key={`admin-login-ts-${loginCaptchaKey}`}
+              id="admin-login-turnstile"
+              action="admin_login"
+              theme="dark"
+              onVerify={setLoginCaptchaToken}
+              onExpire={() => setLoginCaptchaToken("")}
+            />
 
             {authError && (
               <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs text-center flex items-center justify-center gap-1.5">

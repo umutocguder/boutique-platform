@@ -7,8 +7,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCartPrices } from "@/lib/payment-service";
 import {
+  applyStockReservationsToCatalog,
   countCouponRedemptions,
   hasCustomerPreviousPaidOrders,
+  loadActiveStockReservations,
   loadCurrentProductsCatalog,
   loadCurrentSettings,
 } from "@/lib/order-store";
@@ -51,12 +53,18 @@ export async function POST(req: NextRequest) {
     const email = customer?.email || "";
     const identityVerified = Boolean(customer);
 
-    const [catalog, settings, hasPreviousOrders, couponUsage] = await Promise.all([
+    const [rawCatalog, activeReservations, settings, hasPreviousOrders, couponUsage] = await Promise.all([
       loadCurrentProductsCatalog(),
+      loadActiveStockReservations(),
       loadCurrentSettings(),
       identityVerified ? hasCustomerPreviousPaidOrders(email, phone) : Promise.resolve(false),
-      countCouponRedemptions(couponCode, { customerId: customer?.id, email }),
+      countCouponRedemptions(couponCode, {
+        customerId: customer?.id,
+        email,
+        phone: identityVerified ? phone : undefined,
+      }),
     ]);
+    const catalog = applyStockReservationsToCatalog(rawCatalog, activeReservations);
 
     const verification = verifyCartPrices(items, catalog, {
       couponCode,

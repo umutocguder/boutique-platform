@@ -6,6 +6,7 @@
 
 import { ADMIN_COOKIE_NAME, verifySignedSessionToken } from "./crypto-auth.ts";
 import { D1AuthStore } from "./auth/d1-store.ts";
+import { resolveAdminSessionSecret } from "./runtime-env.ts";
 
 export async function isAdminRequest(request: {
   cookies: { get(name: string): { value: string } | undefined };
@@ -13,7 +14,7 @@ export async function isAdminRequest(request: {
   const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
   if (!token) return false;
   try {
-    const result = await verifySignedSessionToken(token);
+    const result = await verifySignedSessionToken(token, resolveAdminSessionSecret());
     if (!result.valid || !result.payload || result.payload.role !== "admin") {
       return false;
     }

@@ -34,6 +34,9 @@ export interface OtpRecord {
   email: string;
   purpose: OtpPurpose;
   codeHash: string;
+  pendingFullName?: string | null;
+  pendingPasswordHash?: string | null;
+  pendingPasswordSalt?: string | null;
   attempts: number;
   expiresAt: number;
   consumedAt: number | null;
@@ -76,7 +79,15 @@ export interface AuthStore {
   updateCustomer(id: string, patch: CustomerPatch): Promise<void>;
   anonymizeCustomer(id: string, email: string): Promise<void>;
   bumpTokenVersion(id: string): Promise<number>;
-  createOtp(input: { email: string; purpose: OtpPurpose; codeHash: string; expiresAt: number }): Promise<void>;
+  createOtp(input: {
+    email: string;
+    purpose: OtpPurpose;
+    codeHash: string;
+    expiresAt: number;
+    pendingFullName?: string;
+    pendingPasswordHash?: string;
+    pendingPasswordSalt?: string;
+  }): Promise<void>;
   getLatestOtp(email: string, purpose: OtpPurpose): Promise<OtpRecord | null>;
   bumpOtpAttempts(id: string): Promise<number>;
   consumeOtp(id: string): Promise<boolean>;

@@ -49,7 +49,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, ...stored });
     }
 
-    const body = await request.json();
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_MEDIA_REQUEST_BYTES) {
+      return NextResponse.json({ success: false, error: SIZE_MESSAGE }, { status: 413 });
+    }
+    const body = JSON.parse(rawText);
     const folder = normalizeMediaFolder(body?.folder);
     const parsed = parseDataUrlImage(String(body?.dataUrl || ""));
     const stored = await storeMediaObject({

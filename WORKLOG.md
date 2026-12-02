@@ -4,6 +4,25 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-02] Kapsamlı Savunma Güvenlik Sertleştirmesi (`v1.10.0`)
+- **Neden**: 3 ajanla yapılan güvenlik denetiminde belirlenen ödeme/stok yarışı, kimlik/oturum, CSP/köken kontrolü ve medya sertleştirme maddelerinin tamamının kapatılması.
+- **Ödeme, Stok, Kupon & Sipariş Bütünlüğü**:
+  - `web/migrations/0005_security_hardening.sql`: `orders.merchant_oid` tekil indeksi, `order_items.restocked`, `payment_refunds.applied_to_order`, `otp_codes` bekleyen kayıt sütunları, `stock_reservations` ve `coupon_reservations` tabloları eklendi (`misbetyy-db` ve `misbetyy-db-preview` üzerine uygulandı).
+  - `web/src/lib/checkout-ticket.ts`: `/api/payment/token` sunucu tarafında sipariş numarası + kuruş + kupon imzalı 20 dakikalık `checkoutTicket` üretir (`POST /api/orders` IP başına hız sınırlı olarak doğrular, tutarsızlıkta HTTP 409 döner).
+  - `web/src/lib/d1/store-repository.ts`, `web/src/app/api/payment/token/route.ts`, `web/src/app/api/orders/route.ts`, `web/src/app/api/payment/callback/route.ts`: Atomik `stock_reservations` / `coupon_reservations` kilidi, telefon numarası bazlı kupon kullanım sayımı, strict `insertNewOrderRecord`, callback üzerinde `currency === "TL"`, `test_mode` ve tam sayı kuruş denetimi, atomik `stock_shortfall` kaydı, `restockOrderItems` idempotency, atomik `payment_refunds.applied_to_order` mutasyonu, `return-request` uzunluk/durum kilidi ve `siparislerim` kolay iade süresinde `deliveredAt || createdAt` kullanımı.
+  - `web/src/lib/payment-service.ts`, `web/src/lib/store-service.ts`, `web/src/lib/catalog-validation.ts`: İki ondalıklı fiyat/kuruş yuvarlaması, beyan edilen renk/beden doğrulaması, gelişmiş kupon doğrulaması (`code` tekilliği, tür/değer/tutar sınırları) ve `isSafeImageUrl` (SVG data URI engelli).
+- **Kimlik, Oturum & Yönetim Masası Kalkanı**:
+  - `web/src/lib/auth/service.ts` & `d1-store.ts`: Doğrulanmamış ön-kayıt ele geçirmeyi (pre-hijacking) önlemek için bekleyen kimlik bilgileri (`pendingFullName`, `pendingPasswordHash`, `pendingPasswordSalt`) OTP kaydına bağlandı; `mailAllowed` ve `checkout-request.ts` kilit uzama hatası giderildi; `retention.ts` 24 saati aşan doğrulamasız hesapları temizliyor.
+  - `web/src/lib/crypto-auth.ts`, `admin-request.ts`, `admin-auth-service.ts`, `api/admin/auth/route.ts`, `reset/route.ts`, `yonetici-masasi-mb2026/page.tsx`: Token doğrulamasında `role === "admin"`, `expiresAt > now` ve `sub` zorunluluğu; çıkışta tüm admin oturumlarının iptali + istemci log temizliği; `changeAdminPassword` hız sınırlaması; yönetim girişi ve sıfırlamada Cloudflare Turnstile doğrulaması; `api/auth/otp` üzerinde production `relay_mail` kapatılması ve tekrar (replay) engeli; `mailer.ts` CRLF başlık enjeksiyonu koruması.
+  - `web/scripts/cf-worker/entry.ts` & `admin-gate.ts`: Çerezi olmayan dahil tüm çapraz kaynak (cross-origin) güvenli olmayan isteklere (`POST`/`PATCH`/`DELETE`, PayTR webhook hariç) `isCrossOriginMutation` engeli; `/yonetici-masasi-mb2026` (ve `.txt` RSC yükleri) için kimliksiz erişimde ana yönetim paketi yerine sunucu kapısı (`renderAdminGateResponse`).
+- **CSP, Başlıklar, Medya, Yedek & Gizli Anahtarlar**:
+  - `web/scripts/buildCloudflarePages.mjs` & `web/src/lib/security-headers.ts`: Statik export HTML sayfalarındaki tüm satır içi betikler için build zamanı SHA-256 hash manifesti (`scripts/cf-worker/csp-hashes.json`) üretildi ve Worker yanıtlarında `script-src` üzerinden `'unsafe-inline'` kaldırıldı; yönetim rotalarına `frame-ancestors 'none'` eklendi.
+  - `web/src/lib/runtime-env.ts`: `resolveCustomerMasterSecret()` `ADMIN_SESSION_SECRET` yedeğini kaldırdı; production ortamında `PII_ENCRYPTION_KEY` (>=32 karakter) zorunlu kılındı ve Cloudflare Pages'e eklendi.
+  - `web/src/app/api/settings/route.ts`, `storefront-view.tsx`, `media/route.ts`, `admin/upload/route.ts`, `backup-snapshot.ts`, `email-templates.ts`: URL/handle/CRLF/SQL identifier doğrulamaları, `/api/media` üzerine `Content-Disposition: inline` ve `Cross-Origin-Resource-Policy: same-origin` eklendi.
+- **Doğrulama**: `npm test` 185/185 geçti (`tests/security-hardening-suite.test.ts` dahil), `npx tsc --noEmit` hatasız, `buildCloudflarePages.mjs` 30 rota için 99 inline script hash'i ile `web/out/_worker.js` üretti; `https://missbetyy.com` canlı doğrulaması tamamlandı.
+
+---
+
 ### [2026-12-01] Yönetici "Şifremi Unuttum" Akışı (admin password reset)
 - **Neden**: Yönetici girişi `admin@missbetyy.com` gerçek bir posta kutusu değil; kod sahibin kendi adresine gider.
 - **Akış** (`web/src/lib/auth/admin-auth-service.ts`, yeni rota `web/src/app/api/admin/auth/reset/route.ts`, `API_ROUTES` kaydı `web/scripts/cf-worker/entry.ts`):

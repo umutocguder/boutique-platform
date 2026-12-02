@@ -13,8 +13,14 @@ export async function isCheckoutRequestThrottled(
   maxRequests: number,
   windowSeconds: number
 ): Promise<boolean> {
-  const state = await new D1AuthStore().registerFailure(
-    `checkout:${scope}:ip:${ip}`,
+  const store = new D1AuthStore();
+  const key = `checkout:${scope}:ip:${ip}`;
+  const current = await store.getThrottle(key);
+  if (current?.lockedUntil && current.lockedUntil > Date.now()) {
+    return true;
+  }
+  const state = await store.registerFailure(
+    key,
     maxRequests,
     windowSeconds,
     windowSeconds

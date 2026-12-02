@@ -49,18 +49,26 @@ function sqlValue(value: unknown): string {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
+function quoteIdentifier(name: string): string {
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) {
+    throw new Error(`INVALID_SQL_IDENTIFIER:${name}`);
+  }
+  return `"${name}"`;
+}
+
 // Turns a snapshot back into SQL that replaces the business tables. Used by scripts/restoreD1Backup.mjs.
 export function snapshotToSql(snapshot: BackupSnapshot): string {
   const lines: string[] = [];
   for (const table of [...BACKUP_TABLES].reverse()) {
-    if (snapshot.tables[table]) lines.push(`DELETE FROM ${table};`);
+    if (snapshot.tables[table]) lines.push(`DELETE FROM ${quoteIdentifier(table)};`);
   }
   for (const table of BACKUP_TABLES) {
+    const quotedTable = quoteIdentifier(table);
     for (const row of snapshot.tables[table] ?? []) {
       const columns = Object.keys(row);
       if (columns.length === 0) continue;
       lines.push(
-        `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((c) => sqlValue(row[c])).join(", ")});`
+        `INSERT INTO ${quotedTable} (${columns.map(quoteIdentifier).join(", ")}) VALUES (${columns.map((c) => sqlValue(row[c])).join(", ")});`
       );
     }
   }

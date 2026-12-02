@@ -1048,7 +1048,7 @@ export function getProductSizeStock(product?: StoreProduct | null, size?: string
   if (color && product.colorVariants && product.colorVariants.length > 0) {
     const cLower = color.trim().toLowerCase();
     const cv = product.colorVariants.find((v) => v.color.trim().toLowerCase() === cLower);
-    if (cv?.sizeStocks && cv.sizeStocks[s] !== undefined) {
+    if (cv?.sizeStocks && Object.keys(cv.sizeStocks).length > 0) {
       return cv.sizeStocks[s];
     }
   }

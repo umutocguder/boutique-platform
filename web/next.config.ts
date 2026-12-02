@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { CONTENT_SECURITY_POLICY, PERMISSIONS_POLICY } from "./src/lib/security-headers.ts";
+import { buildContentSecurityPolicy, CONTENT_SECURITY_POLICY, PERMISSIONS_POLICY } from "./src/lib/security-headers.ts";
 
 const isCfExport = process.env.CF_PAGES_EXPORT === "1";
 // Next dev needs eval for source maps and HMR, so the CSP only applies to built output.
@@ -7,6 +7,10 @@ const cspHeaders =
   process.env.NODE_ENV === "development"
     ? []
     : [{ key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY }];
+const adminCspHeaders =
+  process.env.NODE_ENV === "development"
+    ? []
+    : [{ key: "Content-Security-Policy", value: buildContentSecurityPolicy("/yonetici-masasi-mb2026") }];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -28,7 +32,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/(.*)",
+        source: "/((?!api/media).*)",
         headers: [
           {
             key: "X-Frame-Options",
@@ -68,6 +72,7 @@ const nextConfig: NextConfig = {
             key: "X-Frame-Options",
             value: "DENY",
           },
+          ...adminCspHeaders,
         ],
       },
       {
@@ -81,6 +86,7 @@ const nextConfig: NextConfig = {
             key: "X-Frame-Options",
             value: "DENY",
           },
+          ...adminCspHeaders,
         ],
       },
     ];

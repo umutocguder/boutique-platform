@@ -6,7 +6,7 @@
 
 import type { CartItem, CouponConfig } from "../types/index.ts";
 import { getEnv } from "./runtime-env.ts";
-import { getProductSizeStock } from "./store-service.ts";
+import { getProductSizesForColor, getProductSizeStock } from "./store-service.ts";
 import type { StoreProduct } from "./store-service.ts";
 import { calculateOrderTotals, FREE_SHIPPING_THRESHOLD } from "./cart-pricing.ts";
 
@@ -129,13 +129,38 @@ function bytesToBase64(bytes: Uint8Array | ArrayBuffer): string {
   return btoa(binary);
 }
 
-// Admin save check for coupon limits: empty means unlimited, otherwise a positive integer. Returns the first problem or null.
+// Admin save check for coupon limits, type, value, code uniqueness, and thresholds. Returns the first problem or null.
 export function findInvalidCouponSettings(coupons: unknown): string | null {
   if (!Array.isArray(coupons)) return null;
+  const seenCodes = new Set<string>();
   for (const coupon of coupons) {
     if (!coupon || typeof coupon !== "object") return "Geçersiz kupon kaydı.";
     const c = coupon as Partial<CouponConfig>;
-    const code = String(c.code || "").trim() || "(kodsuz)";
+    const code = String(c.code || "").trim();
+    if (!code || code.length > 50) {
+      return "Kupon kodu boş bırakılamaz ve en fazla 50 karakter olabilir.";
+    }
+    const normalizedCode = code.toUpperCase();
+    if (seenCodes.has(normalizedCode)) {
+      return `${code}: aynı kupon kodu birden fazla kez tanımlanamaz.`;
+    }
+    seenCodes.add(normalizedCode);
+
+    if (c.type !== "percent" && c.type !== "fixed") {
+      return `${code}: kupon tipi 'percent' veya 'fixed' olmalıdır.`;
+    }
+    if (typeof c.value !== "number" || !Number.isFinite(c.value) || c.value <= 0) {
+      return `${code}: indirim değeri 0'dan büyük geçerli bir sayı olmalıdır.`;
+    }
+    if (c.type === "percent" && c.value > 100) {
+      return `${code}: yüzdelik indirim %100'den büyük olamaz.`;
+    }
+    if (c.minOrderAmount !== undefined && c.minOrderAmount !== null && (c.minOrderAmount as unknown) !== "") {
+      if (typeof c.minOrderAmount !== "number" || !Number.isFinite(c.minOrderAmount) || c.minOrderAmount < 0) {
+        return `${code}: minimum sepet tutarı 0 veya daha büyük bir sayı olmalıdır.`;
+      }
+    }
+
     for (const [field, label] of [
       ["maxUses", "Toplam kullanım limiti"],
       ["perCustomer", "Kişi başı kullanım limiti"],
@@ -334,8 +359,31 @@ export function verifyCartPrices(
       };
     }
 
-    const size = item.size || "Standart";
-    const color = item.color || "Standart";
+    const size = String(item.size || "Standart").trim() || "Standart";
+    const color = String(item.color || "Standart").trim() || "Standart";
+    const declaredColors = new Set(
+      [
+        ...(matchedProduct.colors || []),
+        ...(matchedProduct.colorVariants || []).map((v) => v.color),
+      ]
+        .map((c) => c.trim().toLowerCase())
+        .filter(Boolean)
+    );
+    if (declaredColors.size > 0 && !declaredColors.has(color.toLowerCase())) {
+      return {
+        valid: false,
+        error: `'${matchedProduct.title}' için '${color}' geçerli bir renk seçeneği değildir.`
+      };
+    }
+    const allowedSizes = getProductSizesForColor(matchedProduct, color)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (allowedSizes.length > 0 && !allowedSizes.includes(size)) {
+      return {
+        valid: false,
+        error: `'${matchedProduct.title}' (${color}) için '${size}' geçerli bir beden değildir.`
+      };
+    }
     const availableStock = getProductSizeStock(matchedProduct, size, color);
     const tracksStock =
       Object.keys(matchedProduct.sizeStocks || {}).length > 0 ||
@@ -375,8 +423,9 @@ export function verifyCartPrices(
       return { valid: false, error: `'${matchedProduct.title}' fiyatı geçersiz.` };
     }
 
-    const itemSubtotal = genuinePrice * qty;
-    computedSubtotal += itemSubtotal;
+    const unitPrice = Math.round(genuinePrice * 100) / 100;
+    const itemSubtotal = Math.round(unitPrice * qty * 100) / 100;
+    computedSubtotal = Math.round((computedSubtotal + itemSubtotal) * 100) / 100;
 
     verifiedItems.push({
       productId: matchedProduct.id,
@@ -384,7 +433,7 @@ export function verifyCartPrices(
       size,
       color,
       quantity: qty,
-      unitPrice: genuinePrice,
+      unitPrice,
       subtotal: itemSubtotal,
       imageUrl: matchedProduct.imageUrl || item.imageUrl
     });

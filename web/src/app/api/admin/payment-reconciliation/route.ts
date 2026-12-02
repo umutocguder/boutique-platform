@@ -52,22 +52,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Bekleyen iade kaydı bulunamadı." }, { status: 404 });
     }
     const alreadyRefunded = Number(order.refundAmount || 0);
-    const refundAmount = Number((alreadyRefunded + claim.requestedAmount).toFixed(2));
-    // shortcut: stock is not put back here; the admin adjusts it in the product editor if the goods came back.
-    const booked = await applyRefundOutcome(order.orderNumber, alreadyRefunded, {
-      orderStatus: refundAmount >= order.totalAmount ? "cancelled" : order.orderStatus,
-      refundAmount,
-      refundedAt: new Date().toISOString(),
-      refundReason: "PayTR panelinden doğrulanan iade",
-      paytrReferenceNo: claim.paytrReferenceNo ?? order.paytrReferenceNo ?? null,
-      returnRequest: order.returnRequest,
-      stockDeducted: Boolean(order.stockDeducted),
-    });
-    if (!booked) {
-      return NextResponse.json(
-        { error: "Sipariş iade tutarı değişmiş. Sayfayı yenileyip PayTR panelini tekrar kontrol edin." },
-        { status: 409 }
+    if (!claim.appliedToOrder) {
+      const refundAmount = Number((alreadyRefunded + claim.requestedAmount).toFixed(2));
+      // shortcut: stock is not put back here; the admin adjusts it in the product editor if the goods came back.
+      const booked = await applyRefundOutcome(
+        order.orderNumber,
+        alreadyRefunded,
+        {
+          orderStatus: refundAmount >= order.totalAmount ? "cancelled" : order.orderStatus,
+          refundAmount,
+          refundedAt: new Date().toISOString(),
+          refundReason: "PayTR panelinden doğrulanan iade",
+          paytrReferenceNo: claim.paytrReferenceNo ?? order.paytrReferenceNo ?? null,
+          returnRequest: order.returnRequest,
+          stockDeducted: Boolean(order.stockDeducted),
+        },
+        refundId
       );
+      if (!booked) {
+        return NextResponse.json(
+          { error: "Sipariş iade tutarı değişmiş. Sayfayı yenileyip PayTR panelini tekrar kontrol edin." },
+          { status: 409 }
+        );
+      }
     }
   }
 

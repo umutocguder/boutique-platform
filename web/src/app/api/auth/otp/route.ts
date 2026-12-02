@@ -6,16 +6,20 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthService, getRequestIp, toNextResponse } from "@/lib/auth/runtime";
+import { D1AuthStore } from "@/lib/auth/d1-store";
 import { ProductionMailer, MAIL_RELAY_MAX_SKEW_MS, computeMailRelaySignature } from "@/lib/auth/mailer";
 import { safeEqualHex } from "@/lib/auth/crypto";
-import { getEnv } from "@/lib/runtime-env";
+import { getEnv, isProductionEnvironment } from "@/lib/runtime-env";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
     if (body.action === "relay_mail") {
-      const relaySecret = getEnv("MAIL_RELAY_SECRET") || getEnv("SMTP_PASS")?.replace(/\s+/g, "") || "";
+      if (isProductionEnvironment()) {
+        return NextResponse.json({ success: false, error: "Relay disabled in production" }, { status: 403 });
+      }
+      const relaySecret = getEnv("MAIL_RELAY_SECRET") || "";
       if (!relaySecret || typeof body.to !== "string" || typeof body.subject !== "string" || typeof body.text !== "string") {
         return NextResponse.json({ success: false, error: "Invalid relay request" }, { status: 400 });
       }
@@ -27,6 +31,13 @@ export async function POST(request: NextRequest) {
       const expectedSig = computeMailRelaySignature(body.to, body.subject, body.text, html, timestamp, relaySecret);
       if (typeof body.signature !== "string" || !safeEqualHex(body.signature, expectedSig)) {
         return NextResponse.json({ success: false, error: "Unauthorized relay" }, { status: 403 });
+      }
+      const freshNonce = await new D1AuthStore().markCaptchaUsed(
+        `relay:${expectedSig}`,
+        timestamp + MAIL_RELAY_MAX_SKEW_MS
+      );
+      if (!freshNonce) {
+        return NextResponse.json({ success: false, error: "Replayed relay request" }, { status: 403 });
       }
       const mailer = new ProductionMailer();
       await mailer.send(

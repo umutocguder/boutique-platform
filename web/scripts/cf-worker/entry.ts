@@ -5,8 +5,11 @@
  */
 
 import { getEnv, runWithWorkerContext, type WorkerRuntimeBindings } from "../../src/lib/runtime-env.ts";
-import { isCrossOriginCookieMutation } from "../../src/lib/request-origin.ts";
+import { isAdminRequest } from "../../src/lib/admin-request.ts";
+import { isCrossOriginMutation } from "../../src/lib/request-origin.ts";
 import { applySecurityHeaders } from "../../src/lib/security-headers.ts";
+import { renderAdminGateResponse } from "./admin-gate.ts";
+import cspHashes from "./csp-hashes.json";
 import { NextRequest } from "./next-server-shim.ts";
 import * as adminAuthRoute from "../../src/app/api/admin/auth/route.ts";
 import * as adminAuthResetRoute from "../../src/app/api/admin/auth/reset/route.ts";
@@ -84,6 +87,41 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
     );
   }
 
+  const isAdminUiPath =
+    pathname === "/yonetici-masasi-mb2026" ||
+    pathname === "/yonetici-masasi-mb2026.html" ||
+    pathname === "/yonetici-masasi-mb2026.txt" ||
+    pathname.startsWith("/yonetici-masasi-mb2026/");
+  if (isAdminUiPath && (request.method === "GET" || request.method === "HEAD")) {
+    try {
+      const gateReq = new NextRequest(request.url, { method: request.method, headers: request.headers });
+      if (!(await isAdminRequest(gateReq))) {
+        if (pathname.endsWith(".txt")) {
+          return applySecurityHeaders(
+            new Response("Unauthorized", {
+              status: 401,
+              headers: { "Cache-Control": "no-store, private" },
+            }),
+            pathname
+          );
+        }
+        const siteKey =
+          getEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY") ||
+          process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ||
+          "";
+        return await renderAdminGateResponse(pathname, siteKey);
+      }
+    } catch {
+      return applySecurityHeaders(
+        new Response("Unauthorized", {
+          status: 401,
+          headers: { "Cache-Control": "no-store, private" },
+        }),
+        pathname
+      );
+    }
+  }
+
   const routeModule = API_ROUTES[pathname];
   if (routeModule) {
     const method = request.method.toUpperCase() as keyof RouteModule;
@@ -100,7 +138,8 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
 
     try {
       const configuredSiteUrl = getEnv("NEXT_PUBLIC_SITE_URL");
-      if (isCrossOriginCookieMutation(request, configuredSiteUrl ? [configuredSiteUrl] : undefined)) {
+      const skipOriginGuard = pathname === "/api/payment/callback";
+      if (!skipOriginGuard && isCrossOriginMutation(request, configuredSiteUrl ? [configuredSiteUrl] : undefined)) {
         return applySecurityHeaders(
           new Response(JSON.stringify({ error: "Forbidden" }), {
             status: 403,
@@ -154,10 +193,26 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
 
   if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
     const assetResp = await env.ASSETS.fetch(request);
-    return applySecurityHeaders(assetResp, pathname);
+    const contentType = assetResp.headers.get("content-type") || "";
+    const isHtml = contentType.includes("text/html");
+    const routeTable = (cspHashes as { default?: string[]; routes?: Record<string, string[]> }).routes || {};
+    const routeHashes = isHtml
+      ? routeTable[pathname] || routeTable[pathname.replace(/\.html$/, "")] || (cspHashes as { default?: string[] }).default
+      : undefined;
+    const finalResp = applySecurityHeaders(assetResp, pathname, routeHashes);
+    if (isAdminUiPath) {
+      const headers = new Headers(finalResp.headers);
+      headers.set("Cache-Control", "no-store, private");
+      return new Response(finalResp.body, {
+        status: finalResp.status,
+        statusText: finalResp.statusText,
+        headers,
+      });
+    }
+    return finalResp;
   }
 
-  return new Response("Not Found", { status: 404 });
+  return applySecurityHeaders(new Response("Not Found", { status: 404 }), pathname);
 }
 
 export default {

@@ -34,6 +34,10 @@ function encodeMimeHeader(value: string): string {
   return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
 }
 
+function containsHeaderControlChars(value: string): boolean {
+  return /[\r\n\0]/.test(value);
+}
+
 function buildMimeMessage(params: {
   fromName: string;
   fromEmail: string;
@@ -42,6 +46,14 @@ function buildMimeMessage(params: {
   text: string;
   html: string;
 }): string {
+  if (
+    containsHeaderControlChars(params.to) ||
+    containsHeaderControlChars(params.fromEmail) ||
+    containsHeaderControlChars(params.subject) ||
+    containsHeaderControlChars(params.fromName)
+  ) {
+    throw new Error("INVALID_EMAIL_HEADER");
+  }
   const boundary = `mb_boundary_${Date.now().toString(36)}`;
   const lines = [
     `From: ${encodeMimeHeader(params.fromName)} <${params.fromEmail}>`,
@@ -319,14 +331,18 @@ async function recordOutboxEvent(params: {
 
 export class ProductionMailer implements Mailer {
   async send(message: MailMessage, options?: { skipRelay?: boolean }): Promise<void> {
+    if (containsHeaderControlChars(message.to) || containsHeaderControlChars(message.subject)) {
+      throw new Error("INVALID_EMAIL_HEADER");
+    }
     const normalizedTo = message.to.trim().toLowerCase();
 
     const smtpUser = getEnv("SMTP_USER");
     const smtpPass = getEnv("SMTP_PASS")?.replace(/\s+/g, "");
+    const relaySecret = getEnv("MAIL_RELAY_SECRET") || "";
     const externalRelayUrl = getEnv("MAIL_RELAY_URL");
     // Production sends only through Resend (fail closed); Gmail SMTP and the relay are non-production fallbacks.
     const secondaryAllowed = !isProductionEnvironment();
-    const hasRelayFallback = Boolean(secondaryAllowed && externalRelayUrl && smtpPass && !options?.skipRelay);
+    const hasRelayFallback = Boolean(secondaryAllowed && externalRelayUrl && relaySecret && !options?.skipRelay);
     const hasSmtpFallback = Boolean(secondaryAllowed && smtpUser && smtpPass);
     const hasSecondaryProvider = hasRelayFallback || hasSmtpFallback;
 
@@ -383,9 +399,7 @@ export class ProductionMailer implements Mailer {
     }
 
     // 2. External Mail Relay (for edge workers when an external SMTP relay endpoint is provided)
-    if (hasRelayFallback && externalRelayUrl && smtpPass) {
-      // MAIL_RELAY_SECRET is preferred; SMTP_PASS keeps working until it is set on both sides.
-      const relaySecret = getEnv("MAIL_RELAY_SECRET") || smtpPass;
+    if (hasRelayFallback && externalRelayUrl && relaySecret) {
       const timestamp = Date.now();
       const signature = computeMailRelaySignature(
         normalizedTo,
