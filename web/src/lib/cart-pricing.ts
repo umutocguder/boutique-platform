@@ -18,10 +18,11 @@ export interface OrderTotals {
 export function calculateOrderTotals(
   subtotal: number,
   discountAmount = 0,
-  freeShippingThreshold = FREE_SHIPPING_THRESHOLD
+  freeShippingThreshold = FREE_SHIPPING_THRESHOLD,
+  forceFreeShipping = false
 ): OrderTotals {
   const discountedSubtotal = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100);
-  const isFreeShipping = discountedSubtotal >= freeShippingThreshold;
+  const isFreeShipping = forceFreeShipping || discountedSubtotal >= freeShippingThreshold;
   const shippingFee = isFreeShipping ? 0 : STANDARD_SHIPPING_FEE;
   const totalAmount = Math.round((discountedSubtotal + shippingFee) * 100) / 100;
   return { discountedSubtotal, shippingFee, totalAmount, isFreeShipping };

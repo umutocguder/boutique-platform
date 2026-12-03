@@ -86,6 +86,7 @@ export interface CartItem {
   color: string;
   quantity: number;
   imageUrl?: string;
+  freeShipping?: boolean;
 }
 
 export type PaymentMethod = 'credit_card' | 'bank_transfer' | 'cash_on_delivery' | 'shopier';

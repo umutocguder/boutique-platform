@@ -188,9 +188,34 @@ test("Coupon & cart validation: rejects invalid coupons, invalid colors/sizes, a
       colors: ["Bej"],
       inStock: true,
     },
+    {
+      id: "p-free",
+      boutiqueId: "b_misbetyy",
+      title: "Deneme Test Ürünü",
+      slug: "deneme-test-urunu",
+      description: "",
+      price: 1,
+      category: "Elbise",
+      sizes: ["Standart"],
+      colors: ["Siyah"],
+      freeShipping: true,
+      inStock: true,
+    },
   ];
   assert.equal(verifyCartPrices([{ productId: "p1", title: "Trenchcoat", size: "XXL", color: "Bej", price: 100, quantity: 1 }], catalog).valid, false);
   assert.equal(verifyCartPrices([{ productId: "p1", title: "Trenchcoat", size: "S", color: "Mor", price: 100, quantity: 1 }], catalog).valid, false);
+
+  const freeOnly = verifyCartPrices([{ productId: "p-free", title: "Deneme Test Ürünü", size: "Standart", color: "Siyah", price: 1, quantity: 1 }], catalog);
+  assert.equal(freeOnly.valid, true);
+  assert.equal(freeOnly.summary?.shippingFee, 0);
+  assert.equal(freeOnly.summary?.totalAmount, 1);
+
+  const mixed = verifyCartPrices([
+    { productId: "p-free", title: "Deneme Test Ürünü", size: "Standart", color: "Siyah", price: 1, quantity: 1 },
+    { productId: "p1", title: "Trenchcoat", size: "S", color: "Bej", price: 100.555, quantity: 1 },
+  ], catalog);
+  assert.equal(mixed.valid, true);
+  assert.equal(mixed.summary?.shippingFee, 75);
 });
 
 test("Pre-hijacking defense: late signup overwrites unverified OTP pending credentials on verification", async () => {
@@ -243,6 +268,10 @@ test("CSP, Origin guard, Image URLs, Mailer CRLF, Backup identifiers & Productio
 
   const cspAdmin = buildContentSecurityPolicy("/yonetici-masasi-mb2026", ["'sha256-admin'"]);
   assert.ok(cspAdmin.includes("frame-ancestors 'none'"));
+
+  const cspCheckout = buildContentSecurityPolicy("/checkout", ["'sha256-checkout'"]);
+  assert.ok(cspCheckout.includes("frame-src 'self' https:"));
+  assert.ok(cspHome.includes("frame-src https://challenges.cloudflare.com https://www.paytr.com"));
 
   const crossPost = new Request("https://missbetyy.com/api/orders", {
     method: "POST",

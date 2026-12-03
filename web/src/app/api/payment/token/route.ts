@@ -25,7 +25,7 @@ import {
   releaseCheckoutHold,
   reserveCheckoutHold,
 } from "@/lib/order-store";
-import { createCheckoutTicket } from "@/lib/checkout-ticket";
+import { createCheckoutTicket, verifyCheckoutTicket } from "@/lib/checkout-ticket";
 import { getRequestIp } from "@/lib/auth/runtime";
 import { isCheckoutRequestThrottled } from "@/lib/checkout-request";
 import { resolveCheckoutCustomer } from "@/lib/checkout-identity";
@@ -248,5 +248,23 @@ export async function POST(request: NextRequest) {
       { success: false, error: "PayTR ödeme oturumu başlatılamadı." },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({} as { checkoutTicket?: unknown }));
+    const ticket = verifyCheckoutTicket(body?.checkoutTicket, resolveCustomerMasterSecret());
+    if (!ticket) {
+      return NextResponse.json({ success: false, error: "Geçersiz ödeme bileti." }, { status: 400 });
+    }
+    const existing = await findOrderByNumber(ticket.orderNumber);
+    if (existing && (existing.paymentStatus === "paid" || existing.paymentStatus === "refunded")) {
+      return NextResponse.json({ success: false, error: "Tamamlanmış sipariş kilidi kaldırılamaz." }, { status: 409 });
+    }
+    await releaseCheckoutHold(ticket.orderNumber);
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ success: false, error: "Rezervasyon iptal edilemedi." }, { status: 500 });
   }
 }

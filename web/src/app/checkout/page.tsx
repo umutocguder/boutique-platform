@@ -92,6 +92,20 @@ function CheckoutContent() {
   const [isPaytrModalOpen, setIsPaytrModalOpen] = useState(false);
   const [paytrToken, setPaytrToken] = useState("");
   const [paytrIframeUrl, setPaytrIframeUrl] = useState("");
+  const [activeCheckoutTicket, setActiveCheckoutTicket] = useState("");
+
+  const handleCancelPaytrModal = () => {
+    setIsPaytrModalOpen(false);
+    if (activeCheckoutTicket) {
+      fetch("/api/payment/token", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkoutTicket: activeCheckoutTicket }),
+        keepalive: true,
+      }).catch(() => {});
+      setActiveCheckoutTicket("");
+    }
+  };
 
   // Handle Return from PayTR merchant_ok_url / merchant_fail_url (verified against D1)
   useEffect(() => {
@@ -378,6 +392,7 @@ function CheckoutContent() {
           throw new Error(preOrderData.error || "Sipariş kaydı oluşturulamadı, ödeme başlatılmadı.");
         }
 
+        setActiveCheckoutTicket(String(tokenData.checkoutTicket || ""));
         setPaytrToken(tokenData.token);
         setPaytrIframeUrl(tokenData.iframeUrl || `https://www.paytr.com/odeme/guvenli/${tokenData.token}`);
         setIsPaytrModalOpen(true);
@@ -956,7 +971,7 @@ function CheckoutContent() {
           iframeUrl={paytrIframeUrl}
           totalAmount={grandTotal}
           orderNumber={tempOrderNumber}
-          onCancel={() => setIsPaytrModalOpen(false)}
+          onCancel={handleCancelPaytrModal}
         />
       )}
 

@@ -329,6 +329,7 @@ export function verifyCartPrices(
   }
 
   let computedSubtotal = 0;
+  let allItemsFreeShipping = true;
   const verifiedItems: VerifiedCartSummary["items"] = [];
   // Quantities are summed per product/size/colour, so two lines for the same variant cannot each pass the check.
   const requestedByVariant = new Map<string, number>();
@@ -423,6 +424,8 @@ export function verifyCartPrices(
       return { valid: false, error: `'${matchedProduct.title}' fiyatı geçersiz.` };
     }
 
+    allItemsFreeShipping = allItemsFreeShipping && Boolean(matchedProduct.freeShipping);
+
     const unitPrice = Math.round(genuinePrice * 100) / 100;
     const itemSubtotal = Math.round(unitPrice * qty * 100) / 100;
     computedSubtotal = Math.round((computedSubtotal + itemSubtotal) * 100) / 100;
@@ -457,7 +460,8 @@ export function verifyCartPrices(
   const totals = calculateOrderTotals(
     computedSubtotal,
     discountAmount,
-    options?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD
+    options?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD,
+    verifiedItems.length > 0 && allItemsFreeShipping
   );
 
   return {

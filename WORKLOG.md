@@ -4,6 +4,17 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-03] Ürün Bazlı Ücretsiz Kargo, PayTR 3D Secure `frame-src` & Rezervasyon İptali (`v1.11.1`)
+- **Neden**: Kartla ödeme adımında 3D Secure banka yönlendirmelerinin sıkı `frame-src` CSP politikasına takılmasını ve ödeme penceresi kapatılınca 15 dk kalan stok/kupon rezervasyon kilidini çözmek; ayrıca `freeShipping: true` ürünlerin (örn. 1 TL canlı ödeme deneme ürünü) kargo ücreti çıkarmadan 0 TL kargoyla ödenebilmesini sağlamak.
+- **Değişiklikler**:
+  - `web/src/lib/cart-pricing.ts`, `web/src/types/index.ts`, `web/src/context/cart-context.tsx`, `web/src/lib/payment-service.ts`: Sepetteki tüm ürünler sunucu kataloğunda `freeShipping: true` olduğunda `calculateOrderTotals(..., true)` ile kargo ücreti `0 TL` hesaplanıyor; normal bir ürünle karışık sepetlerde kargo ücreti korunuyor.
+  - `web/src/lib/security-headers.ts` & `web/components/paytr-checkout-modal.tsx`: `/checkout` ve `/store/*/checkout` sayfalarında `frame-src 'self' https:` izin verilerek bankaların 3D Secure ACS alan adları açıldı; `iframe` üzerinde `scrolling="auto"` aktif edildi.
+  - `web/src/app/api/payment/token/route.ts` & `web/src/app/checkout/page.tsx`: `DELETE /api/payment/token` rotası imzalı `checkoutTicket` ile bekleyen `stock_reservations` / `coupon_reservations` kilidini modal kapatıldığında serbest bırakıyor.
+  - Canlı `misbetyy-db` kataloğuna `mb-test-1tl` (`Deneme Ürünü (1 TL)`, `price: 1`, `free_shipping: 1`, `stock: 50`) eklendi.
+- **Doğrulama**: `npm test` 185/185 geçti, `npx tsc --noEmit` ve `buildCloudflarePages.mjs` geçti; `https://missbetyy.com` canlı doğrulaması (`checkout` CSP + 1 TL kargo ücretsiz ürün + `DELETE /api/payment/token`) tamamlandı.
+
+---
+
 ### [2026-12-02] Kapsamlı Savunma Güvenlik Sertleştirmesi (`v1.10.0`)
 - **Neden**: 3 ajanla yapılan güvenlik denetiminde belirlenen ödeme/stok yarışı, kimlik/oturum, CSP/köken kontrolü ve medya sertleştirme maddelerinin tamamının kapatılması.
 - **Ödeme, Stok, Kupon & Sipariş Bütünlüğü**:

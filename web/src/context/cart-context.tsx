@@ -45,6 +45,32 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => {});
+
+    fetch("/api/products", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !Array.isArray(data?.products)) return;
+        const catalogMap = new Map<string, Product>();
+        for (const p of data.products as Product[]) {
+          if (p?.id) catalogMap.set(p.id, p);
+        }
+        setItems((prev) => {
+          let changed = false;
+          const next = prev.map((item) => {
+            const matched = catalogMap.get(item.productId);
+            if (!matched) return item;
+            const freeShip = Boolean(matched.freeShipping);
+            if (Boolean(item.freeShipping) !== freeShip) {
+              changed = true;
+              return { ...item, freeShipping: freeShip };
+            }
+            return item;
+          });
+          return changed ? next : prev;
+        });
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -99,6 +125,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           color: color || "Standart",
           quantity,
           imageUrl: product.imageUrl,
+          freeShipping: Boolean(product.freeShipping),
         },
       ];
     });
@@ -128,8 +155,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const totalItems = items.reduce((acc, item) => acc + item.quantity, 0);
   const totalPrice = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
-  const shippingFee = items.length === 0 ? 0 : calculateOrderTotals(totalPrice, 0, freeShippingThreshold).shippingFee;
-  const remainingForFreeShipping = Math.max(0, freeShippingThreshold - totalPrice);
+  const allItemsFreeShipping = items.length > 0 && items.every((item) => item.freeShipping === true);
+  const shippingFee =
+    items.length === 0
+      ? 0
+      : calculateOrderTotals(totalPrice, 0, freeShippingThreshold, allItemsFreeShipping).shippingFee;
+  const remainingForFreeShipping = allItemsFreeShipping ? 0 : Math.max(0, freeShippingThreshold - totalPrice);
 
   return (
     <CartContext.Provider

@@ -102,7 +102,7 @@ export function PaytrCheckoutModal({
             src={srcUrl}
             id="paytriframe"
             frameBorder={0}
-            scrolling="no"
+            scrolling="auto"
             style={{ width: "100%", minHeight: "460px" }}
             onLoad={() => {
               setIframeLoaded(true);

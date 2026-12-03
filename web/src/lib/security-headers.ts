@@ -11,10 +11,20 @@ export function buildContentSecurityPolicy(
   scriptHashes?: readonly string[]
 ): string {
   const isAdminPath = pathname.startsWith("/yonetici-masasi-mb2026") || pathname.startsWith("/admin");
+  const isCheckoutPath =
+    pathname === "/checkout" ||
+    pathname === "/checkout.html" ||
+    pathname.startsWith("/checkout/") ||
+    /^\/store\/[^/]+\/checkout(?:\.html)?$/.test(pathname);
   const scriptSrc =
     scriptHashes && scriptHashes.length > 0
       ? `script-src 'self' ${scriptHashes.join(" ")} https://challenges.cloudflare.com https://www.paytr.com https://static.cloudflareinsights.com`
       : "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.paytr.com https://static.cloudflareinsights.com";
+
+  // PayTR iFrame redirects the payment frame to issuing banks' 3D Secure ACS hosts and returns to missbetyy.com.
+  const frameSrc = isCheckoutPath
+    ? "frame-src 'self' https:"
+    : "frame-src https://challenges.cloudflare.com https://www.paytr.com";
 
   return [
     "default-src 'self'",
@@ -24,7 +34,7 @@ export function buildContentSecurityPolicy(
     // Admins paste product image URLs from arbitrary https hosts, so images stay open to https.
     "img-src 'self' data: blob: https:",
     "connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com",
-    "frame-src https://challenges.cloudflare.com https://www.paytr.com",
+    frameSrc,
     isAdminPath ? "frame-ancestors 'none'" : "frame-ancestors 'self'",
     "base-uri 'self'",
     "form-action 'self'",
