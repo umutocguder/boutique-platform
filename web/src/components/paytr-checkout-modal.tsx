@@ -6,8 +6,8 @@
 
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ShieldCheck, Lock, X, Loader2 } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { ShieldCheck, Lock, X, Loader2, ExternalLink } from "lucide-react";
 
 interface PaytrCheckoutModalProps {
   token: string;
@@ -31,29 +31,35 @@ export function PaytrCheckoutModal({
   onCancel,
 }: PaytrCheckoutModalProps) {
   const [iframeLoaded, setIframeLoaded] = useState(false);
+  const resizerBoundRef = useRef(false);
   const srcUrl = iframeUrl || `https://www.paytr.com/odeme/guvenli/${token}`;
 
-  useEffect(() => {
-    const scriptId = "paytr-iframe-resizer-script";
-    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+  const bindResizerOnce = () => {
+    if (resizerBoundRef.current) return;
+    if (typeof window !== "undefined" && typeof window.iFrameResize === "function") {
+      try {
+        window.iFrameResize({ checkOrigin: false }, "#paytriframe");
+        resizerBoundRef.current = true;
+      } catch {}
+    }
+  };
 
-    const initResizer = () => {
-      if (typeof window !== "undefined" && typeof window.iFrameResize === "function") {
-        try {
-          window.iFrameResize({}, "#paytriframe");
-        } catch {}
-      }
-    };
+  useEffect(() => {
+    resizerBoundRef.current = false;
+    setIframeLoaded(false);
+
+    const scriptId = "paytr-iframe-resizer-script-v2";
+    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
 
     if (!script) {
       script = document.createElement("script");
       script.id = scriptId;
-      script.src = "https://www.paytr.com/js/iframeResizer.min.js";
+      script.src = "https://www.paytr.com/js/iframeResizer.min.js?v2";
       script.async = true;
-      script.onload = initResizer;
+      script.addEventListener("load", bindResizerOnce);
       document.body.appendChild(script);
     } else {
-      initResizer();
+      bindResizerOnce();
     }
   }, [token]);
 
@@ -89,7 +95,7 @@ export function PaytrCheckoutModal({
         </div>
 
         {/* Official PayTR Hosted iFrame Container */}
-        <div className="p-4 sm:p-6 max-h-[82vh] overflow-y-auto bg-stone-50/40 relative min-h-[460px]">
+        <div className="p-3 sm:p-5 max-h-[84vh] overflow-y-auto bg-stone-50/40 relative min-h-[560px]">
           {!iframeLoaded && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/90 z-10">
               <Loader2 className="w-8 h-8 text-stone-700 animate-spin" />
@@ -101,16 +107,13 @@ export function PaytrCheckoutModal({
           <iframe
             src={srcUrl}
             id="paytriframe"
+            allow="payment *"
             frameBorder={0}
             scrolling="auto"
-            style={{ width: "100%", minHeight: "460px" }}
+            style={{ width: "100%", minHeight: "600px", height: "620px" }}
             onLoad={() => {
               setIframeLoaded(true);
-              if (typeof window !== "undefined" && typeof window.iFrameResize === "function") {
-                try {
-                  window.iFrameResize({}, "#paytriframe");
-                } catch {}
-              }
+              bindResizerOnce();
             }}
             title="PayTR Güvenli Ödeme Formu"
           />
@@ -122,7 +125,15 @@ export function PaytrCheckoutModal({
             Kart bilgileriniz <strong>Miss Betyy</strong> sunucularında tutulmaz; doğrudan{" "}
             <strong>PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.</strong> güvenli iFrame altyapısında işlenir.
           </span>
-          <span className="font-bold text-stone-700">TCMB &amp; BDDK Lisanslı Ödeme Kuruluşu</span>
+          <a
+            href={srcUrl}
+            target="_top"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-bold text-[#d82b7d] hover:underline"
+          >
+            <span>3D ekranı görünmezse tam sayfada aç</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
         </div>
       </div>
     </div>

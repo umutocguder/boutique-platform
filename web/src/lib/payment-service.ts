@@ -661,6 +661,8 @@ export async function requestPaytrIframeToken(
       currency,
       test_mode: String(testModeVal),
       lang: "tr",
+      iframe_v2: "1",
+      iframe_v2_dark: "0",
     });
 
     const response = await fetch("https://www.paytr.com/odeme/api/get-token", {

@@ -4,6 +4,15 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-03] PayTR iFrame V2 Resizer & 3D Secure Geçiş Düzeltmesi (`v1.11.2`)
+- **Neden**: Kart formu doldurulup ödemeye geçildiğinde (`3D Secure` sonraki ekran), PayTR V2 arayüzünün `iframeResizer.min.js?v2` ve `iframe_v2: 1` bekleyişi + her `onLoad`'da yeniden bağlanan resizer yüzünden çerçevenin boş görünmesi / yükseklik kaybetmesi riskini ortadan kaldırmak.
+- **Değişiklikler**:
+  - `web/src/lib/payment-service.ts`: `requestPaytrIframeToken` form gövdesine `iframe_v2: "1"` ve `iframe_v2_dark: "0"` eklendi (PayTR token hash formülü değişmeden).
+  - `web/src/components/paytr-checkout-modal.tsx`: `https://www.paytr.com/js/iframeResizer.min.js?v2` sürümüne geçildi, `iFrameResize` tekil `resizerBoundRef` ile yalnızca bir kez bağlandı, `iframe` minimum yüksekliği `600px` yapıldı ve `"3D ekranı görünmezse tam sayfada aç"` (`target="_top"`) bağlantısı eklendi.
+  - `web/src/app/checkout/page.tsx`: PayTR dönüş yönlendirmesi `iframe` içinde kalırsa `window.top.location.replace(...)` ile üst pencereyi günceller.
+
+---
+
 ### [2026-12-03] Ürün Bazlı Ücretsiz Kargo, PayTR 3D Secure `frame-src` & Rezervasyon İptali (`v1.11.1`)
 - **Neden**: Kartla ödeme adımında 3D Secure banka yönlendirmelerinin sıkı `frame-src` CSP politikasına takılmasını ve ödeme penceresi kapatılınca 15 dk kalan stok/kupon rezervasyon kilidini çözmek; ayrıca `freeShipping: true` ürünlerin (örn. 1 TL canlı ödeme deneme ürünü) kargo ücreti çıkarmadan 0 TL kargoyla ödenebilmesini sağlamak.
 - **Değişiklikler**:

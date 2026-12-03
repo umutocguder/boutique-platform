@@ -113,6 +113,13 @@ function CheckoutContent() {
     const callbackPaymentStatus = searchParams.get("paymentStatus");
     const callbackError = searchParams.get("error");
 
+    if ((callbackPaymentStatus === "paid" || callbackPaymentStatus === "failed") && typeof window !== "undefined" && window.top && window.top !== window.self) {
+      try {
+        window.top.location.replace(window.location.href);
+        return;
+      } catch {}
+    }
+
     if (callbackPaymentStatus === "paid" && callbackOrderNo) {
       let cancelled = false;
       setIsPaytrModalOpen(false);
