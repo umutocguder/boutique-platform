@@ -4,6 +4,25 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-04] Yönetim Masası Ücretsiz Kargo Limiti, Sipariş Ürün Görseli & Vitrin Görsel Yükleme Düzeltmeleri (`v1.11.3`)
+- **Neden**: Butik sahibi Betül Özkulu'nun bildirdiği 5 UX/hata maddesinin giderilmesi:
+  1. Yönetim ekranında (`Siparişler`) sipariş edilen ürünlerin yanında ürün görselinin görünmemesi.
+  2. Sepette geçerli `freeShippingThreshold` değerini yönetim ekranından ayarlama alanının bulunmaması.
+  3. Üst duyuru metni (`announcement.text`) güncellense bile sepet/ödeme kargo limitinin (`1500 TL`) bundan etkilenmemesi ve fabrika sıfırlaması sonrası 1500 TL'ye dönmesi.
+  4. Hero banner & 3'lü vitrin kartları fotoğraf yüklemelerinde R2 `/api/media?key=...` adresinin `<select>` listesinde gösterilmemesi, yüklemenin otomatik sunucuya kaydedilmemesi ve hata geri bildirimlerinin zayıf olması.
+- **Değişiklikler**:
+  - `web/src/app/yonetici-masasi-mb2026/page.tsx`:
+    - `Vitrin, Kargo & Duyuru` sekmesine **Ücretsiz Kargo Sepet Alt Limiti (₺)** kartı eklendi (hazır hızlı tutar butonları + tek tıkla `"Limiti Kaydet & Duyuru Yazısına Yansıt"` ve `"Sadece Limiti Kaydet"` aksiyonları).
+    - `Siparişler` sekmesinde `Sipariş Edilen Ürünler` satırlarına `48x48` ürün küçük görseli (`item.imageUrl || matchedProduct?.imageUrl`) eklendi.
+    - Hero ve 3'lü Vitrin Kartı yükleyicileri (`handleUploadHeroImage`, `handleUploadShowcaseImage`) yükleme durumu göstergesi eklenerek R2 yüklemesi sonrası ayarları anında sunucuya kaydeder hale getirildi; `<select>` kutuları yalnızca `data:` yerine katalog dışı tüm özel URL'leri (`/api/media?...`, `https://...`, `data:...`) koruyacak şekilde güncellendi; banner ve vitrin kartı başlıklarına da kaydetme butonları ve sayfa üstüne satır içi hata uyarısı (`settingsErrorMsg`) eklendi.
+    - Yönetici girişi sonrasında (`handleAdminLoginSubmit`) `getBoutiqueSettingsAsync` ve `getStoreProductsAsync` yeniden yüklenerek sunucudaki tüm yönetim ayarlarının oturum açılışında hemen senkronize olması sağlandı.
+  - `web/src/app/api/settings/route.ts` & `web/src/lib/store-service.ts`: `freeShippingThreshold` sunucu/istemci doğrulama ve normalizasyonu (`0` dahil korunuyor), `heroBanner.imageUrl` ve `showcases[*].imageUrl` için `isSafeImageUrl` doğrulaması eklendi.
+  - `web/src/context/cart-context.tsx` & `web/src/components/cart-drawer.tsx`: Sepet açıldığında ve `misbetyy_store_updated` / pencere odağında güncel `freeShippingThreshold` değerinin sunucudan tazelenmesi ve `0 TL` eşiği için ilerleme çubuğu bölme koruması eklendi.
+  - `web/tests/admin-api-hardening.test.ts`: `freeShippingThreshold` (`5000`, `0`, geçersiz girdi) ve R2 `/api/media?key=banners/...` hero/vitrin görseli kalıcılık testleri eklendi.
+- **Doğrulama**: `npm test` (187/187 geçti), `npx tsc --noEmit`, `buildCloudflarePages.mjs` ve `https://missbetyy.com` canlı doğrulaması tamamlandı.
+
+---
+
 ### [2026-12-03] PayTR iFrame V2 Resizer & 3D Secure Geçiş Düzeltmesi (`v1.11.2`)
 - **Neden**: Kart formu doldurulup ödemeye geçildiğinde (`3D Secure` sonraki ekran), PayTR V2 arayüzünün `iframeResizer.min.js?v2` ve `iframe_v2: 1` bekleyişi + her `onLoad`'da yeniden bağlanan resizer yüzünden çerçevenin boş görünmesi / yükseklik kaybetmesi riskini ortadan kaldırmak.
 - **Değişiklikler**:

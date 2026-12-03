@@ -104,7 +104,7 @@ export default function CartDrawer({
                 <div className="w-full bg-amber-200/60 rounded-full h-1.5 mt-2 overflow-hidden">
                   <div 
                     className="bg-amber-600 h-full rounded-full transition-all duration-500"
-                    style={{ width: `${Math.min(100, (totalPrice / freeShippingThreshold) * 100)}%` }}
+                    style={{ width: `${freeShippingThreshold > 0 ? Math.min(100, (totalPrice / freeShippingThreshold) * 100) : 100}%` }}
                   />
                 </div>
               </div>

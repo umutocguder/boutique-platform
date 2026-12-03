@@ -15,7 +15,9 @@ import {
   findOrderByNumber,
   loadCurrentProductsCatalog,
   loadProductsCatalogWithMeta,
+  loadSettingsWithMeta,
   saveAdminProductsCatalog,
+  saveBoutiqueSettings,
   saveOrderRecord,
   transitionPendingOrderPayment,
 } from "../src/lib/order-store.ts";
@@ -24,8 +26,10 @@ import {
   computeStockDeltas,
   DEFAULT_BOUTIQUE_SETTINGS,
   DEFAULT_STORE_PRODUCTS,
+  mergeWithDefaultSettings,
   toPublicBoutiqueSettings,
 } from "../src/lib/store-service.ts";
+import { isSafeImageUrl } from "../src/lib/security.ts";
 import type { StoreProduct } from "../src/lib/store-service.ts";
 import { verifyCartPrices } from "../src/lib/payment-service.ts";
 import { isCrossOriginCookieMutation } from "../src/lib/request-origin.ts";
@@ -313,4 +317,67 @@ test("Uploads and media reads only accept bytes that are the declared image type
     storeMediaObject({ folder: "products", bytes: jpeg, contentType: "image/png", extension: "png" }),
     /UNSUPPORTED_IMAGE_TYPE/
   );
+});
+
+test("Free shipping threshold normalization preserves 0 and positive limits while rejecting invalid inputs", () => {
+  assert.equal(mergeWithDefaultSettings({ freeShippingThreshold: 5000 }).freeShippingThreshold, 5000);
+  assert.equal(mergeWithDefaultSettings({ freeShippingThreshold: 0 }).freeShippingThreshold, 0);
+  assert.equal(
+    mergeWithDefaultSettings({ freeShippingThreshold: -100 }).freeShippingThreshold,
+    DEFAULT_BOUTIQUE_SETTINGS.freeShippingThreshold
+  );
+  assert.equal(
+    mergeWithDefaultSettings({ freeShippingThreshold: Number.NaN }).freeShippingThreshold,
+    DEFAULT_BOUTIQUE_SETTINGS.freeShippingThreshold
+  );
+});
+
+test("Storefront hero/showcase R2 media URLs and custom free shipping threshold persist cleanly in D1", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    const heroMediaUrl = "/api/media?key=banners%2Fhero-123.jpg";
+    const showcaseMediaUrl = "/api/media?key=banners%2Fsc-456.jpg";
+    assert.equal(isSafeImageUrl(heroMediaUrl), true);
+    assert.equal(isSafeImageUrl("javascript:alert(1)"), false);
+
+    const updatedShowcases = DEFAULT_BOUTIQUE_SETTINGS.showcases.map((sc, idx) =>
+      idx === 0 ? { ...sc, imageUrl: showcaseMediaUrl } : sc
+    );
+
+    const saved = await saveBoutiqueSettings(
+      {
+        ...DEFAULT_BOUTIQUE_SETTINGS,
+        freeShippingThreshold: 5000,
+        announcement: {
+          ...DEFAULT_BOUTIQUE_SETTINGS.announcement,
+          text: "5.000 TL VE ÜZERİ TÜM SİPARİŞLERDE KARGO BEDAVA!",
+        },
+        heroBanner: {
+          ...DEFAULT_BOUTIQUE_SETTINGS.heroBanner!,
+          imageUrl: heroMediaUrl,
+        },
+        showcases: updatedShowcases,
+      },
+      true
+    );
+
+    assert.equal(saved.freeShippingThreshold, 5000);
+    assert.equal(saved.heroBanner?.imageUrl, heroMediaUrl);
+    assert.equal(saved.showcases[0].imageUrl, showcaseMediaUrl);
+
+    const reloaded = await loadSettingsWithMeta();
+    assert.equal(reloaded.customized, true);
+    assert.equal(reloaded.settings.freeShippingThreshold, 5000);
+    assert.equal(reloaded.settings.announcement.text, "5.000 TL VE ÜZERİ TÜM SİPARİŞLERDE KARGO BEDAVA!");
+    assert.equal(reloaded.settings.heroBanner?.imageUrl, heroMediaUrl);
+    assert.equal(reloaded.settings.showcases[0].imageUrl, showcaseMediaUrl);
+
+    // Zero free-shipping threshold must stay 0 and not fall back to default 1500
+    await saveBoutiqueSettings({ ...reloaded.settings, freeShippingThreshold: 0 }, true);
+    const reloadedZero = await loadSettingsWithMeta();
+    assert.equal(reloadedZero.settings.freeShippingThreshold, 0);
+  } finally {
+    setTestD1Database(null);
+  }
 });

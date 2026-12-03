@@ -36,15 +36,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/settings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const value = Number(data?.settings?.freeShippingThreshold);
-        if (!cancelled && Number.isFinite(value) && value >= 0) {
-          setFreeShippingThreshold(value);
-        }
-      })
-      .catch(() => {});
+    const refreshThreshold = () => {
+      fetch("/api/settings", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const value = Number(data?.settings?.freeShippingThreshold);
+          if (!cancelled && Number.isFinite(value) && value >= 0) {
+            setFreeShippingThreshold(value);
+          }
+        })
+        .catch(() => {});
+    };
+
+    refreshThreshold();
+    window.addEventListener("misbetyy_store_updated", refreshThreshold);
+    window.addEventListener("focus", refreshThreshold);
 
     fetch("/api/products", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
@@ -73,8 +79,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
+      window.removeEventListener("misbetyy_store_updated", refreshThreshold);
+      window.removeEventListener("focus", refreshThreshold);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isCartOpen) return;
+    let cancelled = false;
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const value = Number(data?.settings?.freeShippingThreshold);
+        if (!cancelled && Number.isFinite(value) && value >= 0) {
+          setFreeShippingThreshold(value);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isCartOpen]);
 
   // Load from localStorage on mount
   useEffect(() => {

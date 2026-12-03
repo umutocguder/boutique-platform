@@ -487,9 +487,20 @@ export function isSettingsCustomized(): boolean {
 
 export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | null): BoutiqueSettings {
   if (!saved || typeof saved !== "object") return DEFAULT_BOUTIQUE_SETTINGS;
+  const parsedThreshold = Number(saved.freeShippingThreshold);
+  const freeShippingThreshold =
+    saved.freeShippingThreshold !== undefined &&
+    saved.freeShippingThreshold !== null &&
+    (saved.freeShippingThreshold as unknown) !== "" &&
+    Number.isFinite(parsedThreshold) &&
+    parsedThreshold >= 0
+      ? Math.round(parsedThreshold)
+      : DEFAULT_BOUTIQUE_SETTINGS.freeShippingThreshold;
+
   return {
     ...DEFAULT_BOUTIQUE_SETTINGS,
     ...saved,
+    freeShippingThreshold,
     announcement: {
       ...DEFAULT_BOUTIQUE_SETTINGS.announcement,
       ...(saved.announcement || {})
@@ -871,7 +882,8 @@ export async function compressImageFile(
     reader.onerror = () => reject(new Error("Dosya okunamadı."));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error("Görsel yüklenemedi."));
+      img.onerror = () =>
+        reject(new Error("Görsel tarayıcıda işlenemedi. Lütfen JPG, PNG veya WebP formatında bir görsel seçin."));
       img.onload = () => {
         let { width, height } = img;
         if (width > maxWidth) {

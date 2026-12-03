@@ -9,7 +9,7 @@ import { toPublicBoutiqueSettings } from "@/lib/store-service";
 import type { BoutiqueSettings } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/admin-request";
 import { findInvalidCouponSettings } from "@/lib/payment-service";
-import { isSafeExternalUrl } from "@/lib/security";
+import { isSafeExternalUrl, isSafeImageUrl } from "@/lib/security";
 import {
   loadSettingsWithMeta,
   resetBoutiqueSettings,
@@ -53,6 +53,29 @@ export async function POST(req: NextRequest) {
     }
 
     const s = body.settings as Partial<BoutiqueSettings>;
+    if (s.freeShippingThreshold !== undefined) {
+      if (
+        typeof s.freeShippingThreshold !== "number" ||
+        !Number.isFinite(s.freeShippingThreshold) ||
+        s.freeShippingThreshold < 0 ||
+        s.freeShippingThreshold > 1_000_000
+      ) {
+        return NextResponse.json(
+          { error: "Ücretsiz kargo alt limiti 0 ile 1.000.000 TL arasında geçerli bir sayı olmalıdır." },
+          { status: 400 }
+        );
+      }
+    }
+    if (s.heroBanner?.imageUrl && !isSafeImageUrl(s.heroBanner.imageUrl)) {
+      return NextResponse.json({ error: "Ana banner görsel adresi geçersiz." }, { status: 400 });
+    }
+    if (Array.isArray(s.showcases)) {
+      for (const sc of s.showcases) {
+        if (sc?.imageUrl && !isSafeImageUrl(sc.imageUrl)) {
+          return NextResponse.json({ error: "Vitrin kartı görsel adresi geçersiz." }, { status: 400 });
+        }
+      }
+    }
     if (s.googleMapsUrl && !isSafeExternalUrl(s.googleMapsUrl)) {
       return NextResponse.json({ error: "Google Haritalar bağlantısı geçersiz (yalnızca http/https)." }, { status: 400 });
     }
