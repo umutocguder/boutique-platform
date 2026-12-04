@@ -16,15 +16,20 @@ import {
 import type { StockDelta } from "@/lib/order-store";
 import type { StoreProduct } from "@/lib/store-service";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const { products, customized } = await loadProductsCatalogWithMeta();
+    // Admin views carry admin-only fields, so shared caches must not keep them.
+    const headers = (await isAdminRequest(request)) ? { "Cache-Control": "no-store, private" } : undefined;
 
-    return NextResponse.json({
-      products,
-      customized,
-      count: products.length,
-    });
+    return NextResponse.json(
+      {
+        products,
+        customized,
+        count: products.length,
+      },
+      { headers }
+    );
   } catch (err: unknown) {
     console.error("[products] catalog read failed", err);
     return NextResponse.json({ error: "Katalog okunamadı" }, { status: 500 });

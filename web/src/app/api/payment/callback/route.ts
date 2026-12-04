@@ -205,15 +205,15 @@ export async function POST(request: NextRequest) {
       await recordPaymentAudit({ kind: "late_success_applied", merchantOid, status, totalAmount, paymentAmount, detail: "failed" });
     }
 
+    // The customer has paid, so the confirmation goes out even on a stock shortfall. The owner is alerted by deductStockForOrder.
     if (baseOrder.stockShortfall) {
       console.error("[payment-callback] STOCK_SHORTFALL", existing.orderNumber);
-    } else {
-      await sendOrderConfirmationEmail({
-        ...baseOrder,
-        paymentStatus: "paid",
-        orderStatus: nextOrderStatus,
-      });
     }
+    await sendOrderConfirmationEmail({
+      ...baseOrder,
+      paymentStatus: "paid",
+      orderStatus: nextOrderStatus,
+    });
 
     return OK_RESPONSE();
   } catch {

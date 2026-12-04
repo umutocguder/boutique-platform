@@ -74,6 +74,10 @@ export default function KvkkVeCerezPolitikasiPage() {
           amacına uygun kullanılıp kullanılmadığını öğrenme, eksik veya yanlış işlenmişse düzeltilmesini isteme ve silinmesini talep etme haklarına sahipsiniz.
         </p>
         <p>
+          Hesabınızı sildiğinizde hesap bilgileriniz ve sipariş kayıtlarınızdaki kişisel bilgileriniz hemen anonimleştirilir. Giriş ve güvenlik
+          kayıtlarında kalan IP adresi gibi izler en fazla 90 gün saklanır, ardından silinir.
+        </p>
+        <p>
           Taleplerinizi <strong>missbetyy42@gmail.com</strong> adresine kimliğinizi teyit edici belgelerle birlikte iletebilirsiniz.
         </p>
       </section>

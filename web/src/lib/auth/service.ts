@@ -857,10 +857,11 @@ export function createAuthService(deps: AuthServiceDeps) {
         if (deps.onAccountAnonymized) await deps.onAccountAnonymized(customerId, customerEmail);
         await store.anonymizeCustomer(customerId, customerEmail);
       } catch {
-        await audit("kvkk_account_anonymize_failed", customerEmail, input.ip);
+        await audit("kvkk_account_anonymize_failed", null, input.ip);
         return fail(500, "Hesabınız silinemedi. Lütfen daha sonra tekrar deneyiniz.");
       }
-      await audit("kvkk_account_anonymized", customerEmail, input.ip);
+      // Written without the address: the erased email must not reappear in the audit trail.
+      await audit("kvkk_account_anonymized", null, input.ip);
 
       return {
         status: 200,

@@ -180,6 +180,9 @@ export interface Order {
   billingAddress?: string;
   billingCity?: string;
   billingDistrict?: string;
+  // Server-stamped proof of acceptance of the distance-sales contract and pre-information form.
+  consentAcceptedAt?: string;
+  consentDocVersion?: string;
   notes?: string;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;

@@ -64,6 +64,9 @@ export interface PaytrConfig {
   testMode: number;
 }
 
+// Minutes the PayTR iframe session stays open. Stock holds must outlive it (see CHECKOUT_HOLD_TTL_MS).
+export const PAYTR_TIMEOUT_LIMIT_MINUTES = 30;
+
 /**
  * Checks whether live/sandbox PayTR Virtual POS credentials are configured.
  */
@@ -657,7 +660,7 @@ export async function requestPaytrIframeToken(
       user_phone: customerPhone,
       merchant_ok_url: req.merchantOkUrl,
       merchant_fail_url: req.merchantFailUrl,
-      timeout_limit: "30",
+      timeout_limit: String(PAYTR_TIMEOUT_LIMIT_MINUTES),
       currency,
       test_mode: String(testModeVal),
       lang: "tr",

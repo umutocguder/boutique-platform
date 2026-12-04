@@ -76,12 +76,14 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
-    const homeUrl = new URL("/", request.url);
+  // Exact segment match; .html/.txt siblings of /admin (Next static export) are redirected too.
+  const adminBasePath = pathname.replace(/\.(html|txt)$/, "");
+  if (adminBasePath === "/admin" || adminBasePath.startsWith("/admin/")) {
+    // Relative Location keeps the redirect on the request's own host.
     return applySecurityHeaders(
       new Response(null, {
         status: 307,
-        headers: { Location: String(homeUrl) },
+        headers: { Location: "/" },
       }),
       pathname
     );

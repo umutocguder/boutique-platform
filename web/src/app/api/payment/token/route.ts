@@ -44,7 +44,6 @@ export async function POST(request: NextRequest) {
     const {
       items,
       email,
-      orderNumber,
       fullName,
       phone,
       address,
@@ -94,12 +93,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const requestedOrderNumber =
-      typeof orderNumber === "string" && /^[a-zA-Z0-9-]{4,64}$/.test(orderNumber.trim())
-        ? orderNumber.trim()
-        : "";
-    const displayOrderNumber =
-      requestedOrderNumber || `MB-2026-${crypto.randomBytes(12).toString("hex").toUpperCase()}`;
+    // Always server-generated: a client-chosen id could attach a payment to someone else's pending order.
+    const displayOrderNumber = `MB-2026-${crypto.randomBytes(12).toString("hex").toUpperCase()}`;
 
     const existingOrder = await findOrderByNumber(displayOrderNumber);
     if (
@@ -214,12 +209,11 @@ export async function POST(request: NextRequest) {
       }
 
       await releaseCheckoutHold(displayOrderNumber);
+      // Raw PayTR error text stays in server logs; the customer gets a fixed message.
+      console.error("[payment/token] PayTR get-token failed:", paytrResult.error || "unknown");
 
       return NextResponse.json(
-        {
-          success: false,
-          error: `PayTR ödeme oturumu başlatılamadı: ${paytrResult.error || "Bilinmeyen hata"}`,
-        },
+        { success: false, error: "PayTR ödeme oturumu başlatılamadı. Lütfen daha sonra tekrar deneyin." },
         { status: 502 }
       );
     }

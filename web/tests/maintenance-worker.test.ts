@@ -8,7 +8,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { createTestD1Database } from "../src/lib/d1/sqlite-adapter.ts";
-import { snapshotToSql, expiredBackupKeys, type BackupSnapshot } from "../src/lib/d1/backup-snapshot.ts";
+import { snapshotToSql, expiredBackupKeys, decryptBackup, type BackupSnapshot } from "../src/lib/d1/backup-snapshot.ts";
+
+const TEST_KEY = Buffer.alloc(32, 7).toString("base64");
 import { runMaintenance } from "../workers/maintenance/index.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -46,15 +48,21 @@ test("Maintenance: writes a restorable snapshot, rotates old backups and purges 
       .run();
 
     const bucket = fakeBucket(["d1/2026-10-01.json.gz", "d1/2026-11-20.json.gz", "other/keep.txt"]);
-    const result = await runMaintenance({ DB: db, BACKUP_BUCKET: bucket }, now);
+    await assert.rejects(runMaintenance({ DB: db, BACKUP_BUCKET: bucket }, now), /BACKUP_ENCRYPTION_KEY_MISSING/);
+    assert.ok(!bucket.objects.has("d1/2026-12-01.json.gz.enc"), "no plaintext fallback without a key");
 
-    assert.equal(result.key, "d1/2026-12-01.json.gz");
+    const result = await runMaintenance({ DB: db, BACKUP_BUCKET: bucket, BACKUP_ENCRYPTION_KEY: TEST_KEY }, now);
+
+    assert.equal(result.key, "d1/2026-12-01.json.gz.enc");
     assert.deepEqual(result.expired, ["d1/2026-10-01.json.gz"]);
     assert.ok(bucket.objects.has("d1/2026-11-20.json.gz"));
     assert.ok(bucket.objects.has("other/keep.txt"));
     assert.equal(result.purged.otpCodes, 1);
 
-    const snapshot = JSON.parse(gunzipSync(bucket.objects.get(result.key)!).toString("utf8")) as BackupSnapshot;
+    const stored = bucket.objects.get(result.key)!;
+    assert.ok(!Buffer.from(stored).toString("latin1").includes("Test's Butik"), "stored backup is not readable plaintext");
+    await assert.rejects(decryptBackup(stored, Buffer.alloc(32, 9).toString("base64")), "a wrong key cannot open it");
+    const snapshot = JSON.parse(gunzipSync(await decryptBackup(stored, TEST_KEY)).toString("utf8")) as BackupSnapshot;
     assert.equal(snapshot.tables.boutique_settings.length, 1);
     assert.equal(snapshot.tables.otp_codes, undefined, "short-lived tables are not backed up");
 

@@ -10,6 +10,7 @@ import { CustomerUser, Order, OrderItem, PaymentMethod } from "@/types";
 import { verifyCartPrices } from "@/lib/payment-service";
 import { isAdminRequest } from "@/lib/admin-request";
 import { encryptSensitiveField } from "@/lib/auth/crypto";
+import { DISTANCE_SALES_CONSENT_VERSION } from "@/lib/distance-sales-consent";
 import {
   getAuthService,
   getRequestIp,
@@ -53,7 +54,6 @@ const PERSONAL_DATA_HEADERS = { "Cache-Control": "no-store, private" };
 
 const VALID_ORDER_STATUSES = new Set(["received", "preparing", "shipped", "delivered", "cancelled"]);
 const VALID_PAYMENT_STATUSES = new Set(["pending", "paid", "failed", "refunded"]);
-const VALID_PAYMENT_METHODS = new Set(["credit_card", "bank_transfer", "cash_on_delivery", "shopier"]);
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -61,6 +61,9 @@ export async function GET(request: NextRequest) {
 
   // Unauthenticated check for PayTR return redirects: only the payment status, no order details.
   if (verifyOrderNumber) {
+    if (await isCheckoutRequestThrottled("order-verify", getRequestIp(request), 60, 600)) {
+      return NextResponse.json({ error: "Çok fazla istek yapıldı. Lütfen daha sonra tekrar deneyin." }, { status: 429 });
+    }
     const order = await findOrderByNumber(verifyOrderNumber);
     if (!order) {
       return NextResponse.json({ exists: false, error: "Order not found" }, { status: 404 });
@@ -146,7 +149,6 @@ export async function POST(request: NextRequest) {
       billingCity,
       billingDistrict,
       notes,
-      paymentMethod,
       couponCode,
       items,
     } = body;
@@ -182,6 +184,14 @@ export async function POST(request: NextRequest) {
     if (overlongField) {
       return NextResponse.json(
         { error: "Girilen bilgilerden biri izin verilen uzunluğu aşıyor." },
+        { status: 400 }
+      );
+    }
+
+    // Explicit acceptance per order is required; the server stamps the time and text version, not the client.
+    if (body.consent?.accepted !== true) {
+      return NextResponse.json(
+        { error: "Lütfen Mesafeli Satış Sözleşmesi ve Ön Bilgilendirme Formunu onaylayınız." },
         { status: 400 }
       );
     }
@@ -287,10 +297,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: holdResult.error }, { status: 409 });
     }
 
-    const normalizedPaymentMethod: PaymentMethod =
-      typeof paymentMethod === "string" && VALID_PAYMENT_METHODS.has(paymentMethod)
-        ? (paymentMethod as PaymentMethod)
-        : "credit_card";
+    // Public creation is card-only: an unpaid bank transfer or cash order could otherwise look received to the owner.
+    const normalizedPaymentMethod: PaymentMethod = "credit_card";
     const orderId = `ord-${Date.now()}-${randomHex}`;
 
     const orderItems: OrderItem[] = summary.items.map((item, idx) => ({
@@ -350,6 +358,8 @@ export async function POST(request: NextRequest) {
       ...(summary.couponCode ? { couponCode: summary.couponCode } : {}),
       items: orderItems,
       createdAt: new Date().toISOString(),
+      consentAcceptedAt: new Date().toISOString(),
+      consentDocVersion: DISTANCE_SALES_CONSENT_VERSION,
     };
 
     try {

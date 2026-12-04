@@ -26,10 +26,10 @@ export async function GET(request: NextRequest) {
         customized,
       });
     }
-    return NextResponse.json({
-      settings,
-      customized,
-    });
+    return NextResponse.json(
+      { settings, customized },
+      { headers: { "Cache-Control": "no-store, private" } }
+    );
   } catch (err: unknown) {
     console.error("[settings] read failed", err);
     return NextResponse.json({ error: "Ayarlar okunamadı" }, { status: 500 });

@@ -846,8 +846,9 @@ function buildOrderInsertStatements(db: D1Database, order: Order, now: string, a
           order_status, total_amount, shipping_fee, discount_amount, coupon_code,
           tracking_number, stock_deducted, refund_amount, refunded_at, refund_reason,
           paytr_reference_no, return_request_json, anonymized_at, delivered_at, created_at, updated_at, customer_id,
-          billing_contact_name, billing_address, billing_city, billing_district
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          billing_contact_name, billing_address, billing_city, billing_district,
+          consent_accepted_at, consent_doc_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ${upsertClause}`
       )
       .bind(
@@ -890,7 +891,9 @@ function buildOrderInsertStatements(db: D1Database, order: Order, now: string, a
         order.billingContactName ?? null,
         order.billingAddress ?? null,
         order.billingCity ?? null,
-        order.billingDistrict ?? null
+        order.billingDistrict ?? null,
+        order.consentAcceptedAt ?? null,
+        order.consentDocVersion ?? null
       ),
   ];
 
@@ -1287,7 +1290,9 @@ export async function areAllOrderItemsRestocked(orderId: string): Promise<boolea
   return Number(row?.remaining ?? 0) === 0;
 }
 
-export const CHECKOUT_HOLD_TTL_MS = 15 * 60 * 1000;
+// Must exceed the PayTR iframe timeout (30 min) so a late success still finds its stock hold.
+// shortcut: 5 min margin over PAYTR_TIMEOUT_LIMIT_MINUTES, raise if PayTR timeout changes.
+export const CHECKOUT_HOLD_TTL_MS = 35 * 60 * 1000;
 
 // Returns active reserved quantities keyed by `${productId}|${colorKey}|${sizeKey}`.
 export async function loadActiveStockReservations(excludeOrderNumber?: string): Promise<Map<string, number>> {

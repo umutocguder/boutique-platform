@@ -67,7 +67,8 @@ function CheckoutContent() {
   const [district, setDistrict] = useState("Karatay");
   const [address, setAddress] = useState("");
   const [orderNote, setOrderNote] = useState("");
-  const [termsAccepted, setTermsAccepted] = useState(true);
+  // Unchecked by default: consent must be an explicit act, not a pre-ticked box.
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   // Separate Billing Address
   const [sameBillingAddress, setSameBillingAddress] = useState(true);
@@ -367,6 +368,8 @@ function CheckoutContent() {
         shippingFee: effectiveShippingFee,
         discountAmount: couponDiscount,
         paymentStatus: "pending",
+        // The server records the acceptance time and text version, so only the explicit yes is sent.
+        consent: { accepted: true },
       };
 
       setTempOrderNumber(authoritativeOrderNo);
@@ -582,10 +585,10 @@ function CheckoutContent() {
 
               <form id="checkout-form" onSubmit={handleSubmitOrder} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  <label htmlFor="checkout-full-name" className="block text-xs font-semibold text-stone-700 mb-1">
                     Ad Soyad *
                   </label>
-                  <input
+                  <input id="checkout-full-name" autoComplete="name"
                     maxLength={80}
                     type="text"
                     required
@@ -598,11 +601,11 @@ function CheckoutContent() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
+                    <label htmlFor="checkout-phone" className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                       <Phone className="w-3.5 h-3.5 text-stone-400" />
                       <span>Telefon Numarası *</span>
                     </label>
-                    <input
+                    <input id="checkout-phone" autoComplete="tel"
                       type="tel"
                       required
                       value={phone}
@@ -613,11 +616,11 @@ function CheckoutContent() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
+                    <label htmlFor="checkout-email" className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                       <Mail className="w-3.5 h-3.5 text-stone-400" />
                       <span>E-posta Adresi</span>
                     </label>
-                    <input
+                    <input id="checkout-email" autoComplete="email"
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
@@ -629,11 +632,11 @@ function CheckoutContent() {
 
                 {/* TCKN Field (E-Invoice & Consumer Legislation Compliance) */}
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
+                  <label htmlFor="checkout-identity" className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                     <FileText className="w-3.5 h-3.5 text-stone-400" />
                     <span>T.C. Kimlik Numarası (E-Fatura &amp; Yasal Zorunluluk)</span>
                   </label>
-                  <input
+                  <input id="checkout-identity" autoComplete="off"
                     type="text"
                     maxLength={11}
                     value={identityNumber}
@@ -648,10 +651,10 @@ function CheckoutContent() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    <label htmlFor="checkout-city" className="block text-xs font-semibold text-stone-700 mb-1">
                       İl *
                     </label>
-                    <input
+                    <input id="checkout-city" autoComplete="address-level1"
                       type="text"
                       required
                       value={city}
@@ -661,10 +664,10 @@ function CheckoutContent() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    <label htmlFor="checkout-district" className="block text-xs font-semibold text-stone-700 mb-1">
                       İlçe *
                     </label>
-                    <input
+                    <input id="checkout-district" autoComplete="address-level2"
                       type="text"
                       required
                       value={district}
@@ -675,11 +678,11 @@ function CheckoutContent() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
+                  <label htmlFor="checkout-address" className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-stone-400" />
                     <span>Açık Teslimat Adresi *</span>
                   </label>
-                  <textarea
+                  <textarea id="checkout-address" autoComplete="street-address"
                     maxLength={300}
                     required
                     rows={2}
@@ -709,8 +712,8 @@ function CheckoutContent() {
                         <span>Fatura Adresi Bilgileri</span>
                       </h3>
                       <div>
-                        <label className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura Edilecek Kişi / Kurum *</label>
-                        <input
+                        <label htmlFor="checkout-billing-name" className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura Edilecek Kişi / Kurum *</label>
+                        <input id="checkout-billing-name" autoComplete="off"
                           maxLength={80}
                           type="text"
                           value={billingContactName}
@@ -721,8 +724,8 @@ function CheckoutContent() {
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura İli *</label>
-                          <input
+                          <label htmlFor="checkout-billing-city" className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura İli *</label>
+                          <input id="checkout-billing-city" autoComplete="off"
                             type="text"
                             value={billingCity}
                             onChange={(e) => setBillingCity(e.target.value)}
@@ -730,8 +733,8 @@ function CheckoutContent() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura İlçesi *</label>
-                          <input
+                          <label htmlFor="checkout-billing-district" className="block text-[11px] font-semibold text-stone-700 mb-1">Fatura İlçesi *</label>
+                          <input id="checkout-billing-district" autoComplete="off"
                             type="text"
                             value={billingDistrict}
                             onChange={(e) => setBillingDistrict(e.target.value)}
@@ -740,8 +743,8 @@ function CheckoutContent() {
                         </div>
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-stone-700 mb-1">Açık Fatura Adresi *</label>
-                        <textarea
+                        <label htmlFor="checkout-billing-address" className="block text-[11px] font-semibold text-stone-700 mb-1">Açık Fatura Adresi *</label>
+                        <textarea id="checkout-billing-address" autoComplete="off"
                           maxLength={300}
                           rows={2}
                           value={billingAddress}
@@ -755,11 +758,11 @@ function CheckoutContent() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
+                  <label htmlFor="checkout-order-note" className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                     <FileText className="w-3.5 h-3.5 text-stone-400" />
                     <span>Sipariş Notu (İsteğe Bağlı)</span>
                   </label>
-                  <input
+                  <input id="checkout-order-note" autoComplete="off"
                     maxLength={500}
                     type="text"
                     value={orderNote}

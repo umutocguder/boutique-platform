@@ -617,9 +617,9 @@ export default function StorefrontView() {
               <span className="bg-[#d82b7d] text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded w-max tracking-widest mb-3">
                 {settings.heroBanner?.badge || "YENİ SEZON KOLEKSİYONU"}
               </span>
-              <h2 className="text-2xl sm:text-4xl font-serif font-black tracking-tight text-white max-w-lg leading-tight">
+              <h1 className="text-2xl sm:text-4xl font-serif font-black tracking-tight text-white max-w-lg leading-tight">
                 {settings.heroBanner?.title || "Özel Tasarım Elbiseler & Şık Takımlar"}
-              </h2>
+              </h1>
               <p className="text-xs sm:text-sm text-stone-200 mt-2 max-w-md line-clamp-2">
                 {settings.heroBanner?.subtitle || "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan güvenli ödeme fırsatı."}
               </p>

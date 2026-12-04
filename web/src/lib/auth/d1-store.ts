@@ -6,6 +6,7 @@
 
 import type { CustomerAddress } from "../../types/index.ts";
 import { getD1Database } from "../runtime-env.ts";
+import { scrubEmailFromSideTables } from "../d1/retention.ts";
 import { randomId } from "./crypto.ts";
 import { EmailTakenError, throttleLockMs } from "./types.ts";
 import type {
@@ -220,11 +221,13 @@ export class D1AuthStore implements AuthStore {
     await db.prepare(`UPDATE customers SET ${sets.join(", ")} WHERE id = ?`).bind(...params).run();
   }
 
-  async anonymizeCustomer(id: string, _email: string): Promise<void> {
+  async anonymizeCustomer(id: string, email: string): Promise<void> {
     const db = await getD1Database();
     const now = new Date().toISOString();
     const anonymizedEmail = `deleted_${id}@anonymized.local`;
 
+    // Side tables first: if this fails the account is still intact and the deletion can be retried.
+    await scrubEmailFromSideTables(db, email, anonymizedEmail);
     await db
       .prepare(
         `UPDATE customers

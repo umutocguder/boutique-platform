@@ -39,7 +39,36 @@ export async function createSnapshot(db: D1Database, now: Date = new Date()): Pr
 }
 
 export function backupKey(now: Date): string {
-  return `${BACKUP_PREFIX}${now.toISOString().slice(0, 10)}.json.gz`;
+  return `${BACKUP_PREFIX}${now.toISOString().slice(0, 10)}.json.gz.enc`;
+}
+
+// Backups hold customer data and password hashes, so they are stored only as AES-256-GCM ciphertext.
+// Layout: "MBK1" | 12-byte IV | ciphertext+tag. The key is 32 random bytes, base64, kept as a Worker secret.
+const BACKUP_MAGIC = new TextEncoder().encode("MBK1");
+
+async function importBackupKey(base64Key: string): Promise<CryptoKey> {
+  const raw = Uint8Array.from(atob(base64Key.trim()), (c) => c.charCodeAt(0));
+  if (raw.length !== 32) throw new Error("BACKUP_ENCRYPTION_KEY must be 32 bytes, base64 encoded");
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+export async function encryptBackup(plain: Uint8Array, base64Key: string): Promise<Uint8Array> {
+  const key = await importBackupKey(base64Key);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain as BufferSource));
+  const out = new Uint8Array(BACKUP_MAGIC.length + iv.length + cipher.length);
+  out.set(BACKUP_MAGIC, 0);
+  out.set(iv, BACKUP_MAGIC.length);
+  out.set(cipher, BACKUP_MAGIC.length + iv.length);
+  return out;
+}
+
+export async function decryptBackup(data: Uint8Array, base64Key: string): Promise<Uint8Array> {
+  if (data.length < 4 + 12 + 16 || new TextDecoder().decode(data.subarray(0, 4)) !== "MBK1") {
+    throw new Error("Not an encrypted misbetyy backup");
+  }
+  const key = await importBackupKey(base64Key);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.subarray(4, 16) as BufferSource }, key, data.subarray(16) as BufferSource));
 }
 
 function sqlValue(value: unknown): string {
@@ -75,11 +104,12 @@ export function snapshotToSql(snapshot: BackupSnapshot): string {
   return lines.join("\n") + "\n";
 }
 
-// Keys look like d1/YYYY-MM-DD.json.gz; anything older than the retention window is returned for deletion.
+// Keys look like d1/YYYY-MM-DD.json.gz.enc (older plaintext ones end in .json.gz); anything older than the
+// retention window is returned for deletion.
 export function expiredBackupKeys(keys: string[], now: Date, days: number = BACKUP_RETENTION_DAYS): string[] {
   const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
   return keys.filter((key) => {
-    const match = /^d1\/(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(key);
+    const match = /^d1\/(\d{4}-\d{2}-\d{2})\.json\.gz(\.enc)?$/.exec(key);
     return match !== null && Date.parse(`${match[1]}T00:00:00Z`) < cutoff;
   });
 }

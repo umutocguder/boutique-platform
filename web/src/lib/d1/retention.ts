@@ -13,6 +13,7 @@ export const RETENTION_MS = {
   otpCodes: DAY_MS,
   mailOutbox: 90 * DAY_MS,
   auditLogs: 90 * DAY_MS,
+  throttles: DAY_MS,
 } as const;
 
 export interface RetentionPurgeResult {
@@ -21,6 +22,7 @@ export interface RetentionPurgeResult {
   mailOutbox: number;
   auditLogs: number;
   captchaUsed: number;
+  throttles: number;
 }
 
 // Deletes rows past their retention window. Nothing calls this on a schedule yet; a cron trigger or protected endpoint must.
@@ -29,6 +31,11 @@ export async function purgeExpiredPersonalData(
   nowMs: number = Date.now()
 ): Promise<RetentionPurgeResult> {
   const otp = await db.prepare("DELETE FROM otp_codes WHERE created_at < ?").bind(nowMs - RETENTION_MS.otpCodes).run();
+  // Throttle keys hold raw email and IP. Only unlocked keys whose failure window (at most 1 hour) ended a day ago are dropped.
+  const throttles = await db
+    .prepare("DELETE FROM throttles WHERE window_started_at < ? AND (locked_until IS NULL OR locked_until < ?)")
+    .bind(nowMs - RETENTION_MS.throttles, nowMs)
+    .run();
   const unverifiedCutoffIso = new Date(nowMs - RETENTION_MS.otpCodes).toISOString();
   const unverified = await db
     .prepare("DELETE FROM customers WHERE email_verified_at IS NULL AND anonymized_at IS NULL AND created_at < ?")
@@ -45,5 +52,14 @@ export async function purgeExpiredPersonalData(
     mailOutbox: Number(mail.meta.changes ?? 0),
     auditLogs: Number(audit.meta.changes ?? 0),
     captchaUsed: Number(captcha.meta.changes ?? 0),
+    throttles: Number(throttles.meta.changes ?? 0),
   };
+}
+
+// Account erasure: replaces a deleted address in the side tables that keep it for their retention window.
+export async function scrubEmailFromSideTables(db: D1Database, email: string, placeholder: string): Promise<void> {
+  const normEmail = email.trim().toLowerCase();
+  if (!normEmail) return;
+  await db.prepare("UPDATE mail_outbox SET recipient = ? WHERE LOWER(recipient) = ?").bind(placeholder, normEmail).run();
+  await db.prepare("UPDATE audit_logs SET email = ? WHERE LOWER(email) = ?").bind(placeholder, normEmail).run();
 }

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTestD1Database } from "../src/lib/d1/sqlite-adapter.ts";
-import { purgeExpiredPersonalData, RETENTION_MS } from "../src/lib/d1/retention.ts";
+import { purgeExpiredPersonalData, RETENTION_MS, scrubEmailFromSideTables } from "../src/lib/d1/retention.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -47,6 +47,13 @@ test("Retention purge: removes rows past their window and keeps recent ones", as
     await insertCust.bind("cust-verified-old", "ver-old@example.com", oldIso, oldIso, oldIso).run();
     await insertCust.bind("cust-unverified-new", "unv-new@example.com", null, recentIso, recentIso).run();
 
+    const insertThrottle = db.prepare(
+      "INSERT INTO throttles (key, failures, window_started_at, locked_until) VALUES (?, 1, ?, ?)"
+    );
+    await insertThrottle.bind("login:email:old@example.com", old, null).run();
+    await insertThrottle.bind("login:email:locked@example.com", old, now + 60_000).run();
+    await insertThrottle.bind("login:ip:1.2.3.4", now - 60_000, null).run();
+
     const result = await purgeExpiredPersonalData(db, now);
     assert.deepEqual(result, {
       otpCodes: 1,
@@ -54,6 +61,7 @@ test("Retention purge: removes rows past their window and keeps recent ones", as
       mailOutbox: 1,
       auditLogs: 1,
       captchaUsed: 1,
+      throttles: 1,
     });
 
     const count = async (sql: string) => {
@@ -65,6 +73,31 @@ test("Retention purge: removes rows past their window and keeps recent ones", as
     assert.equal(await count("SELECT COUNT(*) AS n FROM audit_logs WHERE id = 'aud-new'"), 1);
     assert.equal(await count("SELECT COUNT(*) AS n FROM captcha_used WHERE nonce = 'nonce-live'"), 1);
     assert.equal(await count("SELECT COUNT(*) AS n FROM audit_logs WHERE id = 'aud-old'"), 0);
+    assert.equal(await count("SELECT COUNT(*) AS n FROM throttles WHERE key = 'login:email:old@example.com'"), 0);
+    assert.equal(await count("SELECT COUNT(*) AS n FROM throttles WHERE key = 'login:email:locked@example.com'"), 1);
+    assert.equal(await count("SELECT COUNT(*) AS n FROM throttles WHERE key = 'login:ip:1.2.3.4'"), 1);
+  } finally {
+    db.close();
+  }
+});
+
+test("Account erasure: scrubs the deleted address from mail and audit rows, leaves others", async () => {
+  const db = createTestD1Database();
+  try {
+    await db
+      .prepare("INSERT INTO mail_outbox (id, recipient, subject, status, provider, error_message, sent_at) VALUES ('m1', 'Ayse@Example.com', 's', 'sent', 'resend', NULL, 1)")
+      .run();
+    await db.prepare("INSERT INTO mail_outbox (id, recipient, subject, status, provider, error_message, sent_at) VALUES ('m2', 'other@example.com', 's', 'sent', 'resend', NULL, 1)").run();
+    await db.prepare("INSERT INTO audit_logs (id, event, email, ip, meta_json, created_at) VALUES ('a1', 'login', 'ayse@example.com', '1.2.3.4', NULL, 1)").run();
+    await db.prepare("INSERT INTO audit_logs (id, event, email, ip, meta_json, created_at) VALUES ('a2', 'login', 'other@example.com', NULL, NULL, 1)").run();
+
+    await scrubEmailFromSideTables(db, "ayse@example.com", "deleted_c1@anonymized.local");
+
+    const value = async (sql: string) => (await db.prepare(sql).first<Record<string, string>>())?.v;
+    assert.equal(await value("SELECT recipient AS v FROM mail_outbox WHERE id = 'm1'"), "deleted_c1@anonymized.local");
+    assert.equal(await value("SELECT recipient AS v FROM mail_outbox WHERE id = 'm2'"), "other@example.com");
+    assert.equal(await value("SELECT email AS v FROM audit_logs WHERE id = 'a1'"), "deleted_c1@anonymized.local");
+    assert.equal(await value("SELECT email AS v FROM audit_logs WHERE id = 'a2'"), "other@example.com");
   } finally {
     db.close();
   }

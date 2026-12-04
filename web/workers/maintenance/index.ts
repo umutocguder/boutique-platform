@@ -6,7 +6,7 @@
 
 // Nightly maintenance for misbetyy-db: an offsite snapshot to the private R2 bucket misbetyy-backups,
 // 30-day backup rotation, and the KVKK retention purge. It has no HTTP route (workers_dev = false).
-import { backupKey, createSnapshot, expiredBackupKeys, BACKUP_PREFIX } from "../../src/lib/d1/backup-snapshot.ts";
+import { backupKey, createSnapshot, encryptBackup, expiredBackupKeys, BACKUP_PREFIX } from "../../src/lib/d1/backup-snapshot.ts";
 import { purgeExpiredPersonalData } from "../../src/lib/d1/retention.ts";
 import type { D1Database } from "../../src/lib/d1/types.ts";
 
@@ -21,6 +21,8 @@ interface R2BucketLike {
 export interface MaintenanceEnv {
   DB: D1Database;
   BACKUP_BUCKET: R2BucketLike;
+  // 32 random bytes, base64. Without it no backup is written: plaintext backups are never stored.
+  BACKUP_ENCRYPTION_KEY?: string;
 }
 
 async function gzip(text: string): Promise<Uint8Array> {
@@ -29,10 +31,12 @@ async function gzip(text: string): Promise<Uint8Array> {
 }
 
 export async function runMaintenance(env: MaintenanceEnv, now: Date = new Date()) {
+  if (!env.BACKUP_ENCRYPTION_KEY) throw new Error("BACKUP_ENCRYPTION_KEY_MISSING");
   const snapshot = await createSnapshot(env.DB, now);
   const key = backupKey(now);
-  await env.BACKUP_BUCKET.put(key, await gzip(JSON.stringify(snapshot)), {
-    httpMetadata: { contentType: "application/json", contentEncoding: "gzip" },
+  const sealed = await encryptBackup(await gzip(JSON.stringify(snapshot)), env.BACKUP_ENCRYPTION_KEY);
+  await env.BACKUP_BUCKET.put(key, sealed, {
+    httpMetadata: { contentType: "application/octet-stream" },
     customMetadata: {
       rows: String(Object.values(snapshot.tables).reduce((sum, rows) => sum + rows.length, 0)),
     },

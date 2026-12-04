@@ -27,6 +27,10 @@ export function isSafeExternalUrl(url?: string | null, allowedDomains?: string[]
   if (/^(javascript:|data:|vbscript:)/i.test(trimmed)) {
     return false;
   }
+  // Protocol-relative and backslash variants ("//x", "/\x", "\\x") leave the site in browsers.
+  if (/^[\\/][\\/]/.test(trimmed) || trimmed.startsWith("\\")) {
+    return false;
+  }
 
   try {
     const parsed = new URL(trimmed);
@@ -41,8 +45,8 @@ export function isSafeExternalUrl(url?: string | null, allowedDomains?: string[]
 
     return true;
   } catch {
-    // Relative paths are acceptable if starting with /
-    return trimmed.startsWith("/") && !trimmed.startsWith("//");
+    // Relative paths are acceptable if starting with / (control characters would be stripped by browsers)
+    return trimmed.startsWith("/") && !/[\x00-\x1f\x7f\\]/.test(trimmed) && !trimmed.startsWith("//");
   }
 }
 

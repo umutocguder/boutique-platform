@@ -37,6 +37,12 @@ test('Security: URL validation blocks malicious protocols and verifies legitimat
   // Allowed domain checks
   assert.strictEqual(isSafeExternalUrl('https://instagram.com/misbetyy', ['instagram.com']), true);
   assert.strictEqual(isSafeExternalUrl('https://evil-site.com', ['instagram.com']), false);
+
+  // Open-redirect shapes: protocol-relative and backslash variants must never count as same-site paths
+  for (const bad of ['//evil.com', '/\\evil.com', '\\\\evil.com', '\\/evil.com', '/\t/evil.com', '/\n/evil.com']) {
+    assert.strictEqual(isSafeExternalUrl(bad), false, `expected reject: ${JSON.stringify(bad)}`);
+  }
+  assert.strictEqual(isSafeExternalUrl('/urunler?sort=yeni'), true);
 });
 
 test('Security: Admin PIN verification and brute-force lockout logic', () => {
