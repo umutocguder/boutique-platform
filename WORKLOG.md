@@ -4,6 +4,41 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-04] Canlıya Alma Öncesi Derin Denetim ve Düzeltmeler (`v1.12.0`)
+- **Denetim**: 5 bakış açısıyla yapıldı: auth, ödeme, web güvenliği, KVKK/operasyon ve UX/SEO. Anonim bir saldırganın doğrudan istismar edebileceği kritik bir açık bulunmadı. UX denetiminin puanı 60/100.
+- **Düzeltilenler**:
+  - Token route sipariş numarasını her zaman sunucuda üretiyor (PAY-03).
+  - Public sipariş oluşturma yalnızca kart kabul ediyor (PAY-04).
+  - Stok tutma süresi 35 dk, yani PayTR'nin 30 dk zaman aşımından uzun (PAY-01).
+  - Stok eksik olsa da ödenmiş siparişe onay maili gidiyor.
+  - Mesafeli satış onay kutusu önceden işaretli değil ve onay siparişle saklanıyor (migration 0006 canlıya uygulandı).
+  - Throttle purge eklendi; KVKK silmesinde `mail_outbox`/`audit_logs` içindeki e-posta temizleniyor.
+  - Açık yönlendirme kapatıldı; `/admin`, `.txt` ve `.html` istekleri kendi host'unda yönleniyor.
+  - Admin GET yanıtları `no-store`.
+  - PayTR hata metni müşteriye gösterilmiyor.
+  - Sipariş numarası sorgusuna hız sınırı eklendi.
+  - Checkout etiketleri alanlara bağlandı, `autocomplete` eklendi; ana başlık `h1` yapıldı.
+- **Yedek şifreleme**:
+  - Gece yedekleri AES-256-GCM ile şifreleniyor (`d1/YYYY-MM-DD.json.gz.enc`, başlık `MBK1`). Anahtar yoksa yedek yazılmıyor.
+  - Anahtar Worker secret'ı `BACKUP_ENCRYPTION_KEY` olarak duruyor; yerel kopyası `~/.misbetyy/backup-encryption-key` (0600). Sahip bunu şifre yöneticisine taşımalı.
+  - Canlıda şifreli yedek alındı ve geri yükleme provası başarılı. Eski düz yedekler (1–4 Aralık) 30 gün içinde rotasyonla silinecek.
+- **Not**:
+  - Bugünkü maintenance deploy'u, 9172d8c'de eklenen "1 günden eski doğrulanmamış müşteriyi sil" kuralını ilk kez çalıştırdı. E-postasını hiç doğrulamamış 4 kayıt silindi; siparişleri yoktu. Bu kayıtlar `d1/2026-12-04.json.gz` (şifresiz, aynı sabah) yedeğinde duruyor.
+  - Canlıda `mb-test-1tl` (1 TL) test ürünü satışta; PayTR canlı testinden sonra kaldırılmalı.
+- **Doğrulama**:
+  - 195/195 test, tsc ve build geçti. Deploy `f9329d52`.
+  - Canlıda kontroller: `/admin` 307 → `missbetyy.com`, sahte callback 403, onay kutusu boş, konsolda CSP hatası yok.
+- **Sahibe kalanlar**:
+  - Admin için Cloudflare Access (2FA).
+  - Yedek anahtarının şifre yöneticisine taşınması.
+  - Kullanılmayan `FIREBASE_SERVICE_ACCOUNT_JSON` secret'ının silinmesi ve GCP anahtarının iptali.
+  - Zone/Pages ayarındaki `Access-Control-Allow-Origin: *` kuralının kontrolü.
+  - Görsel optimizasyonu ve ürün URL'leri (SEO).
+  - KVKK metinlerinin hukukçuya kontrol ettirilmesi.
+  - Stok yetersizliği ve çift ödeme için iade politikası.
+
+---
+
 ### [2026-12-04] Yönetim Masası Ücretsiz Kargo Limiti, Sipariş Ürün Görseli & Vitrin Görsel Yükleme Düzeltmeleri (`v1.11.3`)
 - **Neden**: Butik sahibi Betül Özkulu'nun bildirdiği 5 UX/hata maddesinin giderilmesi:
   1. Yönetim ekranında (`Siparişler`) sipariş edilen ürünlerin yanında ürün görselinin görünmemesi.
