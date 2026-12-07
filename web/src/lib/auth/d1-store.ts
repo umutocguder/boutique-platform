@@ -323,7 +323,7 @@ export class D1AuthStore implements AuthStore {
       .prepare(
         `SELECT * FROM otp_codes
          WHERE email = ? AND purpose = ?
-         ORDER BY created_at DESC
+         ORDER BY created_at DESC, rowid DESC
          LIMIT 1`
       )
       .bind(cleanEmail, purpose)

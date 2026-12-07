@@ -8,8 +8,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_COOKIE_NAME } from "@/lib/crypto-auth";
 import {
   changeAdminPassword,
+  completeAdminLogin,
   loginAdminWithPassword,
   logoutAdminSession,
+  resendAdminLoginCode,
   verifyAdminSessionFromToken,
 } from "@/lib/auth/admin-auth-service";
 import { getRequestIp } from "@/lib/auth/runtime";
@@ -28,8 +30,10 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(result.body, { status: result.status, headers: withNoStore(result.headers) });
 }
 
+// Login is two requests: the password (step "login", the default) returns a pending token and emails a code;
+// step "verify" trades the token and code for the session cookie; step "resend" mails a new code.
 export async function POST(request: NextRequest) {
-  let body: { email?: unknown; password?: unknown; captchaToken?: unknown } | null;
+  let body: { step?: unknown; email?: unknown; password?: unknown; pendingToken?: unknown; code?: unknown; captchaToken?: unknown } | null;
   try {
     body = await request.json();
   } catch {
@@ -40,7 +44,9 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = getRequestIp(request);
-  if ((isProductionEnvironment() || isTurnstileConfigured()) && !isCaptchaBypassAllowed()) {
+  // The Turnstile token is single-use and already spent on the password step; the pending token and code guard the rest.
+  const isPasswordStep = body.step !== "verify" && body.step !== "resend";
+  if (isPasswordStep && (isProductionEnvironment() || isTurnstileConfigured()) && !isCaptchaBypassAllowed()) {
     const captchaOk = await verifyTurnstile(body.captchaToken, "admin_login", ip);
     if (!captchaOk) {
       return NextResponse.json(
@@ -54,11 +60,12 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const result = await loginAdminWithPassword({
-    email: body.email,
-    password: body.password,
-    ip,
-  });
+  const result =
+    body.step === "verify"
+      ? await completeAdminLogin({ pendingToken: body.pendingToken, code: body.code, ip })
+      : body.step === "resend"
+        ? await resendAdminLoginCode({ pendingToken: body.pendingToken, ip })
+        : await loginAdminWithPassword({ email: body.email, password: body.password, ip });
 
   const response = NextResponse.json(result.body, {
     status: result.status,

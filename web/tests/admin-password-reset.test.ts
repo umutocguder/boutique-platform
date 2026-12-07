@@ -5,6 +5,7 @@ import { setTestD1Database } from "../src/lib/runtime-env.ts";
 import { D1AuthStore } from "../src/lib/auth/d1-store.ts";
 import { hashPassword } from "../src/lib/auth/crypto.ts";
 import {
+  completeAdminLogin,
   confirmAdminPasswordReset,
   loginAdminWithPassword,
   requestAdminPasswordReset,
@@ -35,6 +36,17 @@ function codeFrom(message: MailMessage): string {
   const match = message.text.match(/kodunuz: (\d{6})/);
   assert.ok(match, "the reset email carries a 6 digit code");
   return match[1];
+}
+
+// Password step, then the emailed login code (the second factor). Returns the step-2 result, which holds the session.
+async function signIn(password: string, sent: MailMessage[], deps: { mailer: Mailer; masterSecret: string }) {
+  const step = await loginAdminWithPassword({ email: ADMIN_EMAIL, password, ip: IP }, deps);
+  assert.equal(step.status, 200);
+  assert.equal(step.sessionToken, undefined, "no session before the second factor");
+  return completeAdminLogin(
+    { pendingToken: step.body.pendingToken as string, code: codeFrom(sent[sent.length - 1]), ip: IP },
+    deps
+  );
 }
 
 // Runs fn against a fresh in-memory D1 with one active admin, with the given env overrides applied.
@@ -110,19 +122,20 @@ test("a valid code sets the new password, ends existing admin sessions and clear
   withAdminDb({}, async () => {
     const { sent, mailer } = fakeMailer();
     const store = new D1AuthStore();
+    const deps = { mailer, masterSecret: MASTER_SECRET };
 
-    const oldLogin = await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP });
+    const oldLogin = await signIn(OLD_PASSWORD, sent, deps);
     assert.equal(oldLogin.status, 200);
     const oldToken = oldLogin.sessionToken!;
 
     for (let i = 0; i < 5; i++) {
-      await loginAdminWithPassword({ email: ADMIN_EMAIL, password: WRONG_PASSWORD, ip: IP });
+      await loginAdminWithPassword({ email: ADMIN_EMAIL, password: WRONG_PASSWORD, ip: IP }, deps);
     }
-    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP })).status, 429);
+    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP }, deps)).status, 429);
 
     const before = (await store.findAdminByEmail(ADMIN_EMAIL))!.tokenVersion;
-    await requestAdminPasswordReset({ email: ADMIN_EMAIL, ip: IP }, { mailer, masterSecret: MASTER_SECRET });
-    const code = codeFrom(sent[0]);
+    await requestAdminPasswordReset({ email: ADMIN_EMAIL, ip: IP }, deps);
+    const code = codeFrom(sent[sent.length - 1]);
 
     const confirm = { email: ADMIN_EMAIL, code, newPassword: NEW_PASSWORD, ip: IP };
     const result = await confirmAdminPasswordReset(confirm, { masterSecret: MASTER_SECRET });
@@ -130,8 +143,10 @@ test("a valid code sets the new password, ends existing admin sessions and clear
 
     assert.equal((await store.findAdminByEmail(ADMIN_EMAIL))!.tokenVersion, before + 1);
     assert.equal((await verifyAdminSessionFromToken(oldToken)).status, 401, "existing session is revoked");
-    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP })).status, 401);
-    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: NEW_PASSWORD, ip: IP })).status, 200);
+    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP }, deps)).status, 401);
+    const relogin = await signIn(NEW_PASSWORD, sent, deps);
+    assert.equal(relogin.status, 200);
+    assert.ok(relogin.sessionToken, "the new password completes the second factor");
 
     const replay = await confirmAdminPasswordReset(confirm, { masterSecret: MASTER_SECRET });
     assert.equal(replay.status, 400, "a consumed code cannot be used again");
@@ -176,7 +191,7 @@ test("five wrong codes exhaust the reset code, so even the right code is then re
       { masterSecret: MASTER_SECRET }
     );
     assert.equal(locked.status, 400);
-    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP })).status, 200);
+    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP }, { mailer: fakeMailer().mailer, masterSecret: MASTER_SECRET })).status, 200);
   }));
 
 test("an expired reset code is refused", () =>
@@ -194,7 +209,7 @@ test("an expired reset code is refused", () =>
       { masterSecret: MASTER_SECRET, now: () => requestedAt + 11 * 60 * 1000 }
     );
     assert.equal(expired.status, 400);
-    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP })).status, 200);
+    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP }, { mailer: fakeMailer().mailer, masterSecret: MASTER_SECRET })).status, 200);
   }));
 
 test("the request step stops sending after five requests per address in an hour", () =>
@@ -226,7 +241,7 @@ test("confirm calls from one IP are capped, and a locked IP is refused before an
       { masterSecret: MASTER_SECRET }
     );
     assert.equal(limited.status, 429);
-    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP })).status, 200);
+    assert.equal((await loginAdminWithPassword({ email: ADMIN_EMAIL, password: OLD_PASSWORD, ip: IP }, { mailer: fakeMailer().mailer, masterSecret: MASTER_SECRET })).status, 200);
   }));
 
 test("an oversized address is answered generically and sends nothing", () =>

@@ -4,6 +4,28 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-07] Değişiklik seti adversarial incelemesi (2FA, SEO, perf, hukuk)
+- **Kontrol edilenler**: Admin 2FA (oturum yalnızca kod doğrulamasından sonra, pending token 2 parçalı ve ayrı anahtarla imzalı, tokenVersion'a bağlı, tek kullanımlık kod, kilit, enumeration yok), `/urun/<id>` head enjeksiyonu (tüm ürün alanları kaçışlı, JSON-LD `<`/`>`/`&` kaçışlı, shell inline script hash'leri değişmiyor), modal/URL senkronu (geri/ileri/Escape tarayıcıda doğrulandı, statik önizleme), görsel yolları (tüm `.webp` 200).
+- **Düzeltmeler**:
+  - `web/src/lib/image-url.ts`: `toOptimizedImageUrl` tanımsız değerde çökmüyor (kayıtlı vitrin kaydında `imageUrl` yoksa mağaza render'ı düşmesin). Test eklendi.
+  - `web/scripts/optimizePublicImages.mjs`: hiçbir yerde referans verilmeyen kök `banner`/`logo` WebP'leri üretilmiyor; `public/banner.webp` ve `public/logo.webp` silindi.
+- **Açık nokta (karar bekliyor)**: `web/src/lib/d1/retention.ts` içindeki `purgeExpiredPersonalData` hiçbir cron/endpoint tarafından çağrılmıyor; KVKK sayfasındaki saklama süreleri (OTP 1 gün, mail/audit 90 gün) bu yüzden şu an uygulanmıyor. Ya zamanlanmış temizlik eklenmeli ya da sayfa metni düzeltilmeli.
+
+### [2026-12-07] Ürün URL'leri & SEO (`/urun/<id>`, dinamik sitemap) — yayın bekliyor
+- **Neden**: Ürünler yalnızca modalda açılıyordu; paylaşılabilir URL, Product yapılandırılmış verisi ve sitemap girişi yoktu.
+- **Değişiklikler**:
+  - `web/src/lib/product-seo.ts` (yeni): URL yardımcıları, HTML/JSON-LD kaçışlama, ürün `<head>` enjeksiyonu (shell'in body ve script baytları değişmez, CSP hash'leri geçerli kalır), sitemap XML üreticisi.
+  - `web/scripts/cf-worker/seo-routes.ts` (yeni): `/urun/<id>` için D1 katalogundan ürün okur; katalogda yoksa 404 (`noindex`), varsa dışa aktarılmış `/` shell'ine SEO head enjekte eder. `/sitemap.xml` Worker'dan dinamik üretilir (statik ana sayfa/sözleşmeler + her ürün, `lastmod` = `updated_at`).
+  - `web/scripts/cf-worker/entry.ts`: Bu iki yol statik asset'lerden önce işlenir; `shellHashes` olarak `/` rotasının CSP hash'leri kullanılır.
+  - `web/src/app/sitemap.ts`: silindi (sitemap artık Worker'da).
+  - `web/src/components/storefront-view.tsx`: Modal durumu `selectedProductId` ile URL'den türetilir; ürün açılınca `pushState` (`/urun/<id>`), kapanınca geri dönülür (`history.back` veya `/`), `popstate` ve doğrudan `/urun/<id>` girişi modalı açar.
+  - `web/src/lib/d1/store-repository.ts` & `order-store.ts`: `loadProductUpdatedAtById` (sitemap `lastmod`).
+  - `web/tests/product-seo.test.ts` (yeni, 12 test): kaçışlama, JSON-LD içeriği, head değiştirme, 404/503, HEAD, sitemap.
+- **Bilinen sınır**: Ürünlerde `is_active` alanı yok; "katalogda olan" = D1 `products` satırı (veya varsayılan katalog). Tarayıcıda modal/history davranışı yerel olarak doğrulanmadı; canlıda `https://missbetyy.com/urun/<id>` ve `/sitemap.xml` kontrol edilmeli.
+- **Doğrulama**: `npm test` (**219/219** geçti), `npx tsc --noEmit`, `buildCloudflarePages.mjs` (CSP hash adımı dahil, `/` için 7 hash).
+
+---
+
 ### [2026-12-07] Go-Live Öncesi Tam Güvenlik, Ödeme Bütünlüğü, KVKK & UX Sertleştirmesi (`v1.12.2`)
 - **Denetim**: Kimlik/Worker, Ödeme/Veri Bütünlüğü ve UI/UX/SEO/Hukuk açılarından 3 paralel inceleme ajanıyla tam denetim yapıldı.
 - **Kapatılan Güvenlik & Ödeme Açıkları**:
@@ -1520,3 +1542,44 @@ This log records all architectural decisions, implementations, and verified stat
   - 76/76 test %100 Passed.
 - **Mevcut Durum**: Testler başarılı, origin dev ve master senkronize edildi.
 
+
+## Admin login ikinci doğrulama adımı (6 haneli e-posta kodu)
+- **Görev ve Amaç**: Yönetici girişinde parola doğru olsa bile oturum hemen açılmasın; kurtarma adresine 6 haneli kod gönderilsin ve kod doğrulanmadan admin çerezi verilmesin.
+- **Teknik Kararlar**:
+  - Parola adımı `requiresCode` + `pendingToken` döner (oturum yok). Pending token `signSessionToken` ile admin secret'tan türetilmiş anahtarla imzalanır; claim'leri `sub` (admin id), `v` (token_version), `exp` (10 dk). İki parçalı format olduğu için admin oturum doğrulayıcısı bunu kabul etmez.
+  - Kod, mevcut OTP tablosunda `admin_login` purpose ile saklanır (10 dk, en fazla 5 deneme, 60 sn yeniden gönderme bekleme süresi). Bekleme içinde zaten gönderilmiş kod varsa tekrar mail atılmaz.
+  - Yanlış kodlar ortak giriş kilidine (`admin:login:*` throttle) yazılır; 5. yanlışta kilit devreye girer ve parola adımı da kilitli kalır.
+  - Kurtarma adresi yoksa üretimde giriş 503 ile reddedilir; üretim dışında 2FA atlanır.
+  - `/api/admin/auth` içinde `step: "verify"` ve `step: "resend"` eklendi; bu iki adımda Turnstile istenmez (token parola adımında harcanmış olur).
+  - `getLatestOtp` sıralamasına `rowid DESC` eklendi: aynı milisaniyede üretilen iki kodda en yeni kod garanti seçilir.
+  - Worker giriş ekranı (`scripts/cf-worker/admin-gate.ts`) ve `yonetici-masasi-mb2026/page.tsx` kod adımını gösterir (geri dön, yeni kod iste).
+- **Etkilenen Dosyalar**:
+  - web/src/lib/auth/admin-auth-service.ts, email-templates.ts, d1-store.ts, types.ts
+  - web/src/app/api/admin/auth/route.ts
+  - web/scripts/cf-worker/admin-gate.ts, csp-hashes.json (build ile yenilendi)
+  - web/src/app/yonetici-masasi-mb2026/page.tsx
+  - web/tests/admin-login-2fa.test.ts (yeni), web/tests/admin-password-reset.test.ts
+- **Mevcut Durum**: `npm test` 207/207 geçti, `tsc --noEmit` temiz, `buildCloudflarePages.mjs` başarılı. Commit/push/deploy yapılmadı; canlı doğrulama (missbetyy.com) bekliyor.
+
+## Görsel performansı (LCP / lazy loading)
+- **Amaç**: Mobilde LCP'yi düşürmek; ürün fotoğrafları büyük ve lazy yüklenmiyordu.
+- **Teknik Kararlar**:
+  - `web/scripts/optimizePublicImages.mjs` (sharp, yeni bağımlılık yok): `banner.jpeg`, `logo.jpeg` ve `products/*.jpg` için en fazla 1600px genişlikte, kalite 80 WebP üretir. Orijinaller korunur (canlı D1 satırları ve admin girişli URL'ler `/products/*.jpg` kullanıyor).
+  - `web/src/lib/image-url.ts`: yerel `/products/*.jpg|jpeg` yolunu WebP karşılığına çevirir; uzak URL ve R2 `/api/media` anahtarlarına dokunmaz. Canlı veride kayıtlı jpg yolları da WebP'ye geçer, veri migrasyonu gerekmez.
+  - Vitrin hero görseli: `fetchPriority="high"`, `loading="eager"`, `decoding="async"`, `width/height`. Diğer tüm vitrin, ürün kartı, ürün modalı (ana görsel ve küçük resimler), sepet çekmecesi ve checkout görselleri: `loading="lazy"`, `decoding="async"`, `width/height`.
+  - Admin yükleme akışı zaten `compressImageFile` ile küçültüyor (ürün 640x850, banner 960x600 / 720x540, JPEG); değişmedi.
+  - `og-image.png` PNG olarak kaldı: sosyal medya tarayıcıları WebP'yi güvenilir işlemiyor. E-posta şablonları da jpg kullanmaya devam ediyor.
+- **Boyut (yerel dosyalar)**: 7732 KB -> 904 KB (13 dosya; banner 2519 KB -> 364 KB, ürün fotoğrafları ~400-720 KB -> 14-75 KB).
+- **Etkilenen Dosyalar**:
+  - web/scripts/optimizePublicImages.mjs (yeni), web/public/**/*.webp (yeni)
+  - web/src/lib/image-url.ts (yeni), web/tests/image-url.test.ts (yeni)
+  - web/src/components/storefront-view.tsx, web/src/components/cart-drawer.tsx, web/src/app/checkout/page.tsx
+- **Mevcut Durum**: `npm test` geçti, `tsc --noEmit` temiz, `buildCloudflarePages.mjs` başarılı. Commit/push/deploy yapılmadı; canlı doğrulama (missbetyy.com) bekliyor.
+
+## 2026-12-07 — KVKK ve gizlilik metinleri gerçek davranışa göre güncellendi
+- **Kapsam**: `web/src/app/sozlesmeler/kvkk-ve-cerez-politikasi/page.tsx` (tam yeniden yazım), `web/src/app/sozlesmeler/gizlilik-ve-guvenlik-politikasi/page.tsx` (çakışan iddialar).
+- **Kaldırılan yanlış iddialar**: "anonim telemetri çerezleri" (sitede analitik/telemetri çerezi yok); sepetin "çerezle" tutulduğu (sepet `localStorage`'da); "CSRF çerezi" (koruma origin kontrolü); "TCMB ve BDDK lisanslı PayTR" (doğrulanamadı); "HMAC-SHA256 şifreleme" (şifreler PBKDF2 ile tuzlanıyor, HMAC imza için); "5 hatalı denemede 15 dk kilit" (gerçek: e-posta başına 5 hata, kilit 60 sn'den artan, en fazla 15 dk); "üçüncü şahısla hiçbir şekilde paylaşılmaz" (ödeme, kargo, e-posta, barındırma sağlayıcıları var).
+- **Eklenenler**: veri kategorileri, m.5/2 hukuki sebepler, alıcılar (Cloudflare, Resend, PayTR, kargo), yurt dışı aktarım (m.9), saklama süreleri, çerez listesi (`mb_customer_session`, `mb_admin_session`), m.11 hakları ve başvuru yolu, son güncelleme 7 Aralık 2026.
+- **Açık noktalar**: saklama süreleri için zamanlanmış temizlik yok (`purgeExpiredPersonalData` ve yedek budama hiçbir cron ile çağrılmıyor; `wrangler.toml` içinde trigger yok). Metin politika olarak yazıldı; kod bağlanana kadar süreler tam uygulanmıyor. Hukuki inceleme gerekli.
+- **Etkilenen Dosyalar**: web/src/app/sozlesmeler/kvkk-ve-cerez-politikasi/page.tsx, web/src/app/sozlesmeler/gizlilik-ve-guvenlik-politikasi/page.tsx
+- **Mevcut Durum**: `npm test` (222/222), `tsc --noEmit` ve `buildCloudflarePages.mjs` geçti. Commit/push/deploy yapılmadı.

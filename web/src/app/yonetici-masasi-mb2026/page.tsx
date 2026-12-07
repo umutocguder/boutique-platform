@@ -104,6 +104,10 @@ export default function AdminPage() {
   const [isResetting, setIsResetting] = useState<boolean>(false);
   const [resetCaptchaToken, setResetCaptchaToken] = useState<string>("");
   const [resetCaptchaKey, setResetCaptchaKey] = useState<number>(0);
+  // Second factor: after a correct password the server emails a code and hands back a pending token.
+  const [adminPendingToken, setAdminPendingToken] = useState<string>("");
+  const [loginCodeInput, setLoginCodeInput] = useState<string>("");
+  const [loginInfo, setLoginInfo] = useState<string>("");
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<"storefront" | "contact" | "products" | "orders" | "payments" | "telemetry">("orders");
@@ -596,6 +600,33 @@ export default function AdminPage() {
     }
   };
 
+  const finishAdminSignIn = () => {
+    setIsAuthenticated(true);
+    setAdminPasswordInput("");
+    setAdminPendingToken("");
+    setLoginCodeInput("");
+    setLoginInfo("");
+    setAuthError("");
+    setLoginCaptchaToken("");
+    logger.trackAdminAction("ADMIN_LOGIN_SUCCESS");
+    loadOrders(1);
+    getBoutiqueSettingsAsync().then((loaded) => {
+      if (loaded) setSettings(loaded);
+    });
+    getStoreProductsAsync().then((prods) => {
+      if (Array.isArray(prods)) setProducts(prods);
+    });
+  };
+
+  const backToAdminLogin = () => {
+    setAdminPendingToken("");
+    setLoginCodeInput("");
+    setLoginInfo("");
+    setAuthError("");
+    setLoginCaptchaToken("");
+    setLoginCaptchaKey((k) => k + 1);
+  };
+
   // 2. Admin Email + Password Verification via Server Auth API (D1 + PBKDF2 + Rate limited HttpOnly cookie)
   const handleAdminLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -614,19 +645,16 @@ export default function AdminPage() {
       });
 
       const data = await res.json();
-      if (res.ok && data.success) {
-        setIsAuthenticated(true);
+      if (res.ok && data.requiresCode) {
+        // Password was correct: no session yet, the code step follows.
+        setAdminPendingToken(data.pendingToken);
         setAdminPasswordInput("");
+        setLoginInfo(data.message);
         setAuthError("");
         setLoginCaptchaToken("");
-        logger.trackAdminAction("ADMIN_LOGIN_SUCCESS");
-        loadOrders(1);
-        getBoutiqueSettingsAsync().then((loaded) => {
-          if (loaded) setSettings(loaded);
-        });
-        getStoreProductsAsync().then((prods) => {
-          if (Array.isArray(prods)) setProducts(prods);
-        });
+        setLoginCaptchaKey((k) => k + 1);
+      } else if (res.ok && data.success) {
+        finishAdminSignIn();
       } else {
         setAuthError(data.error || "E-posta veya parola hatalı!");
         setLoginCaptchaToken("");
@@ -636,6 +664,60 @@ export default function AdminPage() {
       setAuthError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
       setLoginCaptchaToken("");
       setLoginCaptchaKey((k) => k + 1);
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  // 2b. Second factor: the emailed code and the pending token open the session.
+  const handleAdminCodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError("");
+    setIsSubmittingAuth(true);
+
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: "verify", pendingToken: adminPendingToken, code: loginCodeInput }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        finishAdminSignIn();
+      } else if (data.restart) {
+        backToAdminLogin();
+        setAuthError(data.error || "Lütfen yeniden giriş yapınız.");
+      } else {
+        setAuthError(data.error || "Kod doğrulanamadı.");
+        setLoginCodeInput("");
+      }
+    } catch {
+      setAuthError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  const requestAdminLoginCode = async () => {
+    setAuthError("");
+    setIsSubmittingAuth(true);
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: "resend", pendingToken: adminPendingToken }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setLoginInfo(data.message);
+      } else if (data.restart) {
+        backToAdminLogin();
+        setAuthError(data.error || "Lütfen yeniden giriş yapınız.");
+      } else {
+        setAuthError(data.error || "Yeni kod gönderilemedi.");
+      }
+    } catch {
+      setAuthError("Sunucu bağlantı hatası oluştu. Lütfen tekrar deneyiniz.");
     } finally {
       setIsSubmittingAuth(false);
     }
@@ -1091,6 +1173,12 @@ export default function AdminPage() {
             </div>
           )}
 
+          {loginInfo && !isResetMode && (
+            <div className="mt-5 p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-300 text-xs text-center">
+              {loginInfo}
+            </div>
+          )}
+
           {isResetMode ? (
             <form onSubmit={handleResetSubmit} className="mt-6 space-y-4">
               <div>
@@ -1216,6 +1304,61 @@ export default function AdminPage() {
                 </button>
               </div>
             </form>
+          ) : adminPendingToken ? (
+          <form onSubmit={handleAdminCodeSubmit} className="mt-6 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-300 mb-2">
+                Miss Betyy e-posta adresine gönderilen 6 haneli kodu girin
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                required
+                autoFocus
+                value={loginCodeInput}
+                onChange={(e) => setLoginCodeInput(e.target.value.replace(/\D/g, ""))}
+                placeholder="123456"
+                disabled={isSubmittingAuth}
+                className="w-full text-sm py-3 px-4 bg-stone-950 border border-stone-800 rounded-xl text-white tracking-widest outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+              />
+            </div>
+
+            {authError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-400 text-xs text-center flex items-center justify-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSubmittingAuth || loginCodeInput.length !== 6}
+              className="w-full bg-amber-500 hover:bg-amber-400 disabled:bg-stone-700 disabled:text-stone-400 text-stone-950 font-bold py-3 rounded-xl text-sm transition-all shadow-md cursor-pointer"
+            >
+              {isSubmittingAuth ? "Doğrulanıyor..." : "Doğrula ve Giriş Yap"}
+            </button>
+
+            <div className="flex items-center justify-between pt-2 text-xs">
+              <button
+                type="button"
+                onClick={requestAdminLoginCode}
+                disabled={isSubmittingAuth}
+                className="text-stone-400 hover:text-stone-200 transition-colors disabled:opacity-50"
+              >
+                Yeni kod iste
+              </button>
+              <button
+                type="button"
+                onClick={backToAdminLogin}
+                disabled={isSubmittingAuth}
+                className="text-stone-500 hover:text-stone-300 transition-colors disabled:opacity-50"
+              >
+                ← Girişe dön
+              </button>
+            </div>
+          </form>
           ) : (
           <form onSubmit={handleAdminLoginSubmit} className="mt-6 space-y-4">
             <div>

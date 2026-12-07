@@ -27,7 +27,7 @@ export type CustomerPatch = Partial<
   >
 >;
 
-export type OtpPurpose = "verify_email" | "reset_password" | "admin_reset";
+export type OtpPurpose = "verify_email" | "reset_password" | "admin_reset" | "admin_login";
 
 export interface OtpRecord {
   id: string;

@@ -29,6 +29,7 @@ export {
   loadOrdersForCustomer,
   loadOrdersPage,
   loadProductsCatalogWithMeta,
+  loadProductUpdatedAtById,
   loadSettingsWithMeta,
   persistProductsCatalog,
   recordPaymentAudit,

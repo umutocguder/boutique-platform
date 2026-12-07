@@ -41,6 +41,11 @@ export async function renderAdminGateResponse(pathname: string, turnstileSiteKey
   var infoBox = document.getElementById("gate-info");
   var submitBtn = document.getElementById("login-submit");
   var resetSubmitBtn = document.getElementById("reset-submit");
+  var codeForm = document.getElementById("admin-code-form");
+  var codeEl = document.getElementById("login-code");
+  var codeSubmitBtn = document.getElementById("code-submit");
+  var tsMountEl = document.getElementById("ts-mount");
+  var pendingToken = "";
 
   function showError(msg) {
     errorBox.textContent = msg || "";
@@ -85,6 +90,8 @@ export async function renderAdminGateResponse(pathname: string, turnstileSiteKey
     mode = nextMode;
     showError("");
     showInfo("");
+    codeForm.hidden = true;
+    tsMountEl.style.display = "";
     if (mode === "login") {
       loginForm.hidden = false;
       resetForm.hidden = true;
@@ -100,8 +107,26 @@ export async function renderAdminGateResponse(pathname: string, turnstileSiteKey
     }
   }
 
+  // Second factor: the password step returned a pending token and a code was emailed to the recovery address.
+  function showCodeStep(token, msg) {
+    pendingToken = token || "";
+    loginForm.hidden = true;
+    codeForm.hidden = false;
+    codeEl.value = "";
+    tsMountEl.style.display = "none";
+    showError("");
+    showInfo(msg || "");
+    resetWidget();
+  }
+
+  function backToLogin() {
+    pendingToken = "";
+    setMode("login");
+  }
+
   document.getElementById("open-reset-btn").addEventListener("click", function() { setMode("reset"); });
   document.getElementById("back-login-btn").addEventListener("click", function() { setMode("login"); });
+  document.getElementById("back-from-code-btn").addEventListener("click", backToLogin);
 
   loginForm.addEventListener("submit", async function(e) {
     e.preventDefault();
@@ -119,6 +144,10 @@ export async function renderAdminGateResponse(pathname: string, turnstileSiteKey
         })
       });
       var data = await res.json().catch(function() { return {}; });
+      if (res.ok && data.requiresCode) {
+        showCodeStep(data.pendingToken, data.message);
+        return;
+      }
       if (res.ok && data.success) {
         window.location.reload();
         return;
@@ -131,6 +160,59 @@ export async function renderAdminGateResponse(pathname: string, turnstileSiteKey
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = "Giriş Yap";
+    }
+  });
+
+  codeForm.addEventListener("submit", async function(e) {
+    e.preventDefault();
+    showError("");
+    codeSubmitBtn.disabled = true;
+    try {
+      var res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: "verify", pendingToken: pendingToken, code: (codeEl.value || "").trim() })
+      });
+      var data = await res.json().catch(function() { return {}; });
+      if (res.ok && data.success) {
+        window.location.reload();
+        return;
+      }
+      if (data.restart) {
+        backToLogin();
+        showError(data.error || "Lütfen yeniden giriş yapınız.");
+        return;
+      }
+      showError(data.error || "Kod doğrulanamadı.");
+      codeEl.value = "";
+    } catch (_) {
+      showError("Sunucu bağlantı hatası oluştu.");
+    } finally {
+      codeSubmitBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("resend-code-btn").addEventListener("click", async function() {
+    showError("");
+    try {
+      var res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: "resend", pendingToken: pendingToken })
+      });
+      var data = await res.json().catch(function() { return {}; });
+      if (res.ok) {
+        showInfo(data.message || "Yeni kod gönderildi.");
+        return;
+      }
+      if (data.restart) {
+        backToLogin();
+        showError(data.error || "Lütfen yeniden giriş yapınız.");
+        return;
+      }
+      showError(data.error || "Yeni kod gönderilemedi.");
+    } catch (_) {
+      showError("Sunucu bağlantı hatası oluştu.");
     }
   });
 
@@ -238,6 +320,13 @@ export async function renderAdminGateResponse(pathname: string, turnstileSiteKey
       </div>
       <button id="reset-submit" type="submit">Doğrulama Kodu Gönder</button>
       <button id="back-login-btn" class="link-btn" type="button">&larr; Girişe dön</button>
+    </form>
+    <form id="admin-code-form" hidden>
+      <label for="login-code">Miss Betyy e-posta adresine gönderilen 6 haneli kodu girin</label>
+      <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="123456" />
+      <button id="code-submit" type="submit">Doğrula ve Giriş Yap</button>
+      <button id="resend-code-btn" class="link-btn" type="button">Yeni kod iste</button>
+      <button id="back-from-code-btn" class="link-btn" type="button">&larr; Girişe dön</button>
     </form>
     <div id="ts-mount" class="ts-wrap"></div>
   </main>

@@ -18,13 +18,20 @@ import {
   passwordHashNeedsUpgrade,
   randomOtpCode,
   safeEqualHex,
+  signSessionToken,
   verifyPassword,
+  verifySessionToken,
 } from "./crypto.ts";
-import { adminPasswordResetEmail } from "./email-templates.ts";
-import { D1AuthStore } from "./d1-store.ts";
+import { adminLoginCodeEmail, adminPasswordResetEmail } from "./email-templates.ts";
+import { D1AuthStore, type AdminUserRecord } from "./d1-store.ts";
 import { ProductionMailer } from "./mailer.ts";
 import type { Mailer } from "./types.ts";
-import { getEnv, resolveAdminSessionSecret, resolveCustomerMasterSecret } from "../runtime-env.ts";
+import {
+  getEnv,
+  isProductionEnvironment,
+  resolveAdminSessionSecret,
+  resolveCustomerMasterSecret,
+} from "../runtime-env.ts";
 
 const ADMIN_MAX_ATTEMPTS = 5;
 const ADMIN_WINDOW_SECONDS = 15 * 60;
@@ -48,7 +55,19 @@ const ADMIN_RESET_REQUESTED_MESSAGE =
   "Bu e-posta yönetici hesabına aitse, kayıtlı kurtarma adresine 6 haneli kod gönderildi.";
 const ADMIN_RESET_INVALID_CODE_MESSAGE = "Kod geçersiz veya süresi dolmuş. Yeni bir kod isteyiniz.";
 
-export interface AdminResetDeps {
+// Second factor after a correct password. Own purpose, so login codes never match reset codes or customer codes.
+const ADMIN_LOGIN_PURPOSE = "admin_login";
+const ADMIN_LOGIN_OTP_TTL_MS = 10 * 60 * 1000;
+const ADMIN_LOGIN_OTP_MAX_ATTEMPTS = 5;
+const ADMIN_LOGIN_RESEND_COOLDOWN_MS = 60 * 1000;
+// The pending token only names the admin and token version; the emailed code is the real secret.
+const ADMIN_LOGIN_PENDING_TTL_MS = 10 * 60 * 1000;
+const ADMIN_LOGIN_CODE_SENT_MESSAGE = "Miss Betyy e-posta adresine gönderilen 6 haneli kodu girin.";
+const ADMIN_LOGIN_PENDING_EXPIRED_MESSAGE = "Doğrulama oturumu geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapınız.";
+const ADMIN_LOGIN_NO_RECIPIENT_MESSAGE =
+  "Yönetici girişi için kurtarma e-posta adresi (ADMIN_RECOVERY_EMAIL) tanımlı değil; ikinci doğrulama adımı gönderilemiyor.";
+
+export interface AdminCodeDeps {
   // Defaults: the Resend-backed production mailer, the customer OTP master secret, and the wall clock.
   mailer?: Mailer;
   masterSecret?: string;
@@ -67,8 +86,8 @@ function validateAdminNewPassword(password: string): string | null {
   return null;
 }
 
-function adminResetCodeHash(masterSecret: string, email: string, code: string): string {
-  return hmacHex(deriveKey(masterSecret, "otp"), `${email}:${ADMIN_RESET_PURPOSE}:${code}`);
+function adminOtpCodeHash(masterSecret: string, email: string, purpose: string, code: string): string {
+  return hmacHex(deriveKey(masterSecret, "otp"), `${email}:${purpose}:${code}`);
 }
 
 function isThrottled(lockedUntil: number | null, now: number): boolean {
@@ -129,12 +148,11 @@ export async function verifyAdminSessionFromToken(token?: string): Promise<Admin
   }
 }
 
-export async function loginAdminWithPassword(input: {
-  email: unknown;
-  password: unknown;
-  ip: string;
-}): Promise<AdminAuthResult> {
-  const now = Date.now();
+export async function loginAdminWithPassword(
+  input: { email: unknown; password: unknown; ip: string },
+  deps: AdminCodeDeps = {}
+): Promise<AdminAuthResult> {
+  const now = (deps.now ?? Date.now)();
   const store = new D1AuthStore();
   const rawEmail = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const rawPassword = typeof input.password === "string" ? input.password : "";
@@ -230,51 +248,34 @@ export async function loginAdminWithPassword(input: {
       };
     }
 
+    // No recovery address means no second factor. Refused in production; skipped only in local development and tests.
+    const recipient = getEnv("ADMIN_RECOVERY_EMAIL") || getEnv("ALERT_EMAIL");
+    if (!recipient && isProductionEnvironment()) {
+      return { status: 503, body: { success: false, error: ADMIN_LOGIN_NO_RECIPIENT_MESSAGE } };
+    }
+
     if (passwordHashNeedsUpgrade(admin.passwordHash)) {
       // Re-hash a legacy password while the plaintext is available.
       const upgraded = await hashPassword(rawPassword);
       await store.upgradeAdminPasswordHash(admin.id, upgraded.hash, upgraded.salt);
     }
 
-    await Promise.all([
-      store.clearThrottle(ipKey),
-      store.clearThrottle(emailKey),
-      store.updateAdminLastLogin(admin.id),
-      store.writeAudit({
-        event: "ADMIN_LOGIN_SUCCESS",
-        email: admin.email,
-        ip: input.ip,
-        meta: { role: admin.role },
-      }),
-    ]);
+    if (!recipient) {
+      return openAdminSession(store, admin, input.ip, now);
+    }
 
-    const token = await createSignedSessionToken(
-      {
-        role: "admin",
-        sub: admin.id,
-        email: admin.email,
-        tokenVersion: admin.tokenVersion,
-        issuedAt: now,
-        expiresAt: now + DEFAULT_SESSION_DURATION_MS,
-        boutiqueId: "b_misbetyy",
-      },
-      resolveAdminSessionSecret()
-    );
-
-    logger.trackAdminAction("ADMIN_LOGIN_SUCCESS", { ip: input.ip, email: admin.email });
-
+    // Throttles stay in place until the code is accepted, so wrong codes still count toward the lockout.
+    const latest = await store.getLatestOtp(admin.email, ADMIN_LOGIN_PURPOSE);
+    if (!latest || latest.consumedAt || now - latest.createdAt >= ADMIN_LOGIN_RESEND_COOLDOWN_MS) {
+      await sendAdminLoginCode(store, admin, recipient, input.ip, now, deps);
+    }
     return {
       status: 200,
-      sessionToken: token,
-      maxAgeSeconds: Math.floor(DEFAULT_SESSION_DURATION_MS / 1000),
       body: {
         success: true,
-        message: "Yönetici girişi başarıyla doğrulandı.",
-        admin: {
-          email: admin.email,
-          fullName: admin.fullName,
-          role: admin.role,
-        },
+        requiresCode: true,
+        pendingToken: createPendingAdminLogin(admin, now),
+        message: ADMIN_LOGIN_CODE_SENT_MESSAGE,
       },
     };
   } catch (error) {
@@ -284,6 +285,216 @@ export async function loginAdminWithPassword(input: {
       status: 503,
       body: { success: false, error: "Yönetici doğrulama servisi kullanılamıyor." },
     };
+  }
+}
+
+function pendingKey(): string {
+  // Derived from the admin secret; the two-part token format never validates as an admin session (three parts).
+  return deriveKey(resolveAdminSessionSecret(), "session");
+}
+
+function createPendingAdminLogin(admin: AdminUserRecord, now: number): string {
+  return signSessionToken(pendingKey(), { sub: admin.id, v: admin.tokenVersion, iat: now, exp: now + ADMIN_LOGIN_PENDING_TTL_MS });
+}
+
+function lockedResult(lockedUntil: number, now: number): AdminAuthResult {
+  const retryAfterSeconds = Math.max(1, Math.ceil((lockedUntil - now) / 1000));
+  return {
+    status: 429,
+    headers: { "Retry-After": String(retryAfterSeconds) },
+    body: {
+      success: false,
+      error: `Çok fazla hatalı deneme yapıldı. Güvenlik nedeniyle erişim kilitlendi. Lütfen ${retryAfterSeconds} saniye sonra tekrar deneyiniz.`,
+    },
+  };
+}
+
+async function activeLockUntil(store: D1AuthStore, ip: string, email: string): Promise<number> {
+  const [ipThrottle, emailThrottle] = await Promise.all([
+    store.getThrottle(`admin:login:ip:${ip}`),
+    store.getThrottle(`admin:login:email:${email}`),
+  ]);
+  return Math.max(ipThrottle?.lockedUntil ?? 0, emailThrottle?.lockedUntil ?? 0);
+}
+
+// Returns the admin only when the pending token is genuine, unexpired and still matches the current token version.
+async function loadPendingAdmin(store: D1AuthStore, pendingToken: unknown, now: number): Promise<AdminUserRecord | null> {
+  const claims = typeof pendingToken === "string" ? verifySessionToken(pendingKey(), pendingToken, now) : null;
+  if (!claims) return null;
+  const admin = await store.findAdminById(claims.sub);
+  if (!admin || !admin.isActive || admin.tokenVersion !== claims.v) return null;
+  return admin;
+}
+
+async function sendAdminLoginCode(
+  store: D1AuthStore,
+  admin: AdminUserRecord,
+  recipient: string,
+  ip: string,
+  now: number,
+  deps: AdminCodeDeps
+): Promise<void> {
+  const code = randomOtpCode();
+  const masterSecret = deps.masterSecret ?? resolveCustomerMasterSecret();
+  await store.createOtp({
+    email: admin.email,
+    purpose: ADMIN_LOGIN_PURPOSE,
+    codeHash: adminOtpCodeHash(masterSecret, admin.email, ADMIN_LOGIN_PURPOSE, code),
+    expiresAt: now + ADMIN_LOGIN_OTP_TTL_MS,
+  });
+  await (deps.mailer ?? new ProductionMailer()).send(
+    adminLoginCodeEmail(recipient, code, Math.round(ADMIN_LOGIN_OTP_TTL_MS / 60000))
+  );
+  await store.writeAudit({ event: "ADMIN_LOGIN_CODE_SENT", email: admin.email, ip });
+}
+
+// Only reached after the second factor (or the local-only skip), so this is the single place a session is minted on login.
+async function openAdminSession(
+  store: D1AuthStore,
+  admin: AdminUserRecord,
+  ip: string,
+  now: number
+): Promise<AdminAuthResult> {
+  await Promise.all([
+    store.clearThrottle(`admin:login:ip:${ip}`),
+    store.clearThrottle(`admin:login:email:${admin.email}`),
+    store.updateAdminLastLogin(admin.id),
+    store.writeAudit({
+      event: "ADMIN_LOGIN_SUCCESS",
+      email: admin.email,
+      ip,
+      meta: { role: admin.role },
+    }),
+  ]);
+
+  const token = await createSignedSessionToken(
+    {
+      role: "admin",
+      sub: admin.id,
+      email: admin.email,
+      tokenVersion: admin.tokenVersion,
+      issuedAt: now,
+      expiresAt: now + DEFAULT_SESSION_DURATION_MS,
+      boutiqueId: "b_misbetyy",
+    },
+    resolveAdminSessionSecret()
+  );
+
+  logger.trackAdminAction("ADMIN_LOGIN_SUCCESS", { ip, email: admin.email });
+
+  return {
+    status: 200,
+    sessionToken: token,
+    maxAgeSeconds: Math.floor(DEFAULT_SESSION_DURATION_MS / 1000),
+    body: {
+      success: true,
+      message: "Yönetici girişi başarıyla doğrulandı.",
+      admin: {
+        email: admin.email,
+        fullName: admin.fullName,
+        role: admin.role,
+      },
+    },
+  };
+}
+
+// Step 2 of the admin login: the pending token from step 1 plus the emailed code opens the session.
+export async function completeAdminLogin(
+  input: { pendingToken: unknown; code: unknown; ip: string },
+  deps: AdminCodeDeps = {}
+): Promise<AdminAuthResult> {
+  const now = (deps.now ?? Date.now)();
+  const store = new D1AuthStore();
+  try {
+    const admin = await loadPendingAdmin(store, input.pendingToken, now);
+    if (!admin) {
+      return { status: 401, body: { success: false, restart: true, error: ADMIN_LOGIN_PENDING_EXPIRED_MESSAGE } };
+    }
+
+    const lockedUntil = await activeLockUntil(store, input.ip, admin.email);
+    if (lockedUntil > now) return lockedResult(lockedUntil, now);
+
+    const masterSecret = deps.masterSecret ?? resolveCustomerMasterSecret();
+    const code = typeof input.code === "string" ? input.code.trim() : "";
+    let codeValid = false;
+    const otp = /^\d{6}$/.test(code) ? await store.getLatestOtp(admin.email, ADMIN_LOGIN_PURPOSE) : null;
+    if (otp && !otp.consumedAt && otp.expiresAt > now) {
+      const attempts = await store.bumpOtpAttempts(otp.id);
+      if (attempts > ADMIN_LOGIN_OTP_MAX_ATTEMPTS) {
+        await store.consumeOtp(otp.id);
+      } else if (safeEqualHex(otp.codeHash, adminOtpCodeHash(masterSecret, admin.email, ADMIN_LOGIN_PURPOSE, code))) {
+        codeValid = await store.consumeOtp(otp.id);
+      }
+    }
+
+    if (!codeValid) {
+      const [ipState, emailState] = await Promise.all([
+        store.registerFailure(`admin:login:ip:${input.ip}`, ADMIN_MAX_ATTEMPTS * 2, ADMIN_WINDOW_SECONDS, ADMIN_LOCK_SECONDS),
+        store.registerFailure(`admin:login:email:${admin.email}`, ADMIN_MAX_ATTEMPTS, ADMIN_WINDOW_SECONDS, ADMIN_LOCK_SECONDS),
+      ]);
+      await store.writeAudit({
+        event: "ADMIN_LOGIN_CODE_FAILED",
+        email: admin.email,
+        ip: input.ip,
+        meta: { remainingAttempts: Math.max(0, ADMIN_MAX_ATTEMPTS - emailState.failures) },
+      });
+      logger.trackAdminAction("ADMIN_LOGIN_CODE_FAILED", { ip: input.ip, email: admin.email });
+
+      const maxLockedUntil = Math.max(ipState.lockedUntil ?? 0, emailState.lockedUntil ?? 0);
+      if (maxLockedUntil > now) return lockedResult(maxLockedUntil, now);
+      return {
+        status: 401,
+        body: {
+          success: false,
+          error: `Kod geçersiz veya süresi dolmuş! Kalan deneme hakkı: ${Math.max(0, ADMIN_MAX_ATTEMPTS - emailState.failures)}`,
+        },
+      };
+    }
+
+    return await openAdminSession(store, admin, input.ip, now);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Yönetici doğrulama servisi kullanılamıyor.";
+    logger.error("ADMIN_AUTH_ERROR", { error: message, ip: input.ip });
+    return { status: 503, body: { success: false, error: "Yönetici doğrulama servisi kullanılamıyor." } };
+  }
+}
+
+// Sends a fresh login code to the recovery address. Refused while a code sent within the cooldown is still open.
+export async function resendAdminLoginCode(
+  input: { pendingToken: unknown; ip: string },
+  deps: AdminCodeDeps = {}
+): Promise<AdminAuthResult> {
+  const now = (deps.now ?? Date.now)();
+  const store = new D1AuthStore();
+  try {
+    const admin = await loadPendingAdmin(store, input.pendingToken, now);
+    if (!admin) {
+      return { status: 401, body: { success: false, restart: true, error: ADMIN_LOGIN_PENDING_EXPIRED_MESSAGE } };
+    }
+
+    // Locked means no more codes either, otherwise resend would reset the attempt budget of the current lockout.
+    const lockedUntil = await activeLockUntil(store, input.ip, admin.email);
+    if (lockedUntil > now) return lockedResult(lockedUntil, now);
+
+    const recipient = getEnv("ADMIN_RECOVERY_EMAIL") || getEnv("ALERT_EMAIL");
+    if (!recipient) return { status: 503, body: { success: false, error: ADMIN_LOGIN_NO_RECIPIENT_MESSAGE } };
+
+    const latest = await store.getLatestOtp(admin.email, ADMIN_LOGIN_PURPOSE);
+    if (latest && !latest.consumedAt && now - latest.createdAt < ADMIN_LOGIN_RESEND_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.ceil((ADMIN_LOGIN_RESEND_COOLDOWN_MS - (now - latest.createdAt)) / 1000);
+      return {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSeconds) },
+        body: { success: false, error: "Yeni kod istemeden önce bir dakika bekleyiniz." },
+      };
+    }
+
+    await sendAdminLoginCode(store, admin, recipient, input.ip, now, deps);
+    return { status: 200, body: { success: true, message: ADMIN_LOGIN_CODE_SENT_MESSAGE } };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Yönetici doğrulama servisi kullanılamıyor.";
+    logger.error("ADMIN_AUTH_ERROR", { error: message, ip: input.ip });
+    return { status: 503, body: { success: false, error: "Yönetici doğrulama servisi kullanılamıyor." } };
   }
 }
 
@@ -421,7 +632,7 @@ export async function changeAdminPassword(input: {
 // Step 1 of the admin password reset. Always answers with the same generic message, so it never reveals whether the admin exists.
 export async function requestAdminPasswordReset(
   input: { email: unknown; ip: string },
-  deps: AdminResetDeps = {}
+  deps: AdminCodeDeps = {}
 ): Promise<AdminAuthResult> {
   const generic: AdminAuthResult = { status: 200, body: { success: true, message: ADMIN_RESET_REQUESTED_MESSAGE } };
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
@@ -465,7 +676,7 @@ export async function requestAdminPasswordReset(
     await store.createOtp({
       email,
       purpose: ADMIN_RESET_PURPOSE,
-      codeHash: adminResetCodeHash(masterSecret, email, code),
+      codeHash: adminOtpCodeHash(masterSecret, email, ADMIN_RESET_PURPOSE, code),
       expiresAt: now + ADMIN_RESET_OTP_TTL_MS,
     });
     await (deps.mailer ?? new ProductionMailer()).send(
@@ -484,7 +695,7 @@ export async function requestAdminPasswordReset(
 // Step 2 of the admin password reset: checks the emailed code, then sets the new password.
 export async function confirmAdminPasswordReset(
   input: { email: unknown; code: unknown; newPassword: unknown; ip: string },
-  deps: AdminResetDeps = {}
+  deps: AdminCodeDeps = {}
 ): Promise<AdminAuthResult> {
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const newPassword = typeof input.newPassword === "string" ? input.newPassword : "";
@@ -536,7 +747,7 @@ export async function confirmAdminPasswordReset(
       const attempts = await store.bumpOtpAttempts(otp.id);
       if (attempts > ADMIN_RESET_OTP_MAX_ATTEMPTS) {
         await store.consumeOtp(otp.id);
-      } else if (safeEqualHex(otp.codeHash, adminResetCodeHash(masterSecret, email, code))) {
+      } else if (safeEqualHex(otp.codeHash, adminOtpCodeHash(masterSecret, email, ADMIN_RESET_PURPOSE, code))) {
         codeValid = await store.consumeOtp(otp.id);
       }
     }

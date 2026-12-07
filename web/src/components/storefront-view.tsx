@@ -35,8 +35,8 @@ import {
   Package
 } from "lucide-react";
 import Link from "next/link";
-import { 
-  getBoutiqueSettings, 
+import {
+  getBoutiqueSettings,
   getBoutiqueSettingsAsync,
   getStoreProducts, 
   getStoreProductsAsync,
@@ -56,6 +56,8 @@ import { useCart } from "@/context/cart-context";
 import { useCustomerAuth } from "@/context/customer-auth-context";
 import CartDrawer from "@/components/cart-drawer";
 import { isValidShopierUrl } from "@/lib/security";
+import { productIdFromPathname, productPathFor } from "@/lib/product-seo";
+import { toOptimizedImageUrl } from "@/lib/image-url";
 
 const SORT_OPTIONS = [
   { id: "recommended", label: "Önerilen Sıralama" },
@@ -107,11 +109,50 @@ export default function StorefrontView() {
   const [selectedSort, setSelectedSort] = useState<string>("recommended");
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
+  // The open product lives in the URL (/urun/<id>), so it is shareable and back/forward aware.
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === selectedProductId) ?? null,
+    [products, selectedProductId]
+  );
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [selectedColor, setSelectedColor] = useState<string>("");
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState<boolean>(false);
+
+  // Deep links (/urun/<id>) and back/forward navigation drive the modal from the URL.
+  useEffect(() => {
+    setSelectedProductId(productIdFromPathname(window.location.pathname));
+    const handlePopState = () => setSelectedProductId(productIdFromPathname(window.location.pathname));
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  // Deep links skip handleOpenQuickView, so seed the same defaults once the product is known.
+  useEffect(() => {
+    if (!selectedProduct) return;
+    setActiveImageIndex(0);
+    setSelectedColor(getProductAllColors(selectedProduct)[0] ?? "");
+    setSelectedSize("");
+  }, [selectedProduct?.id]);
+
+  const openProductModal = (productId: string) => {
+    setSelectedProductId(productId);
+    if (productIdFromPathname(window.location.pathname) !== productId) {
+      // Keep Next's router state on the entry; only add our marker so close knows it can go back.
+      window.history.pushState({ ...window.history.state, productModal: true }, "", productPathFor(productId));
+    }
+  };
+
+  const closeProductModal = () => {
+    setSelectedProductId(null);
+    if (productIdFromPathname(window.location.pathname) === null) return;
+    if (window.history.state?.productModal) {
+      window.history.back();
+    } else {
+      window.history.replaceState(window.history.state, "", "/");
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -169,7 +210,7 @@ export default function StorefrontView() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsFilterDrawerOpen(false);
-        setSelectedProduct(null);
+        closeProductModal();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -298,7 +339,7 @@ export default function StorefrontView() {
   };
 
   const handleOpenQuickView = (product: StoreProduct) => {
-    setSelectedProduct(product);
+    openProductModal(product.id);
     setActiveImageIndex(0);
     const colors = getProductAllColors(product);
     const initialColor = colors.length > 0 ? colors[0] : "";
@@ -621,8 +662,13 @@ export default function StorefrontView() {
           {/* Main Seasonal Big Banner */}
           <div className="relative rounded-xl overflow-hidden bg-stone-900 h-64 sm:h-80 shadow-md">
             <img
-              src={settings.heroBanner?.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg"}
+              src={toOptimizedImageUrl(settings.heroBanner?.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg")}
               alt={settings.heroBanner?.title || "Yeni Sezon"}
+              width={1600}
+              height={900}
+              fetchPriority="high"
+              loading="eager"
+              decoding="async"
               className="w-full h-full object-cover object-center opacity-85 hover:scale-102 transition-transform duration-700"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/40 to-transparent p-6 sm:p-12 flex flex-col justify-center text-white">
@@ -662,8 +708,12 @@ export default function StorefrontView() {
                 className="group relative rounded-xl overflow-hidden cursor-pointer shadow-xs border border-stone-200 bg-stone-900 h-48 sm:h-56"
               >
                 <img
-                  src={banner.imageUrl}
+                  src={toOptimizedImageUrl(banner.imageUrl)}
                   alt={banner.title}
+                  width={800}
+                  height={450}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent p-4 flex flex-col justify-end text-white">
@@ -853,9 +903,12 @@ export default function StorefrontView() {
                   {/* Image Container with Badges */}
                   <div className="relative aspect-[3/4] bg-stone-100 overflow-hidden cursor-pointer">
                     <img
-                      src={product.imageUrl || "/products/uclu-takim.jpg"}
+                      src={toOptimizedImageUrl(product.imageUrl || "/products/uclu-takim.jpg")}
                       alt={product.title}
+                      width={600}
+                      height={800}
                       loading="lazy"
+                      decoding="async"
                       className={`w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ${
                         product.inStock === false ? "opacity-60 grayscale-[35%]" : ""
                       }`}
@@ -1074,7 +1127,7 @@ export default function StorefrontView() {
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => setSelectedProduct(null)}
+          onClick={closeProductModal}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
         >
           <div 
@@ -1084,7 +1137,7 @@ export default function StorefrontView() {
             <button
               type="button"
               aria-label="Kapat"
-              onClick={() => setSelectedProduct(null)}
+              onClick={closeProductModal}
               className="absolute right-3 top-3 z-10 bg-white/90 hover:bg-white text-stone-700 p-2 rounded-full border border-stone-200 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -1098,8 +1151,12 @@ export default function StorefrontView() {
                 <div className="md:w-1/2 flex flex-col bg-stone-100">
                   <div className="aspect-[3/4] md:aspect-auto md:h-full relative overflow-hidden flex-1 min-h-[240px] sm:min-h-[320px]">
                     <img
-                      src={activeImg}
+                      src={toOptimizedImageUrl(activeImg)}
                       alt={selectedProduct.title}
+                      width={600}
+                      height={800}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover transition-opacity duration-300"
                     />
                     {selectedProduct.freeShipping === true && selectedProduct.inStock !== false && (
@@ -1157,8 +1214,12 @@ export default function StorefrontView() {
                           }`}
                         >
                           <img
-                            src={thumbUrl}
+                            src={toOptimizedImageUrl(thumbUrl)}
                             alt=""
+                            width={96}
+                            height={112}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover"
                           />
                         </button>
@@ -1350,7 +1411,7 @@ export default function StorefrontView() {
                           const chosenSize = selectedSize || "Standart";
                           const chosenColor = selectedColor || selectedProduct.colors?.[0] || "Standart";
                           addItem(selectedProduct, chosenSize, chosenColor, 1);
-                          setSelectedProduct(null);
+                          closeProductModal();
                         }}
                         disabled={isProductUnavailable || !isSizeChosen || isStockZero}
                         className={`w-full py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-all ${

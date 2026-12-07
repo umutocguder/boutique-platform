@@ -28,6 +28,7 @@ import {
 import { useCart } from "@/context/cart-context";
 import { useCustomerAuth } from "@/context/customer-auth-context";
 import { sanitizeInput } from "@/lib/security";
+import { toOptimizedImageUrl } from "@/lib/image-url";
 import ThreeDSecureModal from "@/components/three-d-secure-modal";
 import { PaytrCheckoutModal } from "@/components/paytr-checkout-modal";
 import LegalModal, { LegalModalType } from "@/components/legal-modal";
@@ -941,8 +942,12 @@ function CheckoutContent() {
                   <div key={item.id} className="flex items-center gap-3 text-xs">
                     {item.imageUrl ? (
                       <img
-                        src={item.imageUrl}
+                        src={toOptimizedImageUrl(item.imageUrl)}
                         alt={item.title}
+                        width={48}
+                        height={56}
+                        loading="lazy"
+                        decoding="async"
                         className="w-12 h-14 object-cover rounded-lg border border-stone-100 shrink-0"
                       />
                     ) : (

@@ -10,7 +10,9 @@ import { isCrossOriginCookieMutation, isCrossOriginMutation } from "../../src/li
 import { applySecurityHeaders } from "../../src/lib/security-headers.ts";
 import { renderAdminGateResponse } from "./admin-gate.ts";
 import cspHashes from "./csp-hashes.json";
+import { handleProductPageRequest, handleSitemapRequest } from "./seo-routes.ts";
 import { NextRequest } from "./next-server-shim.ts";
+import { productIdFromPathname } from "../../src/lib/product-seo.ts";
 import * as adminAuthRoute from "../../src/app/api/admin/auth/route.ts";
 import * as adminAuthResetRoute from "../../src/app/api/admin/auth/reset/route.ts";
 import * as adminPaymentReconciliationRoute from "../../src/app/api/admin/payment-reconciliation/route.ts";
@@ -138,6 +140,19 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
         }),
         pathname
       );
+    }
+  }
+
+  // Product pages and the sitemap are rendered per request from D1, so they run before the static assets.
+  if (request.method === "GET" || request.method === "HEAD") {
+    const routeTable = (cspHashes as { default?: string[]; routes?: Record<string, string[]> }).routes || {};
+    if (pathname === "/sitemap.xml") {
+      return applySecurityHeaders(await handleSitemapRequest(request), pathname);
+    }
+    if (productIdFromPathname(url.pathname) !== null) {
+      const shellHashes = routeTable["/"] || (cspHashes as { default?: string[] }).default;
+      const productResp = await handleProductPageRequest(request, env.ASSETS);
+      return applySecurityHeaders(productResp, pathname, shellHashes);
     }
   }
 

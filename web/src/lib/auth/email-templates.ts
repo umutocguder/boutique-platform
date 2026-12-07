@@ -95,6 +95,16 @@ export function adminPasswordResetEmail(to: string, code: string, ttlMinutes: nu
   return { to, subject, text, html };
 }
 
+export function adminLoginCodeEmail(to: string, code: string, ttlMinutes: number): MailMessage {
+  const subject = `${BRAND} yönetici paneli giriş doğrulama kodu`;
+  const text = `Miss Betyy yönetici paneli giriş doğrulama kodunuz: ${code}\nBu kod ${ttlMinutes} dakika geçerlidir.\n\nBu girişi siz yapmadıysanız yönetici parolanızı hemen değiştirin ve bu kodu kimseyle paylaşmayın.\n\n${BRAND}`;
+  const html = layout(
+    "Yönetici paneli giriş doğrulaması",
+    `<p style="font-size:14px;line-height:1.6">Miss Betyy yönetici paneline giriş için aşağıdaki kodu girin.</p>${codeBlock(code)}<p style="font-size:12px;color:#78716c">Kod ${ttlMinutes} dakika geçerlidir. Bu girişi siz yapmadıysanız parolanızı hemen değiştirin ve kodu kimseyle paylaşmayın.</p>`
+  );
+  return { to, subject, text, html };
+}
+
 export function accountExistsEmail(to: string): MailMessage {
   const subject = `${BRAND} hesabınız zaten mevcut`;
   const text = `Bu e-posta adresiyle ${BRAND} üzerinde zaten bir hesap bulunuyor. Giriş yapabilir veya "Şifremi Unuttum" ile şifrenizi yenileyebilirsiniz.\n\nBu işlemi siz yapmadıysanız bu e-postayı yok sayabilirsiniz.`;

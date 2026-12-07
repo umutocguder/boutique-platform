@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Gizlilik ve Güvenlik Politikası | Miss Betyy Butik",
-  description: "Miss Betyy Butik 256-bit SSL güvenlik kalkanı, PCI-DSS uyumluluğu, PayTR güvenli ödeme ve veri koruma standartları.",
+  description: "Miss Betyy Butik şifreli bağlantı, PayTR güvenli ödeme altyapısı ve kişisel veri koruma önlemleri.",
 };
 
 export default function GizlilikVeGuvenlikPolitikasiPage() {
@@ -31,7 +31,7 @@ export default function GizlilikVeGuvenlikPolitikasiPage() {
             sunucularımızda <strong>asla saklanmaz, kaydedilmez ve sistem yöneticileri dahil hiç kimse tarafından görülemez</strong>.
           </p>
           <p>
-            Tüm kart işlemleri, Türkiye Cumhuriyet Merkez Bankası (TCMB) ve BDDK lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) sistemleri üzerinden
+            Tüm kart işlemleri, <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) altyapısı üzerinden
             256-bit SSL şifrelemeli tüneller aracılığıyla doğrudan ilgili bankanın güvenli 3D Secure onay ekranına iletilir.
           </p>
         </div>
@@ -52,16 +52,18 @@ export default function GizlilikVeGuvenlikPolitikasiPage() {
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">3. KULLANICI BİLGİLERİNİN KORUNMASI</h2>
         <p>
           Sipariş oluştururken veya hesap açarken paylaştığınız kişisel verileriniz, yalnızca siparişlerinizin teslimatı, faturalandırılması ve yasal
-          gerekliliklerin yerine getirilmesi amacıyla kullanılır. Bilgileriniz yasal zorunluluklar (mahkeme, savcılık vb. resmi merciler) haricinde
-          kesinlikle üçüncü şahıs veya kurumlarla ticari amaçla paylaşılmaz, satılmaz.
+          gerekliliklerin yerine getirilmesi amacıyla kullanılır. Bilgileriniz ticari amaçla satılmaz. Hizmetin yerine getirilmesi için gerekli olduğu ölçüde
+          ödeme, kargo, e-posta ve barındırma hizmet sağlayıcılarıyla ve yasal zorunluluk halinde yetkili kamu kurumlarıyla paylaşılır. Ayrıntılar
+          KVKK Aydınlatma Metni&apos;nde yer almaktadır.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">4. HESAP GÜVENLİĞİ VE BRUTE-FORCE KORUMASI</h2>
         <p>
-          Müşteri ve yönetici hesaplarının güvenliği için endüstri standardı PBKDF2 tuzlama (salt) ve HMAC-SHA256 kriptografik şifreleme uygulanmaktadır.
-          Arka arkaya 5 hatalı şifre denemesinde hesap ve IP adresi 15 dakika süreyle otomatik olarak kilitlenir ve brute-force saldırılarına karşı korunur.
+          Şifreler PBKDF2 ile tuzlanarak saklanır; yönetici oturum belirteçleri HMAC-SHA256 ile imzalanır.
+          Bir hesapta arka arkaya 5 hatalı şifre denemesinden sonra hesap geçici olarak kilitlenir; kilit süresi her ek hatada artar ve 15 dakikayı geçmez.
+          IP adresi bazında da deneme sınırı uygulanarak brute-force saldırılarına karşı korunma sağlanır.
         </p>
       </section>
 

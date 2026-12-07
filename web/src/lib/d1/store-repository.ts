@@ -514,6 +514,16 @@ export async function loadCurrentProductsCatalog(): Promise<StoreProduct[]> {
   return products;
 }
 
+// Product updated_at by id, for sitemap lastmod (StoreProduct does not carry it).
+export async function loadProductUpdatedAtById(): Promise<Map<string, string>> {
+  const db = await getD1Database();
+  const res = await db
+    .prepare("SELECT id, updated_at FROM products WHERE boutique_id = ?")
+    .bind(DEFAULT_BOUTIQUE_ID)
+    .all<{ id: string; updated_at: string }>();
+  return new Map((res.results || []).map((row) => [row.id, row.updated_at]));
+}
+
 export async function persistProductsCatalog(
   products: StoreProduct[],
   customized = true

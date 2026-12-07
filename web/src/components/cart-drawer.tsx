@@ -8,8 +8,9 @@
 
 import React from "react";
 import Link from "next/link";
-import { 
-  X, 
+import { toOptimizedImageUrl } from "@/lib/image-url";
+import {
+  X,
   ShoppingBag, 
   Plus, 
   Minus, 
@@ -144,8 +145,12 @@ export default function CartDrawer({
                   <div className="w-16 h-20 bg-stone-100 rounded-xl shrink-0 flex items-center justify-center text-stone-400 relative overflow-hidden border border-stone-200">
                     {item.imageUrl ? (
                       <img
-                        src={item.imageUrl}
+                        src={toOptimizedImageUrl(item.imageUrl)}
                         alt={item.title}
+                        width={64}
+                        height={80}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     ) : (
