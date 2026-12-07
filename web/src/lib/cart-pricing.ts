@@ -6,7 +6,7 @@
 
 // Shared by the server price check and the client cart so both show the same shipping and totals.
 export const FREE_SHIPPING_THRESHOLD = 1000;
-export const STANDARD_SHIPPING_FEE = 75;
+export const STANDARD_SHIPPING_FEE = 125;
 
 export interface OrderTotals {
   discountedSubtotal: number;
@@ -19,11 +19,16 @@ export function calculateOrderTotals(
   subtotal: number,
   discountAmount = 0,
   freeShippingThreshold = FREE_SHIPPING_THRESHOLD,
-  forceFreeShipping = false
+  forceFreeShipping = false,
+  shippingFeeRate = STANDARD_SHIPPING_FEE
 ): OrderTotals {
   const discountedSubtotal = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100);
   const isFreeShipping = forceFreeShipping || discountedSubtotal >= freeShippingThreshold;
-  const shippingFee = isFreeShipping ? 0 : STANDARD_SHIPPING_FEE;
+  const resolvedFee =
+    Number.isFinite(shippingFeeRate) && shippingFeeRate >= 0
+      ? Math.round(shippingFeeRate * 100) / 100
+      : STANDARD_SHIPPING_FEE;
+  const shippingFee = isFreeShipping ? 0 : resolvedFee;
   const totalAmount = Math.round((discountedSubtotal + shippingFee) * 100) / 100;
   return { discountedSubtotal, shippingFee, totalAmount, isFreeShipping };
 }

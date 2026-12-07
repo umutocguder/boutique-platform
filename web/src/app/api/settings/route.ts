@@ -66,6 +66,19 @@ export async function POST(req: NextRequest) {
         );
       }
     }
+    if (s.shippingFee !== undefined) {
+      if (
+        typeof s.shippingFee !== "number" ||
+        !Number.isFinite(s.shippingFee) ||
+        s.shippingFee < 0 ||
+        s.shippingFee > 100_000
+      ) {
+        return NextResponse.json(
+          { error: "Standart kargo ücreti 0 ile 100.000 TL arasında geçerli bir sayı olmalıdır." },
+          { status: 400 }
+        );
+      }
+    }
     if (s.heroBanner?.imageUrl && !isSafeImageUrl(s.heroBanner.imageUrl)) {
       return NextResponse.json({ error: "Ana banner görsel adresi geçersiz." }, { status: 400 });
     }

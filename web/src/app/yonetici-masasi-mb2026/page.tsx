@@ -728,10 +728,16 @@ export default function AdminPage() {
         Number.isFinite(thresholdNum) && thresholdNum >= 0
           ? Math.round(thresholdNum)
           : DEFAULT_BOUTIQUE_SETTINGS.freeShippingThreshold;
+      const feeNum = Number(source.shippingFee);
+      const safeShippingFee =
+        Number.isFinite(feeNum) && feeNum >= 0
+          ? Math.round(feeNum * 100) / 100
+          : DEFAULT_BOUTIQUE_SETTINGS.shippingFee;
 
       const sanitized: BoutiqueSettings = {
         ...source,
         freeShippingThreshold: safeFreeShippingThreshold,
+        shippingFee: safeShippingFee,
         name: sanitizeInput(source.name || ""),
         tagline: sanitizeInput(source.tagline || ""),
         description: sanitizeInput(source.description || ""),
@@ -777,7 +783,8 @@ export default function AdminPage() {
       setSettings(sanitized);
       logger.trackAdminAction("ADMIN_SAVE_SETTINGS", {
         name: sanitized.name,
-        freeShippingThreshold: sanitized.freeShippingThreshold
+        freeShippingThreshold: sanitized.freeShippingThreshold,
+        shippingFee: sanitized.shippingFee
       });
       showSuccessToast(customToastMsg || "Vitrin ayarları başarıyla kaydedildi!");
     } catch (err: any) {
@@ -914,7 +921,7 @@ export default function AdminPage() {
 
   // 7. Reset Store to Defaults Handler
   const handleResetToDefaults = async () => {
-    if (window.confirm("Dikkat: Bu işlem özel vitrin ayarlarınızı (ücretsiz kargo limiti dahil, 1.500 TL'ye döner) ve ürün kataloğunuzu orijinal fabrika ayarlarına sıfırlar. Devam etmek istiyor musunuz?")) {
+    if (window.confirm("Dikkat: Bu işlem özel vitrin ayarlarınızı (kargo ücreti 125 TL, ücretsiz kargo limiti 1.500 TL'ye döner) ve ürün kataloğunuzu orijinal fabrika ayarlarına sıfırlar. Devam etmek istiyor musunuz?")) {
       try {
         await resetStoreToDefaultsAsync();
         setSettings(getBoutiqueSettings());
@@ -1623,7 +1630,7 @@ export default function AdminPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-4 border-t border-stone-100">
                 <p className="text-[11px] text-stone-500">
-                  <strong>Not:</strong> Buradaki alan yalnızca en üstteki duyuru yazısını değiştirir. Sepette geçerli ücretsiz kargo tutarını hemen alttaki <strong>&ldquo;Ücretsiz Kargo Sepet Alt Limiti&rdquo;</strong> kutusundan belirleyin.
+                  <strong>Not:</strong> Buradaki alan yalnızca en üstteki duyuru yazısını değiştirir. Güncel kargo ücretini ve ücretsiz kargo limitini hemen alttaki <strong>&ldquo;Kargo Fiyatlandırma &amp; Ücretsiz Kargo Ayarları&rdquo;</strong> bölümünden belirleyin.
                 </p>
                 <button
                   type="button"
@@ -1637,72 +1644,120 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Free Shipping Threshold Control */}
+            {/* Shipping Fee & Free Shipping Threshold Control */}
             <div className="bg-white rounded-2xl border border-amber-200/80 p-6 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-100">
                 <div>
                   <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
                     <Truck className="w-4 h-4 text-amber-700" />
-                    <span>Ücretsiz Kargo Sepet Alt Limiti (₺)</span>
+                    <span>Kargo Fiyatlandırma &amp; Ücretsiz Kargo Ayarları (₺)</span>
                     <span className="text-xs bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-mono font-bold">
-                      Sepet & Ödeme Kuralı
+                      Sepet &amp; Ödeme Kuralı
                     </span>
                   </h3>
                   <p className="text-xs text-stone-500 mt-0.5">
-                    Sepet tutarı bu limitin üzerindeyken (ör. 1.500 ₺ veya 5.000 ₺) müşteriye kargo ücreti yansıtılmaz ve sepetteki kalan tutar buna göre hesaplanır.
+                    Kargo firması zam yaptıkça standart kargo ücretini buradan artırabilir, ayrıca hangi sepet tutarından sonra kargonun ücretsiz olacağını belirleyebilirsiniz.
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4 items-end">
-                <div className="md:col-span-4">
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    Ücretsiz Kargo Limiti (TL)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={50}
-                    value={settings.freeShippingThreshold ?? 1500}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      const num = raw === "" ? 0 : Math.max(0, Math.round(Number(raw) || 0));
-                      setSettings({
-                        ...settings,
-                        freeShippingThreshold: num,
-                      });
-                    }}
-                    className="w-full text-sm font-mono font-bold p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
-                    placeholder="5000"
-                  />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
+                {/* Standard Shipping Fee */}
+                <div className="p-4 rounded-xl bg-stone-50/80 border border-stone-200 space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      Standart Kargo Ücreti (₺)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={5}
+                      value={settings.shippingFee ?? 125}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const num = raw === "" ? 0 : Math.max(0, Math.round((Number(raw) || 0) * 100) / 100);
+                        setSettings({
+                          ...settings,
+                          shippingFee: num,
+                        });
+                      }}
+                      className="w-full text-sm font-mono font-bold p-2.5 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                      placeholder="125"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[100, 125, 150, 200].map((feePreset) => (
+                      <button
+                        key={feePreset}
+                        type="button"
+                        onClick={() => setSettings({ ...settings, shippingFee: feePreset })}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          settings.shippingFee === feePreset
+                            ? "bg-stone-900 text-white border-stone-900"
+                            : "bg-white text-stone-700 border-stone-200 hover:bg-stone-100"
+                        }`}
+                      >
+                        {feePreset.toLocaleString("tr-TR")} ₺
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-stone-500">
+                    {(settings.shippingFee ?? 125) === 0
+                      ? "Kargo ücreti 0 ₺ ayarlı (tüm siparişler ücretsiz)."
+                      : `Limit altındaki siparişlerde sepete otomatik ${(settings.shippingFee ?? 125).toLocaleString("tr-TR")} ₺ kargo eklenir.`}
+                  </p>
                 </div>
 
-                <div className="md:col-span-8 flex flex-wrap items-center gap-2">
-                  {[1500, 2500, 3000, 5000].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setSettings({ ...settings, freeShippingThreshold: preset })}
-                      className={`px-3 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                        settings.freeShippingThreshold === preset
-                          ? "bg-amber-600 text-white border-amber-600"
-                          : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
-                      }`}
-                    >
-                      {preset.toLocaleString("tr-TR")} ₺
-                    </button>
-                  ))}
-                  <span className="text-[11px] text-stone-500 ml-1">
+                {/* Free Shipping Threshold */}
+                <div className="p-4 rounded-xl bg-stone-50/80 border border-stone-200 space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      Ücretsiz Kargo Sepet Alt Limiti (₺) — &ldquo;Şu fiyattan sonra ücretsiz&rdquo;
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={50}
+                      value={settings.freeShippingThreshold ?? 1500}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const num = raw === "" ? 0 : Math.max(0, Math.round(Number(raw) || 0));
+                        setSettings({
+                          ...settings,
+                          freeShippingThreshold: num,
+                        });
+                      }}
+                      className="w-full text-sm font-mono font-bold p-2.5 bg-white border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                      placeholder="1500"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[1500, 2500, 3000, 5000].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setSettings({ ...settings, freeShippingThreshold: preset })}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          settings.freeShippingThreshold === preset
+                            ? "bg-amber-600 text-white border-amber-600"
+                            : "bg-white text-stone-700 border-stone-200 hover:bg-stone-100"
+                        }`}
+                      >
+                        {preset.toLocaleString("tr-TR")} ₺
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-stone-500">
                     {(settings.freeShippingThreshold ?? 0) === 0
                       ? "Tüm siparişlerde kargo ücretsiz."
-                      : `${(settings.freeShippingThreshold ?? 1500).toLocaleString("tr-TR")} TL ve üzeri ücretsiz kargo.`}
-                  </span>
+                      : `${(settings.freeShippingThreshold ?? 1500).toLocaleString("tr-TR")} TL ve üzeri siparişlerde kargo 0 ₺ olur.`}
+                  </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-4 border-t border-stone-100">
                 <p className="text-[11px] text-stone-500">
-                  Tekil bir üründe &ldquo;Kargo Ücretsiz&rdquo; işaretliyse o ürün sepet limitinden bağımsız olarak ücretsiz kalır.
+                  Tekil bir üründe &ldquo;Kargo Ücretsiz&rdquo; işaretliyse o ürün tutara bakılmaksızın her zaman ücretsiz kalır.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1710,12 +1765,14 @@ export default function AdminPage() {
                     disabled={isSavingSettings}
                     onClick={() => {
                       const limit = Math.max(0, Math.round(Number(settings.freeShippingThreshold) || 0));
+                      const fee = Math.max(0, Math.round((Number(settings.shippingFee) ?? 125) * 100) / 100);
                       const updatedAnnouncement =
                         limit === 0
                           ? "TÜM TÜRKİYE'YE AYNI GÜN HIZLI KARGO • TÜM SİPARİŞLERDE KARGO BEDAVA!"
                           : `TÜM TÜRKİYE'YE AYNI GÜN HIZLI KARGO • ${limit.toLocaleString("tr-TR")} TL VE ÜZERİ TÜM SİPARİŞLERDE KARGO BEDAVA!`;
                       const nextSettings: BoutiqueSettings = {
                         ...settings,
+                        shippingFee: fee,
                         freeShippingThreshold: limit,
                         announcement: {
                           ...settings.announcement,
@@ -1724,27 +1781,27 @@ export default function AdminPage() {
                       };
                       setSettings(nextSettings);
                       handleSaveSettings(
-                        `Ücretsiz kargo limiti (${limit.toLocaleString("tr-TR")} ₺) ve üst duyuru yazısı kaydedildi!`,
+                        `Kargo ayarları (Ücret: ${fee.toLocaleString("tr-TR")} ₺, Ücretsiz Limit: ${limit.toLocaleString("tr-TR")} ₺) ve duyuru yazısı kaydedildi!`,
                         nextSettings
                       );
                     }}
                     className="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-4 rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Limiti Kaydet & Duyuru Yazısına Yansıt</span>
+                    <span>Kaydet &amp; Duyuru Yazısına Yansıt</span>
                   </button>
                   <button
                     type="button"
                     disabled={isSavingSettings}
                     onClick={() =>
                       handleSaveSettings(
-                        `Ücretsiz kargo sepet alt limiti ${(settings.freeShippingThreshold ?? 1500).toLocaleString("tr-TR")} ₺ olarak kaydedildi!`
+                        `Kargo ayarları kaydedildi! (Kargo Ücreti: ${(settings.shippingFee ?? 125).toLocaleString("tr-TR")} ₺, Ücretsiz Limit: ${(settings.freeShippingThreshold ?? 1500).toLocaleString("tr-TR")} ₺)`
                       )
                     }
                     className="bg-stone-900 hover:bg-stone-800 text-white font-bold py-2 px-4 rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>{isSavingSettings ? "Kaydediliyor..." : "Sadece Limiti Kaydet"}</span>
+                    <span>{isSavingSettings ? "Kaydediliyor..." : "Kargo Ayarlarını Kaydet"}</span>
                   </button>
                 </div>
               </div>

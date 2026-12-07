@@ -8,7 +8,7 @@ import type { CartItem, CouponConfig } from "../types/index.ts";
 import { getEnv } from "./runtime-env.ts";
 import { getProductSizesForColor, getProductSizeStock } from "./store-service.ts";
 import type { StoreProduct } from "./store-service.ts";
-import { calculateOrderTotals, FREE_SHIPPING_THRESHOLD } from "./cart-pricing.ts";
+import { calculateOrderTotals, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from "./cart-pricing.ts";
 
 export { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from "./cart-pricing.ts";
 
@@ -52,6 +52,7 @@ export interface VerifyCartOptions {
   hasPreviousOrders?: boolean;
   couponUsage?: CouponUsage;
   freeShippingThreshold?: number;
+  shippingFee?: number;
 }
 
 const MAX_CART_QUANTITY = 20;
@@ -464,7 +465,8 @@ export function verifyCartPrices(
     computedSubtotal,
     discountAmount,
     options?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD,
-    verifiedItems.length > 0 && allItemsFreeShipping
+    verifiedItems.length > 0 && allItemsFreeShipping,
+    options?.shippingFee ?? STANDARD_SHIPPING_FEE
   );
 
   return {

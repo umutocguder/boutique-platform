@@ -50,6 +50,7 @@ export interface BoutiqueSettings extends Boutique {
   heroBanner?: HeroBannerConfig;
   showcases: ShowcaseBanner[];
   freeShippingThreshold: number;
+  shippingFee: number;
   logoFont?: LogoFontOption;
   coupons?: CouponConfig[];
   returnAgreement?: ReturnAgreementConfig;
@@ -81,6 +82,7 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   paymentMethods: ["256-Bit SSL 3D Secure Ödeme", "WhatsApp Canlı Sipariş"],
   googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya",
   freeShippingThreshold: 1500,
+  shippingFee: 125,
   coupons: [
     {
       code: "BETTY10",
@@ -497,10 +499,21 @@ export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | nul
       ? Math.round(parsedThreshold)
       : DEFAULT_BOUTIQUE_SETTINGS.freeShippingThreshold;
 
+  const parsedShippingFee = Number(saved.shippingFee);
+  const shippingFee =
+    saved.shippingFee !== undefined &&
+    saved.shippingFee !== null &&
+    (saved.shippingFee as unknown) !== "" &&
+    Number.isFinite(parsedShippingFee) &&
+    parsedShippingFee >= 0
+      ? Math.round(parsedShippingFee * 100) / 100
+      : DEFAULT_BOUTIQUE_SETTINGS.shippingFee;
+
   return {
     ...DEFAULT_BOUTIQUE_SETTINGS,
     ...saved,
     freeShippingThreshold,
+    shippingFee,
     announcement: {
       ...DEFAULT_BOUTIQUE_SETTINGS.announcement,
       ...(saved.announcement || {})

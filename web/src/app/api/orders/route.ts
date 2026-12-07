@@ -250,6 +250,7 @@ export async function POST(request: NextRequest) {
       hasPreviousOrders,
       couponUsage,
       freeShippingThreshold: settings.freeShippingThreshold,
+      shippingFee: settings.shippingFee,
     });
 
     if (!cartValidation.valid || !cartValidation.summary) {

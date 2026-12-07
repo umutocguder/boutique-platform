@@ -44,7 +44,7 @@ export default function OnBilgilendirmeFormuPage() {
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">3. TOPLAM FİYAT VE KARGO BİLGİSİ</h2>
         <p>
           Ürünlerin tüm vergiler (KDV) dahil toplam fiyatı, varsa teslimat masrafları sipariş özetinde gösterilir.
-          1.000 TL ve üzeri siparişlerde kargo ücreti SATICI tarafından karşılanır. 1.000 TL altı siparişlerde standart 75 TL kargo bedeli sipariş toplamına eklenir.
+          Mağazada ilan edilen ücretsiz kargo limitinin üzerindeki siparişlerde kargo ücreti SATICI tarafından karşılanır; altındaki siparişlerde sepette gösterilen güncel kargo bedeli (varsayılan 125 TL) sipariş toplamına eklenir.
         </p>
       </section>
 

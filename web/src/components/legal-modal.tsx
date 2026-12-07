@@ -100,8 +100,8 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
 
               <h4 className="font-bold text-stone-900 pt-1">2. ÜRÜN VE TESLİMAT BİLGİSİ</h4>
               <p>
-                Sipariş edilen ürünlerin KDV dahil satış fiyatı sepette onaylanan tutardır. 1.000 TL ve üzeri alışverişlerde kargo ücretsizdir,
-                altında standart 75 TL kargo ücreti eklenir. Siparişler 1-3 iş günü içerisinde anlaşmalı kargoya verilir.
+                Sipariş edilen ürünlerin KDV dahil satış fiyatı sepette onaylanan tutardır. Mağazada ilan edilen ücretsiz kargo limitinin altındaki
+                alışverişlerde sepette gösterilen güncel kargo ücreti (varsayılan 125 TL) eklenir. Siparişler 1-3 iş günü içerisinde anlaşmalı kargoya verilir.
               </p>
 
               <h4 className="font-bold text-stone-900 pt-1">3. CAYMA HAKKI VE İADE USULÜ</h4>

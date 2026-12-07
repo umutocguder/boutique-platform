@@ -30,7 +30,7 @@ import {
   saveBoutiqueSettings,
   insertNewOrderRecord,
 } from "../src/lib/order-store.ts";
-import { findInvalidCouponSettings, verifyCartPrices } from "../src/lib/payment-service.ts";
+import { findInvalidCouponSettings, verifyCartPrices, STANDARD_SHIPPING_FEE } from "../src/lib/payment-service.ts";
 import type { Order } from "../src/types/index.ts";
 
 test("Checkout ticket: signs order number + amount + coupon and rejects tampering or expiry", () => {
@@ -215,7 +215,7 @@ test("Coupon & cart validation: rejects invalid coupons, invalid colors/sizes, a
     { productId: "p1", title: "Trenchcoat", size: "S", color: "Bej", price: 100.555, quantity: 1 },
   ], catalog);
   assert.equal(mixed.valid, true);
-  assert.equal(mixed.summary?.shippingFee, 75);
+  assert.equal(mixed.summary?.shippingFee, STANDARD_SHIPPING_FEE);
 });
 
 test("Pre-hijacking defense: late signup overwrites unverified OTP pending credentials on verification", async () => {

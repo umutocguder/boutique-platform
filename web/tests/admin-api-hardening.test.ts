@@ -31,7 +31,7 @@ import {
 } from "../src/lib/store-service.ts";
 import { isSafeImageUrl } from "../src/lib/security.ts";
 import type { StoreProduct } from "../src/lib/store-service.ts";
-import { verifyCartPrices } from "../src/lib/payment-service.ts";
+import { verifyCartPrices, STANDARD_SHIPPING_FEE } from "../src/lib/payment-service.ts";
 import { isCrossOriginCookieMutation } from "../src/lib/request-origin.ts";
 import { sniffImageMime, storeMediaObject } from "../src/lib/media-store.ts";
 import type { CartItem, Order } from "../src/types/index.ts";
@@ -377,6 +377,56 @@ test("Storefront hero/showcase R2 media URLs and custom free shipping threshold 
     await saveBoutiqueSettings({ ...reloaded.settings, freeShippingThreshold: 0 }, true);
     const reloadedZero = await loadSettingsWithMeta();
     assert.equal(reloadedZero.settings.freeShippingThreshold, 0);
+  } finally {
+    setTestD1Database(null);
+  }
+});
+
+test("Configurable shippingFee defaults to 125 TL, normalizes cleanly, and overrides checkout/D1 pricing", async () => {
+  assert.equal(STANDARD_SHIPPING_FEE, 125);
+  assert.equal(DEFAULT_BOUTIQUE_SETTINGS.shippingFee, 125);
+
+  assert.equal(mergeWithDefaultSettings({ shippingFee: 185 }).shippingFee, 185);
+  assert.equal(mergeWithDefaultSettings({ shippingFee: 0 }).shippingFee, 0);
+  assert.equal(mergeWithDefaultSettings({ shippingFee: -25 }).shippingFee, 125);
+  assert.equal(mergeWithDefaultSettings({ shippingFee: Number.NaN }).shippingFee, 125);
+
+  const catalog = [makeProduct({ price: 800, sizeStocks: undefined })];
+  const cart: CartItem[] = [
+    { id: "p1-M", productId: "p1", title: "Test Elbise", slug: "test-elbise", price: 800, size: "M", color: "", quantity: 1 },
+  ];
+
+  // Default 125 TL shipping when under threshold
+  const defaultVerify = verifyCartPrices(cart, catalog, { freeShippingThreshold: 1500 });
+  assert.equal(defaultVerify.valid, true);
+  assert.equal(defaultVerify.summary?.shippingFee, 125);
+  assert.equal(defaultVerify.summary?.totalAmount, 925);
+
+  // Admin increases shipping fee to 180 TL -> checkout follows 180 TL under threshold, 0 TL at/above threshold
+  const raisedVerify = verifyCartPrices(cart, catalog, {
+    freeShippingThreshold: 1500,
+    shippingFee: 180,
+  });
+  assert.equal(raisedVerify.valid, true);
+  assert.equal(raisedVerify.summary?.shippingFee, 180);
+  assert.equal(raisedVerify.summary?.totalAmount, 980);
+
+  const aboveThreshold = verifyCartPrices(
+    [{ ...cart[0], quantity: 2 }],
+    catalog,
+    { freeShippingThreshold: 1500, shippingFee: 180 }
+  );
+  assert.equal(aboveThreshold.valid, true);
+  assert.equal(aboveThreshold.summary?.shippingFee, 0);
+  assert.equal(aboveThreshold.summary?.totalAmount, 1600);
+
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    await saveBoutiqueSettings({ ...DEFAULT_BOUTIQUE_SETTINGS, shippingFee: 165, freeShippingThreshold: 2500 }, true);
+    const reloaded = await loadSettingsWithMeta();
+    assert.equal(reloaded.settings.shippingFee, 165);
+    assert.equal(reloaded.settings.freeShippingThreshold, 2500);
   } finally {
     setTestD1Database(null);
   }

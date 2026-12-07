@@ -68,7 +68,7 @@ export default function MesafeliSatisSozlesmesiPage() {
           internet sitesinde belirtilen süre zarfında ALICI veya gösterdiği adresteki kişi/kuruluşa anlaşmalı kargo firması aracılığıyla teslim edilir.
         </p>
         <p>
-          1.000 TL ve üzeri alışverişlerde kargo ücretsizdir; altındaki siparişlerde standart kargo bedeli (75 TL) ALICI tarafından sipariş anında ödenir.
+          Mağazada ilan edilen ücretsiz kargo limitinin üzerindeki alışverişlerde kargo ücretsizdir; altındaki siparişlerde sepette gösterilen güncel kargo bedeli (varsayılan 125 TL) ALICI tarafından sipariş anında ödenir.
         </p>
       </section>
 

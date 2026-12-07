@@ -4,6 +4,19 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-07] Yönetilebilir Standart Kargo Ücreti (`125 TL`) & Kargo Fiyatlandırma Paneli (`v1.12.1`)
+- **Neden**: Sabit `75 TL` kargo ücretinin güncel `125 TL` tarifeye çıkarılması ve zam geldikçe yönetim panelinden ücretsiz kargo alt limiti ile birlikte değiştirilebilmesi.
+- **Değişiklikler**:
+  - `web/src/lib/cart-pricing.ts`, `web/src/lib/store-service.ts`, `web/src/lib/payment-service.ts`: `STANDARD_SHIPPING_FEE` ve `DEFAULT_BOUTIQUE_SETTINGS.shippingFee` varsayılanı `125 ₺` yapıldı; `calculateOrderTotals` ve `verifyCartPrices` ayarlanabilir `shippingFee` parametresini destekleyecek şekilde güncellendi ve `mergeWithDefaultSettings` doğrulaması eklendi.
+  - `web/src/app/api/settings/route.ts`, `web/src/app/api/coupons/validate/route.ts`, `web/src/app/api/payment/token/route.ts`, `web/src/app/api/orders/route.ts`: Sunucuda `shippingFee` (`0–100.000 TL`) doğrulaması eklendi ve kupon/token/sipariş tutarı hesapları D1'deki `settings.shippingFee` değeriyle bağlandı.
+  - `web/src/context/cart-context.tsx`: Sepet bağlamı `/api/settings` üzerinden hem `freeShippingThreshold` hem `shippingFee` değerlerini okuyup tazeliyor.
+  - `web/src/app/yonetici-masasi-mb2026/page.tsx`: `Vitrin, Kargo & Duyuru` sekmesindeki kart **"Kargo Fiyatlandırma & Ücretsiz Kargo Ayarları (₺)"** olarak genişletildi; **Standart Kargo Ücreti (₺)** (`100 / 125 / 150 / 200` hazır butonları + serbest değer) ve **Ücretsiz Kargo Sepet Alt Limiti (₺)** yan yana sunuldu.
+  - `web/src/components/legal-modal.tsx`, `web/src/app/sozlesmeler/mesafeli-satis-sozlesmesi/page.tsx`, `web/src/app/sozlesmeler/on-bilgilendirme-formu/page.tsx`: Sözleşme ve bilgi metinlerindeki eski `75 TL / 1.000 TL` ifadeleri güncel mağaza kuralı (`varsayılan 125 TL`) ile uyumlu hale getirildi.
+  - `web/tests/admin-api-hardening.test.ts`, `web/tests/payment.test.ts`, `web/tests/security-hardening-suite.test.ts`: `125 TL` varsayılanı ve özel `shippingFee` senaryoları için testler eklendi/güncellendi.
+- **Doğrulama**: `npm test` (**196/196** geçti), `npx tsc --noEmit`, `buildCloudflarePages.mjs` ve `https://missbetyy.com` canlı doğrulaması tamamlandı.
+
+---
+
 ### [2026-12-04] Canlıya Alma Öncesi Derin Denetim ve Düzeltmeler (`v1.12.0`)
 - **Denetim**: 5 bakış açısıyla yapıldı: auth, ödeme, web güvenliği, KVKK/operasyon ve UX/SEO. Anonim bir saldırganın doğrudan istismar edebileceği kritik bir açık bulunmadı. UX denetiminin puanı 60/100.
 - **Düzeltilenler**:

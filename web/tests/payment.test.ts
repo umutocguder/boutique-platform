@@ -131,7 +131,7 @@ test('PayTR Specification: buildPaytrBasketBase64 includes shipping fee row when
   assert.strictEqual(decoded.length, 2); // 1 product + 1 shipping fee row
   assert.strictEqual(decoded[0][1], "800.00");
   assert.strictEqual(decoded[1][0], "Standart Kargo Ücreti");
-  assert.strictEqual(decoded[1][1], "75.00");
+  assert.strictEqual(decoded[1][1], STANDARD_SHIPPING_FEE.toFixed(2));
 });
 
 test('PayTR Specification: isPaytrConfigured returns false when env vars are missing', () => {

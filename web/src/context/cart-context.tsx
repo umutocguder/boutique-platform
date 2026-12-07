@@ -8,7 +8,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { CartItem, Product } from "@/types";
-import { calculateOrderTotals, FREE_SHIPPING_THRESHOLD } from "@/lib/cart-pricing";
+import { calculateOrderTotals, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from "@/lib/cart-pricing";
 
 interface CartContextType {
   items: CartItem[];
@@ -31,8 +31,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
-  // The server checks the order against settings.freeShippingThreshold, so the cart reads the same value.
+  // The server checks the order against settings.freeShippingThreshold and settings.shippingFee, so the cart reads the same values.
   const [freeShippingThreshold, setFreeShippingThreshold] = useState(FREE_SHIPPING_THRESHOLD);
+  const [shippingFeeRate, setShippingFeeRate] = useState(STANDARD_SHIPPING_FEE);
+
+  const applyShippingSettings = (data: { settings?: { freeShippingThreshold?: unknown; shippingFee?: unknown } } | null) => {
+    const threshold = Number(data?.settings?.freeShippingThreshold);
+    if (Number.isFinite(threshold) && threshold >= 0) {
+      setFreeShippingThreshold(threshold);
+    }
+    const fee = Number(data?.settings?.shippingFee);
+    if (Number.isFinite(fee) && fee >= 0) {
+      setShippingFeeRate(fee);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -40,10 +52,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       fetch("/api/settings", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          const value = Number(data?.settings?.freeShippingThreshold);
-          if (!cancelled && Number.isFinite(value) && value >= 0) {
-            setFreeShippingThreshold(value);
-          }
+          if (!cancelled) applyShippingSettings(data);
         })
         .catch(() => {});
     };
@@ -90,10 +99,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     fetch("/api/settings", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        const value = Number(data?.settings?.freeShippingThreshold);
-        if (!cancelled && Number.isFinite(value) && value >= 0) {
-          setFreeShippingThreshold(value);
-        }
+        if (!cancelled) applyShippingSettings(data);
       })
       .catch(() => {});
     return () => {
@@ -184,7 +190,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const shippingFee =
     items.length === 0
       ? 0
-      : calculateOrderTotals(totalPrice, 0, freeShippingThreshold, allItemsFreeShipping).shippingFee;
+      : calculateOrderTotals(totalPrice, 0, freeShippingThreshold, allItemsFreeShipping, shippingFeeRate).shippingFee;
   const remainingForFreeShipping = allItemsFreeShipping ? 0 : Math.max(0, freeShippingThreshold - totalPrice);
 
   return (

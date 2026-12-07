@@ -128,6 +128,7 @@ export async function POST(request: NextRequest) {
       hasPreviousOrders,
       couponUsage,
       freeShippingThreshold: settings.freeShippingThreshold,
+      shippingFee: settings.shippingFee,
     });
     if (!validation.valid || !validation.summary) {
       return NextResponse.json(

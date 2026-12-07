@@ -72,6 +72,7 @@ export async function POST(req: NextRequest) {
       hasPreviousOrders,
       couponUsage,
       freeShippingThreshold: settings.freeShippingThreshold,
+      shippingFee: settings.shippingFee,
     });
 
     if (!verification.valid || !verification.summary) {
