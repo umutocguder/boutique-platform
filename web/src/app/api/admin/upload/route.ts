@@ -44,6 +44,9 @@ export async function POST(request: NextRequest) {
 
       const { contentType: mime, extension } = resolveAllowedImageMime(file.type);
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.byteLength === 0 || bytes.byteLength > MAX_MEDIA_BYTES) {
+        return NextResponse.json({ success: false, error: SIZE_MESSAGE }, { status: 400 });
+      }
       const stored = await storeMediaObject({ folder, bytes, contentType: mime, extension });
 
       return NextResponse.json({ success: true, ...stored });

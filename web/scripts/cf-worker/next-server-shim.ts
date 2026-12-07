@@ -22,7 +22,11 @@ function parseCookieHeader(cookieHeader: string | null): Map<string, string> {
     if (idx > 0) {
       const k = part.slice(0, idx).trim();
       const v = part.slice(idx + 1).trim();
-      map.set(k, decodeURIComponent(v));
+      try {
+        map.set(k, decodeURIComponent(v));
+      } catch {
+        map.set(k, v);
+      }
     }
   }
   return map;

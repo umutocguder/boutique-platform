@@ -74,10 +74,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           const next = prev.map((item) => {
             const matched = catalogMap.get(item.productId);
             if (!matched) return item;
+            const livePrice =
+              matched.discountPrice && matched.discountPrice > 0 ? matched.discountPrice : matched.price;
             const freeShip = Boolean(matched.freeShipping);
-            if (Boolean(item.freeShipping) !== freeShip) {
+            if (
+              Boolean(item.freeShipping) !== freeShip ||
+              item.price !== livePrice ||
+              item.title !== matched.title
+            ) {
               changed = true;
-              return { ...item, freeShipping: freeShip };
+              return { ...item, title: matched.title, price: livePrice, freeShipping: freeShip };
             }
             return item;
           });
@@ -185,13 +191,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const totalItems = items.reduce((acc, item) => acc + item.quantity, 0);
-  const totalPrice = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const totalPrice = Math.round(items.reduce((acc, item) => acc + item.price * item.quantity, 0) * 100) / 100;
   const allItemsFreeShipping = items.length > 0 && items.every((item) => item.freeShipping === true);
   const shippingFee =
     items.length === 0
       ? 0
       : calculateOrderTotals(totalPrice, 0, freeShippingThreshold, allItemsFreeShipping, shippingFeeRate).shippingFee;
-  const remainingForFreeShipping = allItemsFreeShipping ? 0 : Math.max(0, freeShippingThreshold - totalPrice);
+  const remainingForFreeShipping =
+    allItemsFreeShipping || shippingFeeRate === 0
+      ? 0
+      : Math.max(0, Math.round((freeShippingThreshold - totalPrice) * 100) / 100);
 
   return (
     <CartContext.Provider

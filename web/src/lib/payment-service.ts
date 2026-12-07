@@ -265,9 +265,9 @@ export function buildPaytrBasketBase64(summary: VerifiedCartSummary): string {
       0,
       Math.round((summary.discountedSubtotal ?? summary.subtotal - summary.discountAmount) * 100)
     );
-    const ratio = targetProductKurus / subtotalKurus;
     const itemEntries = summary.items.map((item) => {
-      const scaledUnitKurus = Math.max(0, Math.floor(Math.round(item.unitPrice * 100) * ratio));
+      // Integer floor ensures assigned kurus never exceeds targetProductKurus (remainder stays >= 0).
+      const scaledUnitKurus = Math.max(0, Math.floor((Math.round(item.unitPrice * 100) * targetProductKurus) / subtotalKurus));
       return {
         label: `${item.title} (${item.size}/${item.color})`.slice(0, 100),
         unitKurus: scaledUnitKurus,
@@ -323,7 +323,10 @@ export function verifyCartPrices(
   options?: VerifyCartOptions
 ): { valid: boolean; summary?: VerifiedCartSummary; error?: string } {
   if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
-    return { valid: false, error: "Cart is empty" };
+    return { valid: false, error: "Sepetiniz boş." };
+  }
+  if (cartItems.length > 50) {
+    return { valid: false, error: "Tek seferde en fazla 50 farklı ürün satırı sipariş edilebilir." };
   }
 
   // Only the live catalog prices a cart. Seed products are never used here, so a deleted product is rejected.
@@ -353,14 +356,14 @@ export function verifyCartPrices(
     if (!matchedProduct) {
       return {
         valid: false,
-        error: `Product with ID '${item.productId}' is no longer available in store catalog.`
+        error: `'${item.title || item.productId}' ürünü artık mağaza kataloğunda mevcut değil.`
       };
     }
 
     if (matchedProduct.inStock === false) {
       return {
         valid: false,
-        error: `Product '${matchedProduct.title}' is currently out of stock.`
+        error: `'${matchedProduct.title}' ürünü şu anda stokta tükendi.`
       };
     }
 
@@ -442,7 +445,7 @@ export function verifyCartPrices(
       quantity: qty,
       unitPrice,
       subtotal: itemSubtotal,
-      imageUrl: matchedProduct.imageUrl || item.imageUrl
+      imageUrl: matchedProduct.imageUrl || matchedProduct.images?.[0]
     });
   }
 

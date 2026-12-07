@@ -135,7 +135,7 @@ test("Pricing: a product that is missing from the live catalog is rejected, even
     LIVE_CATALOG
   );
   assert.equal(result.valid, false);
-  assert.match(result.error || "", /no longer available/i);
+  assert.match(result.error || "", /mevcut değil|no longer available/i);
 
   const emptyCatalog = verifyCartPrices([cartLine({ productId: "prod-02" })], []);
   assert.equal(emptyCatalog.valid, false);

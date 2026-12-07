@@ -482,16 +482,16 @@ test('Catalog Customization & Deletion Persistence: Empty catalog does not resur
 
 test('Free Shipping Badge: freeShipping toggle controls badge visibility on product cards and quick view', () => {
   const shouldRenderFreeShippingBadge = (product: { freeShipping?: boolean }): boolean => {
-    return product.freeShipping !== false;
+    return product.freeShipping === true;
   };
 
   // Case 1: Product with freeShipping explicitly true
   assert.strictEqual(shouldRenderFreeShippingBadge({ freeShipping: true }), true, 'Explicit true must show badge');
 
-  // Case 2: Legacy product or undefined freeShipping (backwards compatibility defaults to true)
-  assert.strictEqual(shouldRenderFreeShippingBadge({}), true, 'Undefined freeShipping defaults to true for backwards compatibility');
+  // Case 2: Unset freeShipping does not falsely claim free shipping when checkout charges shipping
+  assert.strictEqual(shouldRenderFreeShippingBadge({}), false, 'Unset freeShipping defaults to false to match cart/server');
 
-  // Case 3: Product with freeShipping explicitly set to false (user unchecked it)
+  // Case 3: Product with freeShipping explicitly set to false
   assert.strictEqual(shouldRenderFreeShippingBadge({ freeShipping: false }), false, 'Explicit false must suppress badge');
 });
 

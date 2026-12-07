@@ -134,8 +134,10 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Geçersiz sipariş verisi." }, { status: 400 });
+    }
     const {
-      boutiqueId,
       customerName,
       customerEmail,
       customerPhone,
@@ -153,14 +155,16 @@ export async function POST(request: NextRequest) {
       items,
     } = body;
 
-    if (!customerName || !customerPhone || !shippingAddress || !items || items.length === 0) {
+    const cleanName = typeof customerName === "string" ? customerName.trim() : "";
+    const cleanPhone = typeof customerPhone === "string" ? customerPhone.trim() : "";
+    const cleanAddress = typeof shippingAddress === "string" ? shippingAddress.trim() : "";
+    if (!cleanName || !cleanPhone || !cleanAddress || !Array.isArray(items) || items.length === 0 || items.length > 50) {
       return NextResponse.json(
         { error: "Lütfen zorunlu alanları (Ad Soyad, Telefon, Adres, Ürünler) eksiksiz doldurunuz." },
         { status: 400 }
       );
     }
 
-    const cleanPhone = String(customerPhone).trim();
     if (!/^[0-9+\s()-]{10,20}$/.test(cleanPhone)) {
       return NextResponse.json(
         { error: "Lütfen geçerli bir telefon numarası giriniz (Örn: 0532 000 00 00)." },
@@ -169,9 +173,9 @@ export async function POST(request: NextRequest) {
     }
 
     const overlongField = findOverlongOrderField({
-      customerName,
+      customerName: cleanName,
       customerPhone: cleanPhone,
-      shippingAddress,
+      shippingAddress: cleanAddress,
       shippingCity,
       shippingDistrict,
       shippingPostalCode,
@@ -338,13 +342,13 @@ export async function POST(request: NextRequest) {
     const newOrder: Order = {
       id: orderId,
       orderNumber,
-      boutiqueId: boutiqueId || "b_misbetyy",
+      boutiqueId: "b_misbetyy",
       ...(sessionCustomer ? { customerId: sessionCustomer.id } : {}),
-      customerName: String(customerName).trim(),
+      customerName: cleanName,
       customerEmail: resolvedCustomerEmail,
       customerPhone: cleanPhone,
       ...(encryptedIdentityNumber ? { encryptedIdentityNumber } : {}),
-      shippingAddress: String(shippingAddress).trim(),
+      shippingAddress: cleanAddress,
       shippingCity: shippingCity ? String(shippingCity).trim() : "Konya",
       shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : "Karatay",
       shippingPostalCode: shippingPostalCode ? String(shippingPostalCode).trim() : "",
@@ -418,6 +422,21 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
+    if (paymentStatus !== undefined) {
+      if (existing.paymentStatus === "refunded" && paymentStatus !== "refunded") {
+        return NextResponse.json({ error: "İade edilmiş siparişin ödeme durumu değiştirilemez." }, { status: 409 });
+      }
+      if (existing.paymentStatus === "paid" && paymentStatus === "pending") {
+        return NextResponse.json({ error: "Ödenmiş sipariş beklemeye geri alınamaz." }, { status: 409 });
+      }
+      if (paymentStatus === "refunded" && existing.paymentStatus !== "refunded") {
+        return NextResponse.json(
+          { error: "İade durumu yalnızca PayTR İade işlemi üzerinden güncellenebilir." },
+          { status: 400 }
+        );
+      }
+    }
+
     let updated: Order = {
       ...existing,
       orderStatus: orderStatus ?? existing.orderStatus,
@@ -461,10 +480,13 @@ export async function PATCH(request: NextRequest) {
       await sendOrderShippedEmail(updated);
     }
 
-    return NextResponse.json({
-      success: true,
-      order: sanitizeOrderForClient(updated),
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        order: sanitizeOrderForClient(updated),
+      },
+      { headers: PERSONAL_DATA_HEADERS }
+    );
   } catch {
     return NextResponse.json({ error: "Failed to update order" }, { status: 500 });
   }

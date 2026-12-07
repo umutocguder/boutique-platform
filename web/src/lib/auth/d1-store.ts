@@ -228,6 +228,17 @@ export class D1AuthStore implements AuthStore {
 
     // Side tables first: if this fails the account is still intact and the deletion can be retried.
     await scrubEmailFromSideTables(db, email, anonymizedEmail);
+    const normEmail = email.trim().toLowerCase();
+    await db
+      .prepare("DELETE FROM coupon_reservations WHERE customer_id = ? OR LOWER(customer_email) = ?")
+      .bind(id, normEmail)
+      .run();
+    if (normEmail) {
+      await db
+        .prepare("DELETE FROM throttles WHERE key IN (?, ?, ?)")
+        .bind(`login:email:${normEmail}`, `verify:email:${normEmail}`, `reset:email:${normEmail}`)
+        .run();
+    }
     await db
       .prepare(
         `UPDATE customers

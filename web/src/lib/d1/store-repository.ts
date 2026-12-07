@@ -1353,14 +1353,29 @@ export function applyStockReservationsToCatalog(
   });
 }
 
-export async function releaseCheckoutHold(orderNumber: string): Promise<void> {
+export async function releaseCheckoutHold(
+  orderNumber: string,
+  cancelPendingOrder = false
+): Promise<void> {
   const cleanOrderNumber = String(orderNumber || "").trim();
   if (!cleanOrderNumber) return;
   const db = await getD1Database();
-  await db.batch([
+  const stmts: D1PreparedStatement[] = [
     db.prepare("DELETE FROM stock_reservations WHERE order_number = ?").bind(cleanOrderNumber),
     db.prepare("DELETE FROM coupon_reservations WHERE order_number = ?").bind(cleanOrderNumber),
-  ]);
+  ];
+  if (cancelPendingOrder) {
+    stmts.push(
+      db
+        .prepare(
+          `UPDATE orders
+           SET payment_status = 'failed', order_status = 'cancelled', updated_at = ?
+           WHERE order_number = ? AND payment_status = 'pending'`
+        )
+        .bind(new Date().toISOString(), cleanOrderNumber)
+    );
+  }
+  await db.batch(stmts);
 }
 
 // Atomically acquires stock and coupon holds for an orderNumber so concurrent checkouts cannot oversell or exceed maxUses.
@@ -1443,14 +1458,17 @@ export async function reserveCheckoutHold(params: {
   }
 
   let hasCouponCheck = false;
-  if (params.coupon && (params.coupon.maxUses || params.coupon.perCustomer)) {
+  if (params.coupon && (params.coupon.maxUses || params.coupon.perCustomer || params.coupon.firstOrderOnly)) {
     hasCouponCheck = true;
     const code = params.coupon.code.trim().toUpperCase();
     const customerId = String(params.customerId || "").trim();
     const email = String(params.email || "").trim().toLowerCase();
     const phoneDigits = normalizePhoneDigits(params.phone);
     const maxUses = params.coupon.maxUses || 0;
-    const perCustomer = params.coupon.perCustomer || 0;
+    const rawPerCustomer = params.coupon.perCustomer || 0;
+    const perCustomer = params.coupon.firstOrderOnly
+      ? (rawPerCustomer > 0 ? Math.min(rawPerCustomer, 1) : 1)
+      : rawPerCustomer;
 
     stmts.push(
       db

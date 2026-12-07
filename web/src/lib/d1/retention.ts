@@ -45,6 +45,9 @@ export async function purgeExpiredPersonalData(
   const audit = await db.prepare("DELETE FROM audit_logs WHERE created_at < ?").bind(nowMs - RETENTION_MS.auditLogs).run();
   // Spent or expired captcha nonces are only needed until the challenge expires.
   const captcha = await db.prepare("DELETE FROM captcha_used WHERE expires_at < ?").bind(nowMs).run();
+  // Expired checkout holds carry customer identifiers (email/phone); drop them once expired.
+  await db.prepare("DELETE FROM coupon_reservations WHERE expires_at <= ?").bind(nowMs).run();
+  await db.prepare("DELETE FROM stock_reservations WHERE expires_at <= ?").bind(nowMs).run();
 
   return {
     otpCodes: Number(otp.meta.changes ?? 0),

@@ -19,7 +19,7 @@ async function sha256CspSource(scriptContent: string): Promise<string> {
 }
 
 export async function renderAdminGateResponse(pathname: string, turnstileSiteKey: string): Promise<Response> {
-  const safeSiteKeyJson = JSON.stringify(turnstileSiteKey || "");
+  const safeSiteKeyJson = JSON.stringify(turnstileSiteKey || "").replace(/</g, "\\u003c");
   const gateScript = `
 (function() {
   var siteKey = ${safeSiteKeyJson};

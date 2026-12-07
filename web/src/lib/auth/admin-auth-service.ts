@@ -99,7 +99,12 @@ export async function verifyAdminSessionFromToken(token?: string): Promise<Admin
     }
 
     const admin = await new D1AuthStore().findAdminById(result.payload.sub);
-    if (!admin || !admin.isActive || admin.tokenVersion !== (result.payload.tokenVersion ?? 0)) {
+    if (
+      !admin ||
+      !admin.isActive ||
+      typeof result.payload.tokenVersion !== "number" ||
+      admin.tokenVersion !== result.payload.tokenVersion
+    ) {
       return {
         status: 401,
         body: { authenticated: false, error: "Oturum geçersiz kılındı." },

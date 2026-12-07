@@ -51,7 +51,8 @@ function CheckoutContent() {
 
   const effectiveShippingFee = appliedCoupon ? appliedCoupon.shippingFee : shippingFee;
   const couponDiscount = appliedCoupon ? appliedCoupon.discountAmount : 0;
-  const grandTotal = appliedCoupon ? appliedCoupon.totalAmount : totalPrice + shippingFee;
+  const grandTotal = Math.round((appliedCoupon ? appliedCoupon.totalAmount : totalPrice + shippingFee) * 100) / 100;
+  const [paytrTotalAmount, setPaytrTotalAmount] = useState<number | null>(null);
 
   // A coupon total was computed for the cart it was validated against, so any cart change drops it.
   useEffect(() => {
@@ -138,12 +139,36 @@ function CheckoutContent() {
               const data = await res.json();
               if (data.paymentStatus === "paid") {
                 if (cancelled) return;
+                let savedReceipt: {
+                  orderNumber?: string;
+                  customerName?: string;
+                  customerPhone?: string;
+                  shippingAddress?: string;
+                  totalAmount?: number;
+                } | null = null;
+                try {
+                  const rawReceipt = sessionStorage.getItem("mb_last_checkout_receipt");
+                  if (rawReceipt) {
+                    const parsed = JSON.parse(rawReceipt);
+                    if (parsed && parsed.orderNumber === (data.orderNumber || callbackOrderNo)) {
+                      savedReceipt = parsed;
+                    }
+                  }
+                  sessionStorage.removeItem("mb_last_checkout_receipt");
+                  sessionStorage.removeItem("mb_checkout_draft");
+                } catch {}
+
                 setOrderSuccess({
                   orderNumber: data.orderNumber || callbackOrderNo,
-                  customerName: fullName || "Değerli Müşterimiz",
-                  customerPhone: phone || "",
-                  shippingAddress: address || "Teslimat Adresi",
-                  totalAmount: typeof data.totalAmount === "number" ? data.totalAmount : grandTotal,
+                  customerName: savedReceipt?.customerName || fullName || "Değerli Müşterimiz",
+                  customerPhone: savedReceipt?.customerPhone || phone || "",
+                  shippingAddress: savedReceipt?.shippingAddress || address || "Teslimat Adresi",
+                  totalAmount:
+                    typeof data.totalAmount === "number"
+                      ? data.totalAmount
+                      : typeof savedReceipt?.totalAmount === "number"
+                        ? savedReceipt.totalAmount
+                        : grandTotal,
                   paymentStatus: "paid",
                 });
                 clearCart();
@@ -176,10 +201,32 @@ function CheckoutContent() {
       };
     } else if (callbackPaymentStatus === "failed") {
       setIsPaytrModalOpen(false);
+      // Restore non-sensitive draft form fields so failed PayTR top-frame redirect does not wipe guest entry.
+      try {
+        const rawDraft = sessionStorage.getItem("mb_checkout_draft");
+        if (rawDraft) {
+          const draft = JSON.parse(rawDraft);
+          if (typeof draft.fullName === "string" && draft.fullName) setFullName(draft.fullName);
+          if (typeof draft.phone === "string" && draft.phone) setPhone(draft.phone);
+          if (typeof draft.email === "string" && draft.email) setEmail(draft.email);
+          if (typeof draft.city === "string" && draft.city) setCity(draft.city);
+          if (typeof draft.district === "string" && draft.district) setDistrict(draft.district);
+          if (typeof draft.address === "string" && draft.address) setAddress(draft.address);
+          if (typeof draft.orderNote === "string") setOrderNote(draft.orderNote);
+          if (draft.appliedCoupon) setAppliedCoupon(draft.appliedCoupon);
+        }
+      } catch {}
+      let decodedCallbackError = "";
+      if (callbackError) {
+        try {
+          decodedCallbackError = decodeURIComponent(callbackError);
+        } catch {
+          decodedCallbackError = callbackError;
+        }
+      }
       setErrorMessage(
-        callbackError
-          ? decodeURIComponent(callbackError)
-          : "PayTR üzerinden ödeme işleminiz onaylanamadı veya iptal edildi. Lütfen bilgilerinizi kontrol ederek tekrar deneyiniz."
+        decodedCallbackError ||
+          "PayTR üzerinden ödeme işleminiz onaylanamadı veya iptal edildi. Lütfen bilgilerinizi kontrol ederek tekrar deneyiniz."
       );
     }
   }, [searchParams]);
@@ -253,8 +300,14 @@ function CheckoutContent() {
     setErrorMessage("");
 
     const cleanPhone = phone.trim();
-    if (!fullName.trim() || !cleanPhone || !address.trim()) {
-      setErrorMessage("Lütfen Ad Soyad, Telefon Numarası ve Teslimat Adresi alanlarını eksiksiz doldurunuz.");
+    const cleanEmail = email.trim();
+    if (!fullName.trim() || !cleanPhone || !cleanEmail || !address.trim()) {
+      setErrorMessage("Lütfen Ad Soyad, Telefon Numarası, E-posta Adresi ve Teslimat Adresi alanlarını eksiksiz doldurunuz.");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage("Lütfen sipariş bilgilendirmesi için geçerli bir e-posta adresi giriniz.");
       return;
     }
 
@@ -338,12 +391,13 @@ function CheckoutContent() {
       }
 
       const authoritativeOrderNo = String(tokenData.orderNumber || "").trim();
+      const authoritativeTotal = typeof tokenData.totalAmount === "number" ? tokenData.totalAmount : grandTotal;
+      setPaytrTotalAmount(authoritativeTotal);
       const payload = {
         ...(authoritativeOrderNo ? { orderNumber: authoritativeOrderNo } : {}),
         ...(typeof tokenData.checkoutTicket === "string" && tokenData.checkoutTicket
           ? { checkoutTicket: tokenData.checkoutTicket }
           : {}),
-        boutiqueId: "b_misbetyy",
         customerName: customerData.fullName,
         customerEmail: customerData.email,
         customerPhone: customerData.phone,
@@ -364,7 +418,7 @@ function CheckoutContent() {
         paymentMethod: "credit_card",
         couponCode: appliedCoupon?.code,
         items: cartItemsPayload,
-        totalAmount: tokenData.totalAmount ?? grandTotal,
+        totalAmount: authoritativeTotal,
         shippingFee: effectiveShippingFee,
         discountAmount: couponDiscount,
         paymentStatus: "pending",
@@ -374,20 +428,6 @@ function CheckoutContent() {
 
       setTempOrderNumber(authoritativeOrderNo);
       setPendingOrderPayload(payload);
-
-      // Persist phone, TCKN and address to the customer account so they are pre-filled next time
-      if (customer) {
-        await saveAddress({
-          fullName: customerData.fullName,
-          phone: customerData.phone,
-          email: customer.email || customerData.email,
-          identityNumber: customerData.identityNumber,
-          city: customerData.city,
-          district: customerData.district,
-          address: customerData.address,
-          orderNote: sanitizeInput(orderNote),
-        });
-      }
 
       // Handle PayTR Official iFrame Mode
       if (tokenData.mode === "paytr_iframe" && tokenData.token) {
@@ -400,6 +440,46 @@ function CheckoutContent() {
         const preOrderData = await preOrderRes.json().catch(() => ({} as { success?: boolean; error?: string }));
         if (!preOrderRes.ok || !preOrderData.success) {
           throw new Error(preOrderData.error || "Sipariş kaydı oluşturulamadı, ödeme başlatılmadı.");
+        }
+
+        // Persist non-TCKN draft & summary right before PayTR redirect so top-frame reload never blanks receipt/form.
+        try {
+          sessionStorage.setItem(
+            "mb_checkout_draft",
+            JSON.stringify({
+              fullName: customerData.fullName,
+              phone: customerData.phone,
+              email: customerData.email,
+              city: customerData.city,
+              district: customerData.district,
+              address: customerData.address,
+              orderNote: sanitizeInput(orderNote),
+              appliedCoupon,
+            })
+          );
+          sessionStorage.setItem(
+            "mb_last_checkout_receipt",
+            JSON.stringify({
+              orderNumber: authoritativeOrderNo,
+              customerName: customerData.fullName,
+              customerPhone: customerData.phone,
+              shippingAddress: `${customerData.address}, ${customerData.district} / ${customerData.city}`,
+              totalAmount: authoritativeTotal,
+            })
+          );
+        } catch {}
+
+        if (customer) {
+          await saveAddress({
+            fullName: customerData.fullName,
+            phone: customerData.phone,
+            email: customer.email || customerData.email,
+            identityNumber: customerData.identityNumber,
+            city: customerData.city,
+            district: customerData.district,
+            address: customerData.address,
+            orderNote: sanitizeInput(orderNote),
+          });
         }
 
         setActiveCheckoutTicket(String(tokenData.checkoutTicket || ""));
@@ -486,7 +566,7 @@ function CheckoutContent() {
           </div>
 
           <div className="text-xs text-stone-500 space-y-2">
-            <p>Sipariş detaylarınız kayıt altına alınmıştır. Kargoya verildiğinde SMS ve WhatsApp üzerinden bilgilendirileceksiniz.</p>
+            <p>Sipariş detaylarınız kayıt altına alınmıştır. Sipariş onayınız ve kargo takip numaranız e-posta adresiniz üzerinden iletilecektir.</p>
             <p>Konya Karatay Sarıyakup mağazamızdan sevgilerle.</p>
           </div>
 
@@ -498,6 +578,31 @@ function CheckoutContent() {
               <span>Alışverişe Devam Et</span>
             </Link>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex flex-col items-center justify-center p-4 text-center">
+        <div className="bg-white rounded-3xl p-8 max-w-md w-full border border-stone-200 shadow-lg space-y-5">
+          <div className="w-16 h-16 bg-pink-50 text-[#d82b7d] rounded-full flex items-center justify-center mx-auto">
+            <ShoppingBag className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-xl font-bold text-stone-900 font-serif">Sepetiniz Şu Anda Boş</h1>
+            <p className="text-xs text-stone-500 leading-relaxed">
+              Ödeme adımına geçebilmek için vitrinden beğendiğiniz ürünleri sepetinize ekleyiniz.
+            </p>
+          </div>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#d82b7d] hover:bg-[#c2256b] text-white text-xs font-bold rounded-xl transition-all shadow-md"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Vitrine Dön</span>
+          </Link>
         </div>
       </div>
     );
@@ -618,10 +723,11 @@ function CheckoutContent() {
                   <div>
                     <label htmlFor="checkout-email" className="block text-xs font-semibold text-stone-700 mb-1 flex items-center gap-1">
                       <Mail className="w-3.5 h-3.5 text-stone-400" />
-                      <span>E-posta Adresi</span>
+                      <span>E-posta Adresi *</span>
                     </label>
                     <input id="checkout-email" autoComplete="email"
                       type="email"
+                      required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="adiniz@example.com"
@@ -979,7 +1085,7 @@ function CheckoutContent() {
         <PaytrCheckoutModal
           token={paytrToken}
           iframeUrl={paytrIframeUrl}
-          totalAmount={grandTotal}
+          totalAmount={paytrTotalAmount ?? grandTotal}
           orderNumber={tempOrderNumber}
           onCancel={handleCancelPaytrModal}
         />
@@ -991,8 +1097,11 @@ function CheckoutContent() {
         onClose={() => setLegalModalType(null)}
         orderSummary={{
           customerName: fullName,
+          customerPhone: phone,
+          customerEmail: email,
+          shippingAddress: [address, district, city].filter(Boolean).join(", "),
           totalAmount: grandTotal,
-          shippingFee,
+          shippingFee: effectiveShippingFee,
           itemsCount: items.length,
         }}
       />

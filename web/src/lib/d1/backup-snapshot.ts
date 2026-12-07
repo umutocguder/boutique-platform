@@ -30,11 +30,13 @@ export interface BackupSnapshot {
 }
 
 export async function createSnapshot(db: D1Database, now: Date = new Date()): Promise<BackupSnapshot> {
+  const results = await db.batch<Record<string, unknown>>(
+    BACKUP_TABLES.map((table) => db.prepare(`SELECT * FROM ${table}`))
+  );
   const tables: Record<string, Record<string, unknown>[]> = {};
-  for (const table of BACKUP_TABLES) {
-    const result = await db.prepare(`SELECT * FROM ${table}`).all<Record<string, unknown>>();
-    tables[table] = result.results ?? [];
-  }
+  BACKUP_TABLES.forEach((table, idx) => {
+    tables[table] = results[idx]?.results ?? [];
+  });
   return { version: 1, createdAt: now.toISOString(), tables };
 }
 

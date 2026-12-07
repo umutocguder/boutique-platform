@@ -27,6 +27,7 @@ import {
 } from "@/lib/order-store";
 import { createCheckoutTicket, verifyCheckoutTicket } from "@/lib/checkout-ticket";
 import { getRequestIp } from "@/lib/auth/runtime";
+import { normalizeEmail } from "@/lib/auth/service";
 import { isCheckoutRequestThrottled } from "@/lib/checkout-request";
 import { resolveCheckoutCustomer } from "@/lib/checkout-identity";
 import { findOverlongOrderField } from "@/lib/personal-data-guards";
@@ -41,6 +42,9 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, error: "Geçersiz ödeme isteği." }, { status: 400 });
+    }
     const {
       items,
       email,
@@ -49,13 +53,19 @@ export async function POST(request: NextRequest) {
       address,
       city,
       district,
+      postalCode,
+      notes,
       couponCode,
-    } = body;
+    } = body as Record<string, unknown>;
+
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+      return NextResponse.json({ success: false, error: "Sepette geçerli ürün bulunamadı." }, { status: 400 });
+    }
 
     // A verified session decides the email. The body email is only used for guest checkout.
     const customer = await resolveCheckoutCustomer(request);
-    const resolvedEmail =
-      customer?.email || (typeof email === "string" && email.includes("@") ? email.trim() : "");
+    const resolvedEmail = customer?.email || (normalizeEmail(email) ?? "");
+    const contactName = typeof fullName === "string" ? fullName.trim() : "";
     const contactPhone = typeof phone === "string" ? phone.trim() : "";
     const contactAddress = [address, district, city]
       .map((part) => (typeof part === "string" ? part.trim() : ""))
@@ -64,27 +74,34 @@ export async function POST(request: NextRequest) {
 
     // PayTR and its fraud checks get only what the customer entered, so missing contact details are an error.
     if (!resolvedEmail) {
-      return NextResponse.json({ success: false, error: "E-posta adresi gereklidir." }, { status: 400 });
+      return NextResponse.json({ success: false, error: "Lütfen geçerli bir e-posta adresi giriniz." }, { status: 400 });
     }
-    if (!contactPhone) {
-      return NextResponse.json({ success: false, error: "Telefon numarası gereklidir." }, { status: 400 });
+    if (!contactName) {
+      return NextResponse.json({ success: false, error: "Ad Soyad bilgisi gereklidir." }, { status: 400 });
     }
-    if (!contactAddress) {
+    if (!contactPhone || !/^[0-9+\s()-]{10,20}$/.test(contactPhone)) {
+      return NextResponse.json({ success: false, error: "Lütfen geçerli bir telefon numarası giriniz." }, { status: 400 });
+    }
+    if (typeof address !== "string" || !address.trim() || !contactAddress) {
       return NextResponse.json({ success: false, error: "Teslimat adresi gereklidir." }, { status: 400 });
     }
 
     // Same limits as POST /api/orders, checked before PayTR is called so the customer sees the error early.
-    const billing = body?.billingAddress && typeof body.billingAddress === "object" ? body.billingAddress : {};
+    const billing = body.billingAddress && typeof body.billingAddress === "object"
+      ? (body.billingAddress as Record<string, unknown>)
+      : {};
     const overlongField = findOverlongOrderField({
-      customerName: fullName,
+      customerName: contactName,
       customerPhone: contactPhone,
       shippingAddress: address,
       shippingCity: city,
       shippingDistrict: district,
+      shippingPostalCode: postalCode,
       billingContactName: billing.contactName,
       billingAddress: billing.address,
       billingCity: billing.city,
       billingDistrict: billing.district,
+      notes,
     });
     if (overlongField) {
       return NextResponse.json(
@@ -136,6 +153,12 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (validation.summary.totalAmount <= 0) {
+      return NextResponse.json(
+        { success: false, error: "Ödeme tutarı 0 ₺'den büyük olmalıdır." },
+        { status: 400 }
+      );
+    }
 
     const matchedCoupon = validation.summary.couponCode
       ? (settings.coupons || []).find(
@@ -182,7 +205,7 @@ export async function POST(request: NextRequest) {
       const paytrResult = await requestPaytrIframeToken({
         orderNumber: displayOrderNumber,
         userIp,
-        customerName: fullName || "Misafir Müşteri",
+        customerName: contactName || "Misafir Müşteri",
         customerEmail: resolvedEmail,
         customerPhone: contactPhone,
         customerAddress: contactAddress,
@@ -257,7 +280,7 @@ export async function DELETE(request: NextRequest) {
     if (existing && (existing.paymentStatus === "paid" || existing.paymentStatus === "refunded")) {
       return NextResponse.json({ success: false, error: "Tamamlanmış sipariş kilidi kaldırılamaz." }, { status: 409 });
     }
-    await releaseCheckoutHold(ticket.orderNumber);
+    await releaseCheckoutHold(ticket.orderNumber, true);
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ success: false, error: "Rezervasyon iptal edilemedi." }, { status: 500 });

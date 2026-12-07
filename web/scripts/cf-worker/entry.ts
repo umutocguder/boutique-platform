@@ -6,7 +6,7 @@
 
 import { getEnv, runWithWorkerContext, type WorkerRuntimeBindings } from "../../src/lib/runtime-env.ts";
 import { isAdminRequest } from "../../src/lib/admin-request.ts";
-import { isCrossOriginMutation } from "../../src/lib/request-origin.ts";
+import { isCrossOriginCookieMutation, isCrossOriginMutation } from "../../src/lib/request-origin.ts";
 import { applySecurityHeaders } from "../../src/lib/security-headers.ts";
 import { renderAdminGateResponse } from "./admin-gate.ts";
 import cspHashes from "./csp-hashes.json";
@@ -74,10 +74,23 @@ const API_ROUTES: Record<string, RouteModule> = {
 
 async function handleRequest(request: Request, env: WorkerRuntimeBindings): Promise<Response> {
   const url = new URL(request.url);
-  const pathname = url.pathname.replace(/\/+$/, "") || "/";
+  let decodedPathname: string;
+  try {
+    decodedPathname = decodeURIComponent(url.pathname);
+  } catch {
+    return applySecurityHeaders(
+      new Response(JSON.stringify({ error: "Geçersiz istek." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      }),
+      "/"
+    );
+  }
+  const pathname = decodedPathname.replace(/\/{2,}/g, "/").replace(/\/+$/, "") || "/";
+  const lowerPath = pathname.toLowerCase();
 
-  // Exact segment match; .html/.txt siblings of /admin (Next static export) are redirected too.
-  const adminBasePath = pathname.replace(/\.(html|txt)$/, "");
+  // Exact segment match on canonical lowercase path; .html/.txt siblings of /admin are redirected too.
+  const adminBasePath = lowerPath.replace(/\.(html|txt)$/, "");
   if (adminBasePath === "/admin" || adminBasePath.startsWith("/admin/")) {
     // Relative Location keeps the redirect on the request's own host.
     return applySecurityHeaders(
@@ -89,16 +102,20 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
     );
   }
 
+  const isAdminChunkPath =
+    lowerPath.startsWith("/_next/static/chunks/app/yonetici-masasi-mb2026/") ||
+    lowerPath.startsWith("/_next/static/chunks/app/admin/");
+
   const isAdminUiPath =
-    pathname === "/yonetici-masasi-mb2026" ||
-    pathname === "/yonetici-masasi-mb2026.html" ||
-    pathname === "/yonetici-masasi-mb2026.txt" ||
-    pathname.startsWith("/yonetici-masasi-mb2026/");
-  if (isAdminUiPath && (request.method === "GET" || request.method === "HEAD")) {
+    lowerPath === "/yonetici-masasi-mb2026" ||
+    lowerPath === "/yonetici-masasi-mb2026.html" ||
+    lowerPath === "/yonetici-masasi-mb2026.txt" ||
+    lowerPath.startsWith("/yonetici-masasi-mb2026/");
+  if ((isAdminUiPath || isAdminChunkPath) && (request.method === "GET" || request.method === "HEAD")) {
     try {
       const gateReq = new NextRequest(request.url, { method: request.method, headers: request.headers });
       if (!(await isAdminRequest(gateReq))) {
-        if (pathname.endsWith(".txt")) {
+        if (isAdminChunkPath || lowerPath.endsWith(".txt")) {
           return applySecurityHeaders(
             new Response("Unauthorized", {
               status: 401,
@@ -140,8 +157,13 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
 
     try {
       const configuredSiteUrl = getEnv("NEXT_PUBLIC_SITE_URL");
+      const extraAllowedOrigins = configuredSiteUrl ? [configuredSiteUrl] : undefined;
       const skipOriginGuard = pathname === "/api/payment/callback";
-      if (!skipOriginGuard && isCrossOriginMutation(request, configuredSiteUrl ? [configuredSiteUrl] : undefined)) {
+      if (
+        !skipOriginGuard &&
+        (isCrossOriginMutation(request, extraAllowedOrigins) ||
+          isCrossOriginCookieMutation(request, extraAllowedOrigins))
+      ) {
         return applySecurityHeaders(
           new Response(JSON.stringify({ error: "Forbidden" }), {
             status: 403,
@@ -194,7 +216,9 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
   }
 
   if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
-    const assetResp = await env.ASSETS.fetch(request);
+    const assetUrl = new URL(request.url);
+    assetUrl.pathname = pathname;
+    const assetResp = await env.ASSETS.fetch(new Request(assetUrl.toString(), request));
     const contentType = assetResp.headers.get("content-type") || "";
     const isHtml = contentType.includes("text/html");
     const routeTable = (cspHashes as { default?: string[]; routes?: Record<string, string[]> }).routes || {};
@@ -202,7 +226,7 @@ async function handleRequest(request: Request, env: WorkerRuntimeBindings): Prom
       ? routeTable[pathname] || routeTable[pathname.replace(/\.html$/, "")] || (cspHashes as { default?: string[] }).default
       : undefined;
     const finalResp = applySecurityHeaders(assetResp, pathname, routeHashes);
-    if (isAdminUiPath) {
+    if (isAdminUiPath || isAdminChunkPath) {
       const headers = new Headers(finalResp.headers);
       headers.set("Cache-Control", "no-store, private");
       return new Response(finalResp.body, {

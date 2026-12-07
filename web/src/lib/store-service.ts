@@ -74,7 +74,7 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   whatsappNumber: "+905320532085",
   instagramHandle: "misbetyy",
   themePreset: "luxury",
-  address: "Sarıyakup, Karaman Cd., 42020 Karatay/Konya",
+  address: "Sarıyakup Mah. Karaman Cad. No: 42, 42020 Karatay/Konya",
   city: "Konya",
   rating: 5.0,
   reviewCount: 4,

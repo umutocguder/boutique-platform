@@ -121,7 +121,7 @@ export async function verifySignedSessionToken(
   token: string,
   secret?: string
 ): Promise<{ valid: boolean; payload?: AdminSessionPayload; error?: string }> {
-  if (!token || typeof token !== "string") {
+  if (!token || typeof token !== "string" || token.length > 1024) {
     return { valid: false, error: "Token bulunamadı." };
   }
 

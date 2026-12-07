@@ -68,7 +68,7 @@ import {
 } from "@/lib/store-service";
 import type { ColorVariant } from "@/types";
 import { logger, LogEntry } from "@/telemetry/logger";
-import { sanitizeInput, isValidShopierUrl } from "@/lib/security";
+import { sanitizeInput } from "@/lib/security";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 
 const SIZE_PRESETS = [
@@ -117,6 +117,7 @@ export default function AdminPage() {
   const [hasMoreOrders, setHasMoreOrders] = useState<boolean>(false);
   const [isLoadingOrders, setIsLoadingOrders] = useState<boolean>(false);
   const [orderFilter, setOrderFilter] = useState<"all" | "paid" | "returns" | "refunded" | "pending" | "cancelled">("all");
+  const [orderSearchInput, setOrderSearchInput] = useState<string>("");
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
 
   // PayTR Refund Modal state
@@ -459,10 +460,20 @@ export default function AdminPage() {
     }
   }, []);
 
-  const loadOrders = async (page = 1, append = false) => {
+  const loadOrders = async (
+    page = 1,
+    append = false,
+    filterOverride?: "all" | "paid" | "returns" | "refunded" | "pending" | "cancelled",
+    searchOverride?: string
+  ) => {
     setIsLoadingOrders(true);
     try {
-      const res = await fetch(`/api/orders?page=${page}&limit=50`);
+      const activeFilter = filterOverride ?? orderFilter;
+      const activeSearch = (searchOverride ?? orderSearchInput).trim();
+      const qs = new URLSearchParams({ page: String(page), limit: "50" });
+      if (activeFilter && activeFilter !== "all") qs.set("filter", activeFilter);
+      if (activeSearch) qs.set("q", activeSearch);
+      const res = await fetch(`/api/orders?${qs.toString()}`);
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data.orders)) {
@@ -478,6 +489,12 @@ export default function AdminPage() {
   };
 
   const handleUpdateOrderStatus = async (orderNumber: string, status: string, trackingNumber?: string) => {
+    if (status === "cancelled" && !window.confirm(`${orderNumber} numaralı siparişi iptal etmek ve stokları geri açmak istediğinize emin misiniz?`)) {
+      return;
+    }
+    if (status === "shipped" && !trackingNumber && !window.confirm(`${orderNumber} siparişini takip numarası olmadan "Kargoya Verildi" yaparsanız müşteriye bildirim e-postası gönderilir. Devam edilsin mi?`)) {
+      return;
+    }
     try {
       const res = await fetch("/api/orders", {
         method: "PATCH",
@@ -843,7 +860,8 @@ export default function AdminPage() {
     const variantColors = validColorVariants.map((v) => v.color);
     const variantSizes = Array.from(new Set(validColorVariants.flatMap((v) => v.sizes)));
 
-    const allColors = Array.from(new Set([...cleanedColors, ...variantColors]));
+    // When color variants are defined, use variant colors as authoritative so removed colors stay removed.
+    const allColors = validColorVariants.length > 0 ? variantColors : cleanedColors;
     // When color variants are defined, use variant sizes as authoritative product sizes
     // to prevent leftover general sizes (e.g. 1, 2, 3, 4) from polluting variant products
     const allSizes = validColorVariants.length > 0
@@ -870,7 +888,7 @@ export default function AdminPage() {
       colors: allColors.length > 0 ? allColors : [],
       colorVariants: validColorVariants.length > 0 ? validColorVariants : undefined,
       sizeStocks: Object.keys(cleanStocks).length > 0 ? cleanStocks : undefined,
-      freeShipping: prod.freeShipping !== false
+      freeShipping: prod.freeShipping === true
     };
 
     let updated: StoreProduct[];
@@ -1867,11 +1885,11 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Miss Betty Logo & Yazı Tipi Seçenekleri */}
+            {/* Miss Betyy Logo & Yazı Tipi Seçenekleri */}
             <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
               <div className="pb-4 border-b border-stone-100">
                 <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
-                  <span>Miss Betty Logo & Yazı Tipi Seçenekleri</span>
+                  <span>Miss Betyy Logo &amp; Yazı Tipi Seçenekleri</span>
                   <span className="text-xs bg-pink-100 text-[#c2256b] font-bold px-2 py-0.5 rounded font-mono">
                     Pembe Marka Kimliği
                   </span>
@@ -2065,7 +2083,7 @@ export default function AdminPage() {
                     </label>
                     <textarea
                       rows={2}
-                      value={settings.heroBanner?.subtitle || "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan Shopier güvencesi."}
+                      value={settings.heroBanner?.subtitle || "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan güvenli ödeme ayrıcalığı."}
                       onChange={(e) =>
                         setSettings({
                           ...settings,
@@ -2717,8 +2735,7 @@ export default function AdminPage() {
                       images: [],
                       inStock: true,
                       isFeatured: false,
-                      shopierUrl: "",
-                      freeShipping: true
+                      freeShipping: false
                     };
                     setEditingProduct(newProd);
                     setIsCreatingProduct(true);
@@ -2776,7 +2793,7 @@ export default function AdminPage() {
                         </td>
                         <td className="p-3 font-semibold text-stone-900">
                           {prod.title}
-                          {prod.freeShipping !== false ? (
+                          {prod.freeShipping === true ? (
                             <span className="ml-1.5 text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">
                               Kargo Bedava
                             </span>
@@ -2934,23 +2951,62 @@ export default function AdminPage() {
                       </div>
                     </div>
 
+                    {/* Stok, Vitrin ve Kargo Bedava Kontrolleri */}
+                    <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="p-3 bg-stone-50 border border-stone-200 rounded-xl flex items-center justify-between cursor-pointer">
+                        <div>
+                          <span className="text-xs font-bold text-stone-900 block">Stokta Var (Satışa Açık)</span>
+                          <p className="text-[11px] text-stone-500">Kapatırsanız vitrinde &ldquo;TÜKENDİ&rdquo; görünür ve sepete eklenemez.</p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={editingProduct.inStock !== false}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              inStock: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 rounded text-stone-900 accent-stone-900 cursor-pointer shrink-0 ml-3"
+                        />
+                      </label>
+
+                      <label className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl flex items-center justify-between cursor-pointer">
+                        <div>
+                          <span className="text-xs font-bold text-stone-900 block">Öne Çıkan Ürün</span>
+                          <p className="text-[11px] text-stone-500">Yönetim kataloğunda öne çıkan ürün olarak işaretlenir.</p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={editingProduct.isFeatured === true}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              isFeatured: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 rounded text-amber-600 accent-amber-600 cursor-pointer shrink-0 ml-3"
+                        />
+                      </label>
+                    </div>
+
                     {/* Kargo Bedava Rozeti Seçimi */}
                     <div className="md:col-span-2 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between">
                       <div className="flex items-center gap-2.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0"></span>
                         <div>
                           <span className="text-xs font-bold text-stone-900 block">
-                            Görsel Üzerinde "KARGO BEDAVA" Rozeti
+                            Görsel Üzerinde &quot;KARGO BEDAVA&quot; (Sepette Ücretsiz Kargo)
                           </span>
                           <p className="text-[11px] text-stone-500">
-                            Seçili olduğunda vitrinde ürün fotoğrafının sol üst köşesinde yeşil 'KARGO BEDAVA' etiketi görünür. Kaldırmak için tiki kaldırın.
+                            Seçili olduğunda vitrinde yeşil &apos;KARGO BEDAVA&apos; etiketi çıkar ve sepette bu ürün için kargo 0 ₺ olur.
                           </p>
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
                         <input
                           type="checkbox"
-                          checked={editingProduct.freeShipping !== false}
+                          checked={editingProduct.freeShipping === true}
                           onChange={(e) =>
                             setEditingProduct({
                               ...editingProduct,
@@ -3764,74 +3820,57 @@ export default function AdminPage() {
                 </button>
               </div>
 
-              {/* Filter tabs */}
-              <div className="flex flex-wrap items-center gap-2 pt-4 pb-2 border-b border-stone-100 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setOrderFilter("all")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                    orderFilter === "all"
-                      ? "bg-stone-900 text-white shadow-xs"
-                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                  }`}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-4 pb-3 border-b border-stone-100 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { id: "all", label: "Tümü" },
+                      { id: "paid", label: "Ödenenler" },
+                      { id: "returns", label: "Kolay İade Talepleri" },
+                      { id: "refunded", label: "İade Edilenler" },
+                      { id: "pending", label: "Ödeme Bekleyenler" },
+                      { id: "cancelled", label: "İptaller" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setOrderFilter(tab.id);
+                        void loadOrders(1, false, tab.id, orderSearchInput);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                        orderFilter === tab.id
+                          ? "bg-stone-900 text-white shadow-xs"
+                          : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void loadOrders(1, false, orderFilter, orderSearchInput);
+                  }}
+                  className="flex items-center gap-1.5"
                 >
-                  Tümü ({orders.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrderFilter("paid")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                    orderFilter === "paid"
-                      ? "bg-emerald-700 text-white shadow-xs"
-                      : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200"
-                  }`}
-                >
-                  Ödenenler ({orders.filter((o) => o.paymentStatus === "paid").length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrderFilter("returns")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                    orderFilter === "returns"
-                      ? "bg-[#701238] text-white shadow-xs"
-                      : "bg-pink-50 text-[#701238] hover:bg-pink-100 border border-pink-200"
-                  }`}
-                >
-                  Kolay İade Talepleri ({orders.filter((o) => Boolean(o.returnRequest)).length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrderFilter("refunded")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                    orderFilter === "refunded"
-                      ? "bg-rose-700 text-white shadow-xs"
-                      : "bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200"
-                  }`}
-                >
-                  İade Edilenler ({orders.filter((o) => o.paymentStatus === "refunded" || (o.refundAmount && o.refundAmount > 0)).length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrderFilter("pending")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                    orderFilter === "pending"
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : "bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200"
-                  }`}
-                >
-                  Ödeme Bekleyenler ({orders.filter((o) => o.paymentStatus === "pending").length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrderFilter("cancelled")}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-                    orderFilter === "cancelled"
-                      ? "bg-stone-700 text-white shadow-xs"
-                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                  }`}
-                >
-                  İptaller ({orders.filter((o) => o.orderStatus === "cancelled").length})
-                </button>
+                  <input
+                    type="search"
+                    value={orderSearchInput}
+                    onChange={(e) => setOrderSearchInput(e.target.value)}
+                    placeholder="Sipariş no, ad, tel veya e-posta ara..."
+                    className="px-3 py-1.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900 w-56 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-white rounded-lg font-semibold cursor-pointer"
+                  >
+                    Ara
+                  </button>
+                </form>
               </div>
 
               {(() => {

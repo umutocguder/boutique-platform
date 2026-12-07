@@ -29,9 +29,11 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const items = body?.items as CartItem[];
-    const couponCode = String(body?.couponCode || "").trim();
-    const phone = String(body?.phone || "").trim();
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ valid: false, error: "Geçersiz istek gövdesi." }, { status: 400 });
+    }
+    const items = body.items as CartItem[];
+    const couponCode = String(body.couponCode || "").trim();
 
     if (!couponCode) {
       return NextResponse.json(
@@ -40,28 +42,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!Array.isArray(items) || items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
       return NextResponse.json(
-        { valid: false, error: "Kupon uygulamak için sepetinizde ürün olmalıdır." },
+        { valid: false, error: "Kupon uygulamak için sepetinizde geçerli ürünler olmalıdır." },
         { status: 400 }
       );
     }
 
     // A verified session decides the identity used for first-order and per-customer limits.
-    // Guest identity is typed by the visitor, so those limits are not evaluated here (no order-history oracle).
+    // Request-body phone/email are never used for history/redemption lookups here (no enumeration oracle).
     const customer = await resolveCheckoutCustomer(req);
     const email = customer?.email || "";
+    const verifiedPhone = customer?.phone || "";
     const identityVerified = Boolean(customer);
 
     const [rawCatalog, activeReservations, settings, hasPreviousOrders, couponUsage] = await Promise.all([
       loadCurrentProductsCatalog(),
       loadActiveStockReservations(),
       loadCurrentSettings(),
-      identityVerified ? hasCustomerPreviousPaidOrders(email, phone) : Promise.resolve(false),
+      identityVerified ? hasCustomerPreviousPaidOrders(email, verifiedPhone) : Promise.resolve(false),
       countCouponRedemptions(couponCode, {
         customerId: customer?.id,
         email,
-        phone: identityVerified ? phone : undefined,
+        phone: identityVerified && verifiedPhone ? verifiedPhone : undefined,
       }),
     ]);
     const catalog = applyStockReservationsToCatalog(rawCatalog, activeReservations);

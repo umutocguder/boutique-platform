@@ -81,7 +81,7 @@ test('Payment Security: verifyCartPrices rejects out of stock products', () => {
 
   const result = verifyCartPrices(cartWithOutOfStock, MOCK_CATALOG);
   assert.strictEqual(result.valid, false);
-  assert.match(result.error || "", /out of stock/i);
+  assert.match(result.error || "", /stokta tükendi|out of stock/i);
 });
 
 test('Payment Security: verifyCartPrices calculates shipping fee under free threshold', () => {

@@ -4,6 +4,24 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-07] Go-Live Öncesi Tam Güvenlik, Ödeme Bütünlüğü, KVKK & UX Sertleştirmesi (`v1.12.2`)
+- **Denetim**: Kimlik/Worker, Ödeme/Veri Bütünlüğü ve UI/UX/SEO/Hukuk açılarından 3 paralel inceleme ajanıyla tam denetim yapıldı.
+- **Kapatılan Güvenlik & Ödeme Açıkları**:
+  - `web/scripts/cf-worker/entry.ts` & `web/src/middleware.ts`: Yüzde kodlu (`/%79onetici...`, `/%61dmin`) ve çift slash'lı yol atlamaları kanonik yol çözümlemesiyle kapatıldı; `/_next/static/chunks/app/yonetici-masasi-mb2026/` paketleri kimliksiz erişimde HTTP 401 ile korundu; çerez taşıyan tüm mutasyonlara `isCrossOriginCookieMutation` eklendi.
+  - `web/scripts/cf-worker/admin-gate.ts` & `next-server-shim.ts`: `<` karakteri `\u003c` ile kaçırıldı ve bozuk çerez değerlerinin tüm isteği çökertmesi engellendi.
+  - `web/src/app/api/admin/auth/route.ts`, `reset/route.ts`, `settings/route.ts`, `crypto-auth.ts`, `admin-auth-service.ts`, `security.ts`: Admin auth yanıtlarına `Cache-Control: no-store, private` eklendi, token boyutu (`1024`) ve sayısal `tokenVersion` katılaştırıldı, `isSafeImageUrl` üzerinde `/\` ve kontrol karakterleri engellendi.
+  - `web/src/lib/auth/service.ts`: `mailAllowed` kontrolü 60 sn `cooldown` sonrası çalışacak şekilde `sendOtp` içine alınarak hızlı tekrarların mail kotasını tüketmesi önlendi.
+  - `web/src/lib/d1/store-repository.ts` & `web/src/app/api/payment/token/route.ts`: `firstOrderOnly` kuponlar (ör. `ILKSIPARIS`) için eşzamanlı rezervasyon kilidi eklendi; `DELETE /api/payment/token` bekleyen siparişi rezervasyon silinmesiyle aynı D1 batch içinde iptal ederek stok/kupon yarışı kapatıldı; `0 ₺` ödeme token çağrısı reddedildi ve basket kuruş bölüştürmesi tam sayı matematiğine geçirildi.
+  - `web/src/app/api/coupons/validate/route.ts`: İstek gövdesindeki doğrulanmamış `phone` alanı üzerinden sipariş/kupon geçmişi sorgulama (enumeration) açığı kapatıldı.
+  - `web/src/app/api/orders/route.ts` & `admin/refund/route.ts` & `payment-service.ts` & `admin/upload/route.ts`: İstemci `item.imageUrl` yedeği ve `boutiqueId` güveni kaldırıldı; sipariş durum geçişleri ve kısmi->tam iade stok iadesi düzeltildi; yükleme/ayar gövde ve dizi boyut sınırları eklendi; KVKK `purgeExpiredPersonalData` ve `anonymizeCustomer` kapsama süresi dolan rezervasyon/throttle kayıtlarıyla genişletildi; `createSnapshot` tekil `db.batch` anlık görüntüsüne alındı.
+- **Düzeltilen İşlevsel UX, Fiyatlandırma & SEO Hataları**:
+  - `web/src/components/storefront-view.tsx`, `web/src/lib/cart-pricing.ts`, `web/src/context/cart-context.tsx`, `web/src/app/yonetici-masasi-mb2026/page.tsx`: Kırık footer kategori linkleri, `"KARGO BEDAVA"` rozeti tutarsızlığı (`Boolean(freeShipping)`), `FREE_SHIPPING_THRESHOLD` (`1500`) senkronizasyonu, `Dış Giyim` kategorisi, mobil kategori taşması (`justify-start sm:justify-center`), tükenen ürün kartı/modal engeli, ürün formunda `Stokta Var` & `Öne Çıkan` kutuları, varyant renk silme hatası ve sipariş arama/durum onayı çözüldü.
+  - `web/src/app/checkout/page.tsx` & `web/src/components/legal-modal.tsx`: PayTR dönüşünde ödenen tutar/müşteri makbuzu ve başarısız dönüşte misafir formunun kaybolması `sessionStorage` taslağıyla (TCKN hariç) çözüldü; boş sepet koruması, zorunlu e-posta, dinamik kargo sözleşmesi ve hatalı SMS/WhatsApp yerine e-posta bildirimi metni eklendi.
+  - `web/src/app/layout.tsx`, `page.tsx`, `sitemap.ts`, `checkout/layout.tsx`, `siparislerim/layout.tsx`: Alt sayfalardaki hatalı kök `canonical: "/"` kalıtımı düzeltildi ve ödeme/sipariş sayfalarına `noindex` eklendi.
+- **Doğrulama**: `npm test` (**197/197** geçti), `npx tsc --noEmit`, `buildCloudflarePages.mjs` (30 rota, 102 CSP hash, `_worker.js 347.9kb`) ve `https://missbetyy.com` canlı doğrulaması tamamlandı.
+
+---
+
 ### [2026-12-07] Yönetilebilir Standart Kargo Ücreti (`125 TL`) & Kargo Fiyatlandırma Paneli (`v1.12.1`)
 - **Neden**: Sabit `75 TL` kargo ücretinin güncel `125 TL` tarifeye çıkarılması ve zam geldikçe yönetim panelinden ücretsiz kargo alt limiti ile birlikte değiştirilebilmesi.
 - **Değişiklikler**:

@@ -273,9 +273,13 @@ export function createAuthService(deps: AuthServiceDeps) {
     customer: CustomerRecord,
     purpose: OtpPurpose,
     pending?: { pendingFullName?: string; pendingPasswordHash?: string; pendingPasswordSalt?: string }
-  ): Promise<"sent" | "cooldown"> {
+  ): Promise<"sent" | "cooldown" | "rate_limited"> {
     const latest = await store.getLatestOtp(customer.email, purpose);
     if (latest && now() - latest.createdAt < AUTH_LIMITS.otpResendCooldownMs) return "cooldown";
+
+    // Rate-limit quota is checked only after cooldown passes so duplicate submits inside 60s don't exhaust mail quota.
+    const mailScope = purpose === "verify_email" ? "verify" : "reset";
+    if (!(await mailAllowed(mailScope, customer.email))) return "rate_limited";
 
     const pendingCredentials =
       pending ??
@@ -471,8 +475,6 @@ export function createAuthService(deps: AuthServiceDeps) {
         }
       }
 
-      if (!(await mailAllowed("verify", email))) return response();
-
       try {
         await sendOtp(customer, "verify_email", {
           pendingFullName: fullName,
@@ -540,7 +542,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
 
       const customer = await store.findCustomerByEmail(email);
-      if (customer && !customer.emailVerifiedAt && (await mailAllowed("verify", email))) {
+      if (customer && !customer.emailVerifiedAt) {
         try {
           await sendOtp(customer, "verify_email");
         } catch {
@@ -614,7 +616,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           };
         }
         try {
-          if (await mailAllowed("verify", email)) await sendOtp(customer, "verify_email");
+          await sendOtp(customer, "verify_email");
         } catch {
           await audit("mail_failed", email, input.ip, { template: "verify_email" });
         }
@@ -651,7 +653,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       if (!email) return fail(400, "Lütfen geçerli bir e-posta adresi giriniz.");
 
       const customer = await store.findCustomerByEmail(email);
-      if (customer && customer.emailVerifiedAt && (await mailAllowed("reset", email))) {
+      if (customer && customer.emailVerifiedAt) {
         try {
           await sendOtp(customer, "reset_password");
         } catch {

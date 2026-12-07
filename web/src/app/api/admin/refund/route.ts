@@ -141,12 +141,18 @@ export async function POST(request: NextRequest) {
     const isFullyRefunded = newRefundAmount >= current.totalAmount;
     const nowIso = new Date().toISOString();
 
-    // Returned items go back to stock when their return is still open. A first full refund puts back every item.
+    // Returned items go back to stock when their return is covered. A full refund puts back remaining un-restocked items.
     const openReturn = current.returnRequest && !["completed", "rejected"].includes(current.returnRequest.status)
       ? current.returnRequest
       : undefined;
-    const restockAll = !openReturn && isFullyRefunded && alreadyRefunded === 0 && Boolean(current.stockDeducted);
-    const restockReturnItems = Boolean(openReturn) && Boolean(current.stockDeducted);
+    const returnedItemsTotal = openReturn
+      ? current.items
+          .filter((item) => openReturn.itemIds.length === 0 || openReturn.itemIds.includes(item.id))
+          .reduce((sum, item) => sum + Number(item.subtotal || item.unitPrice * item.quantity || 0), 0)
+      : 0;
+    const coversOpenReturn = Boolean(openReturn) && (isFullyRefunded || requestedAmount + 0.01 >= returnedItemsTotal);
+    const restockAll = !openReturn && isFullyRefunded && Boolean(current.stockDeducted);
+    const restockReturnItems = coversOpenReturn && Boolean(current.stockDeducted);
     const allItemsTargetedByReturn = Boolean(
       restockReturnItems &&
         openReturn &&
@@ -155,11 +161,13 @@ export async function POST(request: NextRequest) {
     );
 
     const nextReturnRequest = current.returnRequest
-      ? {
-          ...current.returnRequest,
-          status: "completed" as const,
-          resolvedAt: nowIso,
-        }
+      ? coversOpenReturn
+        ? {
+            ...current.returnRequest,
+            status: "completed" as const,
+            resolvedAt: nowIso,
+          }
+        : current.returnRequest
       : undefined;
     const nextOrderStatus = isFullyRefunded ? ("cancelled" as const) : current.orderStatus;
     const nextStockDeducted = restockAll || allItemsTargetedByReturn ? false : Boolean(current.stockDeducted);

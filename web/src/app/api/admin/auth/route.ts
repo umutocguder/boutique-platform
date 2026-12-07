@@ -16,23 +16,32 @@ import { getRequestIp } from "@/lib/auth/runtime";
 import { isCaptchaBypassAllowed, isTurnstileConfigured, verifyTurnstile } from "@/lib/auth/turnstile";
 import { isProductionEnvironment } from "@/lib/runtime-env";
 
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
+
+function withNoStore(headers?: Record<string, string>): Record<string, string> {
+  return { ...headers, ...NO_STORE_HEADERS };
+}
+
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
   const result = await verifyAdminSessionFromToken(token);
-  return NextResponse.json(result.body, { status: result.status, headers: result.headers });
+  return NextResponse.json(result.body, { status: result.status, headers: withNoStore(result.headers) });
 }
 
 export async function POST(request: NextRequest) {
-  let body: { email?: unknown; password?: unknown; captchaToken?: unknown };
+  let body: { email?: unknown; password?: unknown; captchaToken?: unknown } | null;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400 });
+    return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400, headers: NO_STORE_HEADERS });
+  }
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400, headers: NO_STORE_HEADERS });
   }
 
   const ip = getRequestIp(request);
   if ((isProductionEnvironment() || isTurnstileConfigured()) && !isCaptchaBypassAllowed()) {
-    const captchaOk = await verifyTurnstile(body?.captchaToken, "admin_login", ip);
+    const captchaOk = await verifyTurnstile(body.captchaToken, "admin_login", ip);
     if (!captchaOk) {
       return NextResponse.json(
         {
@@ -40,7 +49,7 @@ export async function POST(request: NextRequest) {
           captchaRequired: true,
           error: "Güvenlik doğrulaması tamamlanamadı. Lütfen doğrulama kutucuğunu işaretleyiniz.",
         },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
   }
@@ -53,7 +62,7 @@ export async function POST(request: NextRequest) {
 
   const response = NextResponse.json(result.body, {
     status: result.status,
-    headers: result.headers,
+    headers: withNoStore(result.headers),
   });
 
   if (result.sessionToken && result.maxAgeSeconds) {
@@ -72,11 +81,14 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  let body: { currentPassword?: unknown; newPassword?: unknown };
+  let body: { currentPassword?: unknown; newPassword?: unknown } | null;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400 });
+    return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400, headers: NO_STORE_HEADERS });
+  }
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ success: false, error: "Geçersiz istek gövdesi." }, { status: 400, headers: NO_STORE_HEADERS });
   }
 
   const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
@@ -87,7 +99,7 @@ export async function PATCH(request: NextRequest) {
     ip: getRequestIp(request),
   });
 
-  const response = NextResponse.json(result.body, { status: result.status });
+  const response = NextResponse.json(result.body, { status: result.status, headers: withNoStore(result.headers) });
   if (result.sessionToken && result.maxAgeSeconds) {
     response.cookies.set({
       name: ADMIN_COOKIE_NAME,
@@ -107,7 +119,7 @@ export async function DELETE(request: NextRequest) {
   const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
   const result = await logoutAdminSession(token, revokeAll);
 
-  const response = NextResponse.json(result.body, { status: result.status });
+  const response = NextResponse.json(result.body, { status: result.status, headers: withNoStore(result.headers) });
   response.cookies.set({
     name: ADMIN_COOKIE_NAME,
     value: "",

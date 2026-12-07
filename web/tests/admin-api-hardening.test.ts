@@ -16,6 +16,8 @@ import {
   loadCurrentProductsCatalog,
   loadProductsCatalogWithMeta,
   loadSettingsWithMeta,
+  releaseCheckoutHold,
+  reserveCheckoutHold,
   saveAdminProductsCatalog,
   saveBoutiqueSettings,
   saveOrderRecord,
@@ -427,6 +429,78 @@ test("Configurable shippingFee defaults to 125 TL, normalizes cleanly, and overr
     const reloaded = await loadSettingsWithMeta();
     assert.equal(reloaded.settings.shippingFee, 165);
     assert.equal(reloaded.settings.freeShippingThreshold, 2500);
+  } finally {
+    setTestD1Database(null);
+  }
+});
+
+test("Hardening regressions: firstOrderOnly reservation, modal cancel order transition, imageUrl trust & isSafeImageUrl", async () => {
+  assert.equal(isSafeImageUrl("/products/ok.jpg"), true);
+  assert.equal(isSafeImageUrl("/\\evil.com/x.jpg"), false);
+  assert.equal(isSafeImageUrl("javascript:alert(1)"), false);
+
+  // Untrusted client item.imageUrl must not enter VerifiedCartSummary when catalog product imageUrl is absent
+  const noImgCatalog = [makeProduct({ imageUrl: "", images: [], sizeStocks: undefined })];
+  const verified = verifyCartPrices(
+    [{ productId: "p1", title: "Test Elbise", size: "M", color: "", price: 1000, quantity: 1, imageUrl: "https://evil.test/phish.jpg" } as CartItem],
+    noImgCatalog
+  );
+  assert.equal(verified.valid, true);
+  assert.equal(verified.summary?.items[0].imageUrl, undefined);
+
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    const firstOrderCoupon = {
+      code: "ILKSIPARIS",
+      type: "fixed" as const,
+      value: 100,
+      minOrderAmount: 500,
+      active: true,
+      firstOrderOnly: true,
+    };
+    const holdA = await reserveCheckoutHold({
+      orderNumber: "MB-FO-1",
+      items: [],
+      catalog: noImgCatalog,
+      coupon: firstOrderCoupon,
+      email: "guest@example.com",
+      phone: "05321112233",
+    });
+    assert.equal(holdA.ok, true);
+
+    const holdB = await reserveCheckoutHold({
+      orderNumber: "MB-FO-2",
+      items: [],
+      catalog: noImgCatalog,
+      coupon: firstOrderCoupon,
+      email: "guest@example.com",
+      phone: "05321112233",
+    });
+    assert.equal(holdB.ok, false, "concurrent second session cannot double-spend firstOrderOnly coupon");
+
+    await saveOrderRecord({
+      id: "ord-fo-1",
+      orderNumber: "MB-FO-1",
+      boutiqueId: "b_misbetyy",
+      customerName: "Test Müşteri",
+      customerEmail: "guest@example.com",
+      customerPhone: "05321112233",
+      shippingAddress: "Test Adres",
+      shippingCity: "Konya",
+      paymentMethod: "credit_card",
+      paymentStatus: "pending",
+      orderStatus: "received",
+      totalAmount: 1000,
+      shippingFee: 125,
+      discountAmount: 100,
+      items: [],
+      createdAt: new Date().toISOString(),
+    });
+    await releaseCheckoutHold("MB-FO-1", true);
+    const cancelled = await findOrderByNumber("MB-FO-1");
+    assert.equal(cancelled?.paymentStatus, "failed");
+    assert.equal(cancelled?.orderStatus, "cancelled");
   } finally {
     setTestD1Database(null);
   }

@@ -42,17 +42,30 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const rawText = await req.text();
+    if (Buffer.byteLength(rawText, "utf8") > 256 * 1024) {
+      return NextResponse.json({ error: "Ayar verisi izin verilen boyutu aşıyor." }, { status: 413 });
+    }
+    const body = JSON.parse(rawText);
     if (!body || typeof body.settings !== "object" || body.settings === null) {
       return NextResponse.json({ error: "Geçersiz mağaza ayarları verisi" }, { status: 400 });
     }
 
+    if (Array.isArray(body.settings.coupons) && body.settings.coupons.length > 50) {
+      return NextResponse.json({ error: "En fazla 50 kupon tanımlanabilir." }, { status: 400 });
+    }
     const couponError = findInvalidCouponSettings(body.settings.coupons);
     if (couponError) {
       return NextResponse.json({ error: couponError }, { status: 400 });
     }
 
     const s = body.settings as Partial<BoutiqueSettings>;
+    if (s.returnAgreement?.policyDays !== undefined) {
+      const days = Number(s.returnAgreement.policyDays);
+      if (!Number.isInteger(days) || days < 1 || days > 365) {
+        return NextResponse.json({ error: "İade süresi 1 ile 365 gün arasında olmalıdır." }, { status: 400 });
+      }
+    }
     if (s.freeShippingThreshold !== undefined) {
       if (
         typeof s.freeShippingThreshold !== "number" ||

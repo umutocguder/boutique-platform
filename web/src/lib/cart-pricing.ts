@@ -5,7 +5,7 @@
  */
 
 // Shared by the server price check and the client cart so both show the same shipping and totals.
-export const FREE_SHIPPING_THRESHOLD = 1000;
+export const FREE_SHIPPING_THRESHOLD = 1500;
 export const STANDARD_SHIPPING_FEE = 125;
 
 export interface OrderTotals {

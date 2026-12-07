@@ -169,6 +169,7 @@ export default function StorefrontView() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsFilterDrawerOpen(false);
+        setSelectedProduct(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -181,6 +182,7 @@ export default function StorefrontView() {
       { id: "Elbise", label: "ELBİSE" },
       { id: "Takım", label: "TAKIM" },
       { id: "Gömlek & Tunik", label: "GÖMLEK & TUNİK" },
+      { id: "Dış Giyim", label: "DIŞ GİYİM" },
       { id: "indirim", label: "İNDİRİMDEKİLER" }
     ];
   }, []);
@@ -352,12 +354,22 @@ export default function StorefrontView() {
                   )}
                   <span>{settings.announcement.text}</span>
                   {settings.announcement.linkText && (
-                    <button
-                      onClick={() => handleCategorySelect("all")}
-                      className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs transition-colors cursor-pointer"
-                    >
-                      {settings.announcement.linkText} ↗
-                    </button>
+                    settings.announcement.linkUrl && settings.announcement.linkUrl.startsWith("/") ? (
+                      <Link
+                        href={settings.announcement.linkUrl}
+                        className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs transition-colors"
+                      >
+                        {settings.announcement.linkText} ↗
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleCategorySelect("all")}
+                        className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs transition-colors cursor-pointer"
+                      >
+                        {settings.announcement.linkText} ↗
+                      </button>
+                    )
                   )}
                 </div>
                 <span className="text-pink-300/60 font-bold">•</span>
@@ -582,7 +594,7 @@ export default function StorefrontView() {
           </div>
 
           {/* 4. MISS BETYY CATEGORY MENU BAR */}
-          <nav className="border-t border-stone-200 py-2.5 flex items-center justify-center gap-2 sm:gap-6 overflow-x-auto no-scrollbar text-xs sm:text-sm font-bold tracking-wider uppercase">
+          <nav className="border-t border-stone-200 py-2.5 flex items-center justify-start sm:justify-center gap-2 sm:gap-6 overflow-x-auto no-scrollbar text-xs sm:text-sm font-bold tracking-wider uppercase">
             {categories.map((cat) => {
               const isActive = selectedCategory === cat.id;
               return (
@@ -820,10 +832,10 @@ export default function StorefrontView() {
             <p className="text-xs text-stone-500 mt-1">Arama kriterinize uygun ürün bulunamadı.</p>
             <button
               onClick={() => {
-                setSelectedCategory("all");
+                handleClearAllFilters();
                 setSearchQuery("");
               }}
-              className="mt-4 bg-[#d82b7d] hover:bg-[#c2256b] text-white px-4 py-2 rounded-lg text-xs font-bold"
+              className="mt-4 bg-[#d82b7d] hover:bg-[#c2256b] text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer"
             >
               Tüm Ürünleri Göster
             </button>
@@ -843,18 +855,26 @@ export default function StorefrontView() {
                     <img
                       src={product.imageUrl || "/products/uclu-takim.jpg"}
                       alt={product.title}
-                      className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+                      loading="lazy"
+                      className={`w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ${
+                        product.inStock === false ? "opacity-60 grayscale-[35%]" : ""
+                      }`}
                       onClick={() => handleOpenQuickView(product)}
                     />
 
-                    {/* Miss Betyy "KARGO BEDAVA" green badge */}
-                    {product.freeShipping !== false && (
-                      <div className="absolute top-2 left-2 z-10">
+                    {/* Out of Stock / "KARGO BEDAVA" badge */}
+                    <div className="absolute top-2 left-2 z-10 flex flex-col gap-1">
+                      {product.inStock === false && (
+                        <span className="bg-stone-900/90 text-white text-[10px] sm:text-[11px] font-extrabold uppercase px-2.5 py-1 rounded shadow-xs tracking-wider">
+                          TÜKENDİ
+                        </span>
+                      )}
+                      {product.freeShipping === true && product.inStock !== false && (
                         <span className="bg-[#15803d] text-white text-[10px] sm:text-[11px] font-extrabold uppercase px-2.5 py-1 rounded shadow-xs tracking-wider">
                           KARGO BEDAVA
                         </span>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     {/* Quick View Hover Button */}
                     <button
@@ -1051,14 +1071,21 @@ export default function StorefrontView() {
 
       {/* 9. QUICK VIEW MODAL */}
       {selectedProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setSelectedProduct(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+        >
           <div 
-            className="bg-white rounded-xl max-w-2xl w-full overflow-hidden shadow-2xl border border-stone-200 max-h-[90vh] flex flex-col md:flex-row relative"
+            className="bg-white rounded-xl max-w-2xl w-full overflow-y-auto md:overflow-hidden shadow-2xl border border-stone-200 max-h-[90vh] flex flex-col md:flex-row relative"
             onClick={(e) => e.stopPropagation()}
           >
             <button
+              type="button"
+              aria-label="Kapat"
               onClick={() => setSelectedProduct(null)}
-              className="absolute right-3 top-3 z-10 bg-white/90 hover:bg-white text-stone-700 p-2 rounded-full border border-stone-200"
+              className="absolute right-3 top-3 z-10 bg-white/90 hover:bg-white text-stone-700 p-2 rounded-full border border-stone-200 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1069,13 +1096,13 @@ export default function StorefrontView() {
               const activeImg = modalImages[activeImageIndex] || selectedProduct.imageUrl || "/products/uclu-takim.jpg";
               return (
                 <div className="md:w-1/2 flex flex-col bg-stone-100">
-                  <div className="aspect-[3/4] md:aspect-auto md:h-full relative overflow-hidden flex-1 min-h-[320px]">
+                  <div className="aspect-[3/4] md:aspect-auto md:h-full relative overflow-hidden flex-1 min-h-[240px] sm:min-h-[320px]">
                     <img
                       src={activeImg}
                       alt={selectedProduct.title}
                       className="w-full h-full object-cover transition-opacity duration-300"
                     />
-                    {selectedProduct.freeShipping !== false && (
+                    {selectedProduct.freeShipping === true && selectedProduct.inStock !== false && (
                       <span className="absolute top-3 left-3 bg-[#15803d] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
                         KARGO BEDAVA
                       </span>
@@ -1297,16 +1324,21 @@ export default function StorefrontView() {
 
               <div className="space-y-2 pt-4 mt-4 border-t border-stone-100">
                 {(() => {
+                  const isProductUnavailable = selectedProduct.inStock === false;
                   const availableSizes = getProductSizesForColor(selectedProduct, selectedColor);
                   const hasSizes = availableSizes.length > 0;
                   const isSizeChosen = !hasSizes || (selectedSize && selectedSize.trim() !== "");
                   const currentStock = selectedSize ? getProductSizeStock(selectedProduct, selectedSize, selectedColor) : undefined;
-                  const isStockZero = currentStock !== undefined && currentStock <= 0;
+                  const isStockZero = isProductUnavailable || (currentStock !== undefined && currentStock <= 0);
 
                   return (
                     <>
                       <button
                         onClick={() => {
+                          if (isProductUnavailable) {
+                            alert("Bu ürün şu anda stokta tükendi.");
+                            return;
+                          }
                           if (!isSizeChosen) {
                             alert("Lütfen devam etmek için bir beden seçiniz.");
                             return;
@@ -1320,21 +1352,21 @@ export default function StorefrontView() {
                           addItem(selectedProduct, chosenSize, chosenColor, 1);
                           setSelectedProduct(null);
                         }}
-                        disabled={!isSizeChosen || isStockZero}
+                        disabled={isProductUnavailable || !isSizeChosen || isStockZero}
                         className={`w-full py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-all ${
-                          !isSizeChosen
-                            ? "bg-stone-200 text-stone-500 cursor-not-allowed"
-                            : isStockZero
+                          isStockZero
                             ? "bg-rose-100 text-rose-500 cursor-not-allowed"
+                            : !isSizeChosen
+                            ? "bg-stone-200 text-stone-500 cursor-not-allowed"
                             : "bg-[#d82b7d] hover:bg-[#c2256b] text-white cursor-pointer"
                         }`}
                       >
                         <ShoppingBag className="w-4 h-4" />
                         <span>
-                          {!isSizeChosen
+                          {isStockZero
+                            ? "Stokta Tükendi"
+                            : !isSizeChosen
                             ? "Lütfen Beden Seçiniz"
-                            : isStockZero
-                            ? "Tükendi"
                             : `Sepete Ekle (${selectedSize})`}
                         </span>
                       </button>
@@ -1632,14 +1664,16 @@ export default function StorefrontView() {
               <div className="text-xs text-stone-600 space-y-2 pt-1">
                 <p className="flex items-start gap-2">
                   <MapPin className="w-3.5 h-3.5 text-[#d82b7d] shrink-0 mt-0.5" />
-                  <span>Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA (Resmi: Musalla Bağları Mah. Hayrakoşan Sk. No: 31/1 Selçuklu / KONYA)</span>
+                  <span>{settings.address} (Resmi: Musalla Bağları Mah. Hayrakoşan Sk. No: 31/1 Selçuklu / KONYA)</span>
                 </p>
                 <p className="text-[11px] text-stone-500 pl-5">
                   Resmi Unvan: Fatih Özkulu • Selçuk VD / VKN: 7010302920
                 </p>
                 <p className="flex items-center gap-2">
                   <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <a href="tel:05320532085" className="hover:text-emerald-700 font-semibold">0532 053 20 85</a>
+                  <a href={`tel:${settings.phone.replace(/[^0-9]/g, "")}`} className="hover:text-emerald-700 font-semibold">
+                    {settings.phone}
+                  </a>
                 </p>
                 <p className="flex items-center gap-2">
                   <Instagram className="w-3.5 h-3.5 text-pink-600 shrink-0" />
@@ -1666,7 +1700,7 @@ export default function StorefrontView() {
               <ul className="text-xs text-stone-600 space-y-2">
                 <li>
                   <button
-                    onClick={() => { setSelectedCategory("Tümü"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    onClick={() => { setSelectedCategory("all"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
                     className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
                   >
                     Tüm Ürünler
@@ -1690,7 +1724,7 @@ export default function StorefrontView() {
                 </li>
                 <li>
                   <button
-                    onClick={() => { setSelectedCategory("Gömlek"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    onClick={() => { setSelectedCategory("Gömlek & Tunik"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
                     className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
                   >
                     İpek Kupra Gömlek & Tunik
@@ -1698,7 +1732,15 @@ export default function StorefrontView() {
                 </li>
                 <li>
                   <button
-                    onClick={() => { setSelectedCategory("İndirimdekiler"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    onClick={() => { setSelectedCategory("Dış Giyim"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
+                  >
+                    Dış Giyim Koleksiyonu
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => { setSelectedCategory("indirim"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
                     className="text-[#d82b7d] font-bold hover:underline cursor-pointer text-left flex items-center gap-1"
                   >
                     <span>Fırsat & İndirimler</span>

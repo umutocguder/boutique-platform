@@ -28,6 +28,8 @@ web/.wrangler/
 # Backups
 web/data/backups/*_backup_*.json
 data/backups/*_backup_*.json
+web/data/backups/d1/
+data/backups/d1/
 
 # Runtime Data
 .data/
