@@ -4,6 +4,18 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-08] Dinamik Ürün Kategorileri Yönetimi (`v1.12.3`)
+- **Neden**: Sabit kodlanmış `Elbise`, `Takım`, `Gömlek & Tunik`, `Dış Giyim` listesinin yerine, mağaza sahibinin yönetim panelinden kategorileri özgürce ekleyip adlandırabilmesi, sıralayabilmesi ve silebilmesi.
+- **Değişiklikler**:
+  - `web/src/lib/store-service.ts`: `DEFAULT_PRODUCT_CATEGORIES`, `MAX_PRODUCT_CATEGORIES` (`20`), `MAX_CATEGORY_NAME_LENGTH` (`40`), `sanitizeCategoryName`, `isReservedCategoryName` ve `normalizeProductCategories` eklendi; `BoutiqueSettings.categories` D1 ayarına taşındı ve `mergeWithDefaultSettings` içinde normalize edildi.
+  - `web/src/app/api/settings/route.ts`: `POST /api/settings` içinde `categories` dizi doğrulaması eklendi (`1–20` adet, `<=40` karakter, boş/HTML/çift kayıt ve `"all"` / `"indirim"` / `"tümü"` vb. sistem filtre anahtarları reddediliyor).
+  - `web/src/app/yonetici-masasi-mb2026/page.tsx`: `Vitrin, Kargo & Duyuru` sekmesine **Ürün Kategorileri Yönetimi** kartı (`#admin-categories-section`) eklendi (yeni kategori ekleme, ürün sayısı göstergesi, yukarı/aşağı sıralama, yeniden adlandırmada ürün/vitrin/banner eşleşmelerini otomatik güncelleme, ürün içeren kategoriyi silerken onay uyarısı, varsayılana sıfırlama); `Ürünler` araç çubuğuna **Kategorileri Yönet** kısayolu eklendi; ürün ekleme/düzenleme, 3'lü vitrin kartları ve Ana Banner ikinci buton hedefi `<select>` alanları dinamik hale getirildi.
+  - `web/src/components/storefront-view.tsx`: Üst kategori gezintisi, filtre çekmecesi ve footer `Koleksiyonlar` linkleri `settings.categories` dizisinden dinamik oluşturuluyor (`toLocaleUpperCase("tr-TR")` ve Türkçe eşleştirme).
+  - `web/tests/admin-api-hardening.test.ts`: Dinamik kategori normalizasyonu, Türkçe tekilleştirme, D1 kalıcılığı ve genel vitrin ayarlarında dışa aktarım için birim testi eklendi.
+- **Doğrulama**: `npm test` (**224/224** geçti), `npx tsc --noEmit`, `buildCloudflarePages.mjs` ve `https://missbetyy.com` canlı doğrulaması tamamlandı.
+
+---
+
 ### [2026-12-07] Değişiklik seti adversarial incelemesi (2FA, SEO, perf, hukuk)
 - **Kontrol edilenler**: Admin 2FA (oturum yalnızca kod doğrulamasından sonra, pending token 2 parçalı ve ayrı anahtarla imzalı, tokenVersion'a bağlı, tek kullanımlık kod, kilit, enumeration yok), `/urun/<id>` head enjeksiyonu (tüm ürün alanları kaçışlı, JSON-LD `<`/`>`/`&` kaçışlı, shell inline script hash'leri değişmiyor), modal/URL senkronu (geri/ileri/Escape tarayıcıda doğrulandı, statik önizleme), görsel yolları (tüm `.webp` 200).
 - **Düzeltmeler**:

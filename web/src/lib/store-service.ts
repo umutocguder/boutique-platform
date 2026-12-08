@@ -43,12 +43,60 @@ export interface HeroBannerConfig {
 
 export type LogoFontOption = "comfortaa" | "outfit" | "playfair" | "montserrat";
 
+export const DEFAULT_PRODUCT_CATEGORIES: string[] = [
+  "Elbise",
+  "Takım",
+  "Gömlek & Tunik",
+  "Dış Giyim",
+];
+
+export const MAX_PRODUCT_CATEGORIES = 20;
+export const MAX_CATEGORY_NAME_LENGTH = 40;
+
+const RESERVED_CATEGORY_IDS = new Set([
+  "all",
+  "indirim",
+  "tümü",
+  "tüm ürünler",
+  "indirimdekiler",
+]);
+
+export function sanitizeCategoryName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_CATEGORY_NAME_LENGTH);
+}
+
+export function isReservedCategoryName(name: string): boolean {
+  return RESERVED_CATEGORY_IDS.has(name.toLocaleLowerCase("tr-TR"));
+}
+
+export function normalizeProductCategories(raw?: unknown): string[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_PRODUCT_CATEGORIES];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    const clean = sanitizeCategoryName(item);
+    if (!clean || isReservedCategoryName(clean)) continue;
+    const key = clean.toLocaleLowerCase("tr-TR");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+    if (result.length >= MAX_PRODUCT_CATEGORIES) break;
+  }
+  return result.length > 0 ? result : [...DEFAULT_PRODUCT_CATEGORIES];
+}
+
 export interface BoutiqueSettings extends Boutique {
   phone: string;
   announcement: AnnouncementBarConfig;
   ticker: MarqueeTickerConfig;
   heroBanner?: HeroBannerConfig;
   showcases: ShowcaseBanner[];
+  categories?: string[];
   freeShippingThreshold: number;
   shippingFee: number;
   logoFont?: LogoFontOption;
@@ -83,6 +131,7 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Misbetyy+butik+Sarıyakup+Karaman+Cd+Karatay+Konya",
   freeShippingThreshold: 1500,
   shippingFee: 125,
+  categories: [...DEFAULT_PRODUCT_CATEGORIES],
   coupons: [
     {
       code: "BETTY10",
@@ -512,6 +561,7 @@ export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | nul
   return {
     ...DEFAULT_BOUTIQUE_SETTINGS,
     ...saved,
+    categories: normalizeProductCategories(saved.categories),
     freeShippingThreshold,
     shippingFee,
     announcement: {

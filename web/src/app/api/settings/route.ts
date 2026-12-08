@@ -5,7 +5,13 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { toPublicBoutiqueSettings } from "@/lib/store-service";
+import {
+  isReservedCategoryName,
+  MAX_CATEGORY_NAME_LENGTH,
+  MAX_PRODUCT_CATEGORIES,
+  sanitizeCategoryName,
+  toPublicBoutiqueSettings,
+} from "@/lib/store-service";
 import type { BoutiqueSettings } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/admin-request";
 import { findInvalidCouponSettings } from "@/lib/payment-service";
@@ -60,6 +66,54 @@ export async function POST(req: NextRequest) {
     }
 
     const s = body.settings as Partial<BoutiqueSettings>;
+    if (s.categories !== undefined) {
+      if (!Array.isArray(s.categories) || s.categories.length === 0) {
+        return NextResponse.json(
+          { error: "En az 1 ürün kategorisi tanımlanmalıdır." },
+          { status: 400 }
+        );
+      }
+      if (s.categories.length > MAX_PRODUCT_CATEGORIES) {
+        return NextResponse.json(
+          { error: `En fazla ${MAX_PRODUCT_CATEGORIES} ürün kategorisi tanımlanabilir.` },
+          { status: 400 }
+        );
+      }
+      const seen = new Set<string>();
+      const cleanedCategories: string[] = [];
+      for (const rawCat of s.categories) {
+        if (typeof rawCat !== "string") {
+          return NextResponse.json({ error: "Kategori adları metin olmalıdır." }, { status: 400 });
+        }
+        const trimmed = rawCat.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+        if (!trimmed) {
+          return NextResponse.json({ error: "Kategori adı boş bırakılamaz." }, { status: 400 });
+        }
+        if (trimmed.length > MAX_CATEGORY_NAME_LENGTH) {
+          return NextResponse.json(
+            { error: `Kategori adı en fazla ${MAX_CATEGORY_NAME_LENGTH} karakter olabilir.` },
+            { status: 400 }
+          );
+        }
+        const clean = sanitizeCategoryName(trimmed);
+        if (isReservedCategoryName(clean)) {
+          return NextResponse.json(
+            { error: `"${clean}" sistem filtresi için ayrılmıştır, başka bir kategori adı girin.` },
+            { status: 400 }
+          );
+        }
+        const key = clean.toLocaleLowerCase("tr-TR");
+        if (seen.has(key)) {
+          return NextResponse.json(
+            { error: `"${clean}" kategorisi birden fazla kez eklenemez.` },
+            { status: 400 }
+          );
+        }
+        seen.add(key);
+        cleanedCategories.push(clean);
+      }
+      body.settings.categories = cleanedCategories;
+    }
     if (s.returnAgreement?.policyDays !== undefined) {
       const days = Number(s.returnAgreement.policyDays);
       if (!Number.isInteger(days) || days < 1 || days > 365) {

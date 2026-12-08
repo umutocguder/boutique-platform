@@ -49,7 +49,8 @@ import {
   getProductAllColors,
   getProductAllSizes,
   getProductSizesForColor,
-  getProductSizeStock
+  getProductSizeStock,
+  normalizeProductCategories
 } from "@/lib/store-service";
 import { logger } from "@/telemetry/logger";
 import { useCart } from "@/context/cart-context";
@@ -217,16 +218,21 @@ export default function StorefrontView() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const configuredCategories = useMemo(
+    () => normalizeProductCategories(settings.categories),
+    [settings.categories]
+  );
+
   const categories = useMemo(() => {
     return [
       { id: "all", label: "TÜM ÜRÜNLER" },
-      { id: "Elbise", label: "ELBİSE" },
-      { id: "Takım", label: "TAKIM" },
-      { id: "Gömlek & Tunik", label: "GÖMLEK & TUNİK" },
-      { id: "Dış Giyim", label: "DIŞ GİYİM" },
-      { id: "indirim", label: "İNDİRİMDEKİLER" }
+      ...configuredCategories.map((cat) => ({
+        id: cat,
+        label: cat.toLocaleUpperCase("tr-TR"),
+      })),
+      { id: "indirim", label: "İNDİRİMDEKİLER" },
     ];
-  }, []);
+  }, [configuredCategories]);
 
   // Collect all unique available sizes across current catalog
   const availableFilterSizes = useMemo(() => {
@@ -279,7 +285,9 @@ export default function StorefrontView() {
     if (onlyDiscountFilter || selectedCategory === "indirim") {
       result = result.filter((p) => p.discountPrice && p.discountPrice < p.price);
     } else if (selectedCategory !== "all") {
-      result = result.filter((p) => p.category.toLowerCase() === selectedCategory.toLowerCase());
+      result = result.filter(
+        (p) => p.category.toLocaleLowerCase("tr-TR") === selectedCategory.toLocaleLowerCase("tr-TR")
+      );
     }
 
     if (selectedSizeFilter !== "all") {
@@ -1767,38 +1775,16 @@ export default function StorefrontView() {
                     Tüm Ürünler
                   </button>
                 </li>
-                <li>
-                  <button
-                    onClick={() => { setSelectedCategory("Elbise"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
-                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
-                  >
-                    Elbise Modelleri
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() => { setSelectedCategory("Takım"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
-                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
-                  >
-                    İkili & Üçlü Takımlar
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() => { setSelectedCategory("Gömlek & Tunik"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
-                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
-                  >
-                    İpek Kupra Gömlek & Tunik
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() => { setSelectedCategory("Dış Giyim"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
-                    className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
-                  >
-                    Dış Giyim Koleksiyonu
-                  </button>
-                </li>
+                {configuredCategories.map((cat) => (
+                  <li key={cat}>
+                    <button
+                      onClick={() => { setSelectedCategory(cat); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                      className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
+                    >
+                      {cat}
+                    </button>
+                  </li>
+                ))}
                 <li>
                   <button
                     onClick={() => { setSelectedCategory("indirim"); window.scrollTo({ top: 600, behavior: "smooth" }); }}

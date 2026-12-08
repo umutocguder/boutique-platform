@@ -27,8 +27,10 @@ import { findInvalidCatalogProducts, findInvalidStockDeltas } from "../src/lib/c
 import {
   computeStockDeltas,
   DEFAULT_BOUTIQUE_SETTINGS,
+  DEFAULT_PRODUCT_CATEGORIES,
   DEFAULT_STORE_PRODUCTS,
   mergeWithDefaultSettings,
+  normalizeProductCategories,
   toPublicBoutiqueSettings,
 } from "../src/lib/store-service.ts";
 import { isSafeImageUrl } from "../src/lib/security.ts";
@@ -501,6 +503,41 @@ test("Hardening regressions: firstOrderOnly reservation, modal cancel order tran
     const cancelled = await findOrderByNumber("MB-FO-1");
     assert.equal(cancelled?.paymentStatus, "failed");
     assert.equal(cancelled?.orderStatus, "cancelled");
+  } finally {
+    setTestD1Database(null);
+  }
+});
+
+test("Dynamic product categories normalize cleanly, persist in D1, and expose publicly to storefront", async () => {
+  assert.deepEqual(normalizeProductCategories(undefined), DEFAULT_PRODUCT_CATEGORIES);
+  assert.deepEqual(normalizeProductCategories([]), DEFAULT_PRODUCT_CATEGORIES);
+
+  const normalized = normalizeProductCategories([
+    "  Abiye  ",
+    "all",
+    "İNDİRİM",
+    "<b>İpek Gömlek</b>",
+    "ipek gömlek",
+    "  ",
+    "Triko",
+  ]);
+  assert.deepEqual(normalized, ["Abiye", "İpek Gömlek", "Triko"]);
+
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    const customCategories = ["Abiye", "İkili Takım", "Şal & Aksesuar"];
+    const saved = await saveBoutiqueSettings(
+      { ...DEFAULT_BOUTIQUE_SETTINGS, categories: customCategories },
+      true
+    );
+    assert.deepEqual(saved.categories, customCategories);
+
+    const reloaded = await loadSettingsWithMeta();
+    assert.deepEqual(reloaded.settings.categories, customCategories);
+
+    const publicSettings = toPublicBoutiqueSettings(reloaded.settings);
+    assert.deepEqual(publicSettings.categories, customCategories);
   } finally {
     setTestD1Database(null);
   }

@@ -44,7 +44,10 @@ import {
   Undo2,
   Filter,
   KeyRound,
-  Truck
+  Truck,
+  ArrowUp,
+  ArrowDown,
+  Tag
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -59,6 +62,12 @@ import {
   BoutiqueSettings, 
   StoreProduct, 
   DEFAULT_BOUTIQUE_SETTINGS,
+  DEFAULT_PRODUCT_CATEGORIES,
+  MAX_PRODUCT_CATEGORIES,
+  MAX_CATEGORY_NAME_LENGTH,
+  normalizeProductCategories,
+  sanitizeCategoryName,
+  isReservedCategoryName,
   EXISTING_CATALOG_IMAGES,
   compressImageFile,
   isValidProductImageUrl,
@@ -147,6 +156,10 @@ export default function AdminPage() {
   const [isSavingSettings, setIsSavingSettings] = useState<boolean>(false);
   const [isUploadingHero, setIsUploadingHero] = useState<boolean>(false);
   const [uploadingShowcaseIdx, setUploadingShowcaseIdx] = useState<number | null>(null);
+  const [newCategoryInput, setNewCategoryInput] = useState<string>("");
+  const [editingCategoryIdx, setEditingCategoryIdx] = useState<number | null>(null);
+  const [editingCategoryDraft, setEditingCategoryDraft] = useState<string>("");
+  const [categoryFormError, setCategoryFormError] = useState<string>("");
 
   // Product modal / editing
   const [editingProduct, setEditingProduct] = useState<StoreProduct | null>(null);
@@ -835,6 +848,7 @@ export default function AdminPage() {
 
       const sanitized: BoutiqueSettings = {
         ...source,
+        categories: normalizeProductCategories(source.categories),
         freeShippingThreshold: safeFreeShippingThreshold,
         shippingFee: safeShippingFee,
         name: sanitizeInput(source.name || ""),
@@ -893,6 +907,168 @@ export default function AdminPage() {
     } finally {
       setIsSavingSettings(false);
     }
+  };
+
+  const configuredCategories = normalizeProductCategories(settings.categories);
+
+  const categoryProductCounts = new Map<string, number>();
+  for (const prod of products) {
+    const key = (prod.category || "").trim().toLocaleLowerCase("tr-TR");
+    if (!key) continue;
+    categoryProductCounts.set(key, (categoryProductCounts.get(key) || 0) + 1);
+  }
+
+  const handleAddCategory = async () => {
+    setCategoryFormError("");
+    const clean = sanitizeCategoryName(newCategoryInput);
+    if (!clean) {
+      setCategoryFormError("Lütfen geçerli bir kategori adı girin.");
+      return;
+    }
+    if (isReservedCategoryName(clean)) {
+      setCategoryFormError(`"${clean}" sistem filtresi için ayrılmıştır, farklı bir ad seçin.`);
+      return;
+    }
+    if (configuredCategories.length >= MAX_PRODUCT_CATEGORIES) {
+      setCategoryFormError(`En fazla ${MAX_PRODUCT_CATEGORIES} kategori tanımlayabilirsiniz.`);
+      return;
+    }
+    if (configuredCategories.some((c) => c.toLocaleLowerCase("tr-TR") === clean.toLocaleLowerCase("tr-TR"))) {
+      setCategoryFormError(`"${clean}" kategorisi zaten mevcut.`);
+      return;
+    }
+    const nextCategories = [...configuredCategories, clean];
+    const nextSettings: BoutiqueSettings = { ...settings, categories: nextCategories };
+    setSettings(nextSettings);
+    setNewCategoryInput("");
+    await handleSaveSettings(`"${clean}" kategorisi eklendi ve vitrine kaydedildi!`, nextSettings);
+  };
+
+  const handleMoveCategory = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= configuredCategories.length) return;
+    setCategoryFormError("");
+    const next = [...configuredCategories];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIdx, 0, moved);
+    const nextSettings: BoutiqueSettings = { ...settings, categories: next };
+    setSettings(nextSettings);
+    await handleSaveSettings("Kategori sırası güncellendi!", nextSettings);
+  };
+
+  const handleConfirmRenameCategory = async (index: number) => {
+    setCategoryFormError("");
+    const oldName = configuredCategories[index];
+    if (!oldName) return;
+    const clean = sanitizeCategoryName(editingCategoryDraft);
+    if (!clean) {
+      setCategoryFormError("Kategori adı boş bırakılamaz.");
+      return;
+    }
+    if (isReservedCategoryName(clean)) {
+      setCategoryFormError(`"${clean}" sistem filtresi için ayrılmıştır, farklı bir ad seçin.`);
+      return;
+    }
+    const duplicate = configuredCategories.some(
+      (c, i) => i !== index && c.toLocaleLowerCase("tr-TR") === clean.toLocaleLowerCase("tr-TR")
+    );
+    if (duplicate) {
+      setCategoryFormError(`"${clean}" kategorisi zaten mevcut.`);
+      return;
+    }
+    if (clean === oldName) {
+      setEditingCategoryIdx(null);
+      setEditingCategoryDraft("");
+      return;
+    }
+
+    const nextCategories = configuredCategories.map((c, i) => (i === index ? clean : c));
+    const updatedShowcases = (settings.showcases || DEFAULT_BOUTIQUE_SETTINGS.showcases).map((sc) =>
+      sc.category.toLocaleLowerCase("tr-TR") === oldName.toLocaleLowerCase("tr-TR")
+        ? { ...sc, category: clean }
+        : sc
+    );
+    const updatedHeroBanner = settings.heroBanner
+      ? {
+          ...settings.heroBanner,
+          categoryButtonCategory:
+            (settings.heroBanner.categoryButtonCategory || "").toLocaleLowerCase("tr-TR") ===
+            oldName.toLocaleLowerCase("tr-TR")
+              ? clean
+              : settings.heroBanner.categoryButtonCategory,
+        }
+      : DEFAULT_BOUTIQUE_SETTINGS.heroBanner;
+
+    const nextSettings: BoutiqueSettings = {
+      ...settings,
+      categories: nextCategories,
+      showcases: updatedShowcases,
+      heroBanner: updatedHeroBanner,
+    };
+
+    const matchingProductsExist = products.some(
+      (p) => (p.category || "").trim().toLocaleLowerCase("tr-TR") === oldName.toLocaleLowerCase("tr-TR")
+    );
+
+    if (matchingProductsExist) {
+      try {
+        const updatedProducts = products.map((p) =>
+          (p.category || "").trim().toLocaleLowerCase("tr-TR") === oldName.toLocaleLowerCase("tr-TR")
+            ? { ...p, category: clean }
+            : p
+        );
+        const savedCatalog = await saveStoreProductsAsync(updatedProducts, true, true, []);
+        setProducts(savedCatalog);
+      } catch (err: any) {
+        setCategoryFormError(err?.message || "Ürün kategorileri güncellenemedi.");
+        return;
+      }
+    }
+
+    setSettings(nextSettings);
+    setEditingCategoryIdx(null);
+    setEditingCategoryDraft("");
+    await handleSaveSettings(`"${oldName}" kategorisi "${clean}" olarak güncellendi!`, nextSettings);
+  };
+
+  const handleDeleteCategory = async (index: number) => {
+    setCategoryFormError("");
+    if (configuredCategories.length <= 1) {
+      setCategoryFormError("Mağazada en az 1 ürün kategorisi bulunmalıdır.");
+      return;
+    }
+    const targetName = configuredCategories[index];
+    const count = categoryProductCounts.get(targetName.toLocaleLowerCase("tr-TR")) || 0;
+    const confirmed = window.confirm(
+      count > 0
+        ? `"${targetName}" kategorisinde şu an ${count} ürün bulunuyor. Yine de kategori listesinden kaldırmak istiyor musunuz?\n\n(Mevcut ürünler silinmez; daha sonra ürün düzenleme ekranından başka kategoriye taşıyabilirsiniz.)`
+        : `"${targetName}" kategorisini silmek istediğinize emin misiniz?`
+    );
+    if (!confirmed) return;
+
+    const nextCategories = configuredCategories.filter((_, i) => i !== index);
+    const nextSettings: BoutiqueSettings = { ...settings, categories: nextCategories };
+    setSettings(nextSettings);
+    if (editingCategoryIdx === index) {
+      setEditingCategoryIdx(null);
+      setEditingCategoryDraft("");
+    }
+    await handleSaveSettings(`"${targetName}" kategorisi kaldırıldı.`, nextSettings);
+  };
+
+  const handleResetCategories = async () => {
+    setCategoryFormError("");
+    if (!window.confirm("Ürün kategorileri varsayılan 4 kategoriye (Elbise, Takım, Gömlek & Tunik, Dış Giyim) sıfırlansın mı?")) {
+      return;
+    }
+    const nextSettings: BoutiqueSettings = {
+      ...settings,
+      categories: [...DEFAULT_PRODUCT_CATEGORIES],
+    };
+    setSettings(nextSettings);
+    setEditingCategoryIdx(null);
+    setEditingCategoryDraft("");
+    await handleSaveSettings("Ürün kategorileri varsayılana sıfırlandı!", nextSettings);
   };
 
   // 5. Product Save Handler
@@ -1968,6 +2144,192 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {/* Dynamic Product Categories Management */}
+            <div id="admin-categories-section" className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
+              <div className="pb-4 border-b border-stone-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                    <Tag className="w-4 h-4 text-[#d82b7d]" />
+                    <span>Ürün Kategorileri Yönetimi</span>
+                    <span className="text-xs bg-pink-100 text-[#c2256b] font-bold px-2 py-0.5 rounded font-mono">
+                      {configuredCategories.length}/{MAX_PRODUCT_CATEGORIES} Kategori
+                    </span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Mağaza üst menüsü, filtre çekmecesi, alt bilgi ve ürün ekleme ekranındaki kategorileri ekleyin, yeniden adlandırın, sıralayın veya kaldırın.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetCategories}
+                  disabled={isSavingSettings}
+                  className="bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold py-2 px-3.5 rounded-xl text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Varsayılana Sıfırla</span>
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-4">
+                {/* Add New Category Input */}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={newCategoryInput}
+                    maxLength={MAX_CATEGORY_NAME_LENGTH}
+                    onChange={(e) => {
+                      setNewCategoryInput(e.target.value);
+                      if (categoryFormError) setCategoryFormError("");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddCategory();
+                      }
+                    }}
+                    placeholder="Yeni kategori adı (ör. Abiye, Triko, Pantolon, Aksesuar)..."
+                    className="flex-1 text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-stone-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCategory}
+                    disabled={isSavingSettings || !newCategoryInput.trim() || configuredCategories.length >= MAX_PRODUCT_CATEGORIES}
+                    className="bg-[#d82b7d] hover:bg-[#c2256b] text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Kategori Ekle</span>
+                  </button>
+                </div>
+
+                {categoryFormError && (
+                  <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                    {categoryFormError}
+                  </p>
+                )}
+
+                {/* Existing Categories List */}
+                <div className="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden bg-stone-50/40">
+                  {configuredCategories.map((cat, idx) => {
+                    const count = categoryProductCounts.get(cat.toLocaleLowerCase("tr-TR")) || 0;
+                    const isEditingThis = editingCategoryIdx === idx;
+                    return (
+                      <div
+                        key={`${cat}-${idx}`}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-white hover:bg-stone-50/70 transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <span className="text-[11px] font-mono text-stone-400 w-5 text-center shrink-0">
+                            {idx + 1}.
+                          </span>
+                          {isEditingThis ? (
+                            <div className="flex items-center gap-1.5 flex-1 max-w-sm">
+                              <input
+                                type="text"
+                                value={editingCategoryDraft}
+                                maxLength={MAX_CATEGORY_NAME_LENGTH}
+                                onChange={(e) => setEditingCategoryDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleConfirmRenameCategory(idx);
+                                  } else if (e.key === "Escape") {
+                                    setEditingCategoryIdx(null);
+                                    setEditingCategoryDraft("");
+                                  }
+                                }}
+                                autoFocus
+                                className="flex-1 text-xs px-2.5 py-1.5 bg-stone-50 border border-stone-900 rounded-lg outline-none font-semibold"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleConfirmRenameCategory(idx)}
+                                disabled={isSavingSettings}
+                                className="bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+                              >
+                                Kaydet
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCategoryIdx(null);
+                                  setEditingCategoryDraft("");
+                                  setCategoryFormError("");
+                                }}
+                                className="bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold px-2 py-1.5 rounded-lg cursor-pointer"
+                              >
+                                İptal
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs font-bold text-stone-900 truncate">
+                                {cat}
+                              </span>
+                              <span className="text-[10px] font-mono text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full shrink-0">
+                                {count} ürün
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {!isEditingThis && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveCategory(idx, -1)}
+                              disabled={isSavingSettings || idx === 0}
+                              title="Yukarı taşı"
+                              className="p-1.5 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveCategory(idx, 1)}
+                              disabled={isSavingSettings || idx === configuredCategories.length - 1}
+                              title="Aşağı taşı"
+                              className="p-1.5 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCategoryIdx(idx);
+                                setEditingCategoryDraft(cat);
+                                setCategoryFormError("");
+                              }}
+                              disabled={isSavingSettings}
+                              title="Yeniden adlandır"
+                              className="p-1.5 rounded-lg border border-stone-200 text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(idx)}
+                              disabled={isSavingSettings || configuredCategories.length <= 1}
+                              title={
+                                configuredCategories.length <= 1
+                                  ? "En az 1 kategori bulunmalıdır"
+                                  : "Kategoriyi kaldır"
+                              }
+                              className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-30 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  İpucu: Bir kategoriyi yeniden adlandırdığınızda o kategorideki mevcut ürünlerin ve vitrin kartlarının kategori eşleşmesi otomatik güncellenir. &ldquo;TÜM ÜRÜNLER&rdquo; ve &ldquo;İNDİRİMDEKİLER&rdquo; sekmeleri mağazada her zaman otomatik gösterilir.
+                </p>
+              </div>
+            </div>
+
             {/* Marquee Ticker Settings */}
             <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs">
               <div className="flex items-center justify-between pb-4 border-b border-stone-100">
@@ -2241,6 +2603,61 @@ export default function AdminPage() {
                     />
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        İkinci Buton Metni
+                      </label>
+                      <input
+                        type="text"
+                        value={settings.heroBanner?.categoryButtonText || "Takımları Gör"}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            heroBanner: {
+                              ...(settings.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
+                              categoryButtonText: e.target.value
+                            }
+                          })
+                        }
+                        placeholder="Takımları Gör"
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        İkinci Buton Hedef Kategorisi
+                      </label>
+                      <select
+                        value={settings.heroBanner?.categoryButtonCategory || configuredCategories[0] || "Takım"}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            heroBanner: {
+                              ...(settings.heroBanner || DEFAULT_BOUTIQUE_SETTINGS.heroBanner!),
+                              categoryButtonCategory: e.target.value
+                            }
+                          })
+                        }
+                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                      >
+                        {configuredCategories.map((cat) => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                        {settings.heroBanner?.categoryButtonCategory &&
+                          !configuredCategories.some(
+                            (c) =>
+                              c.toLocaleLowerCase("tr-TR") ===
+                              settings.heroBanner!.categoryButtonCategory!.toLocaleLowerCase("tr-TR")
+                          ) && (
+                            <option value={settings.heroBanner.categoryButtonCategory}>
+                              {settings.heroBanner.categoryButtonCategory} (Listede Yok)
+                            </option>
+                          )}
+                      </select>
+                    </div>
+                  </div>
+
                   {/* Image Options for Hero */}
                   <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-3">
                     <label className="block text-xs font-bold text-stone-800">
@@ -2483,10 +2900,15 @@ export default function AdminPage() {
                             }}
                             className="w-full text-xs p-2 bg-white border border-stone-200 rounded-lg outline-none"
                           >
-                            <option value="Elbise">Elbise</option>
-                            <option value="Takım">Takım</option>
-                            <option value="Gömlek & Tunik">Gömlek & Tunik</option>
-                            <option value="Dış Giyim">Dış Giyim</option>
+                            {configuredCategories.map((cat) => (
+                              <option key={cat} value={cat}>{cat}</option>
+                            ))}
+                            {sc.category &&
+                              !configuredCategories.some(
+                                (c) => c.toLocaleLowerCase("tr-TR") === sc.category.toLocaleLowerCase("tr-TR")
+                              ) && (
+                                <option value={sc.category}>{sc.category} (Listede Yok)</option>
+                              )}
                           </select>
                         </div>
 
@@ -2852,7 +3274,21 @@ export default function AdminPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("storefront");
+                    setTimeout(() => {
+                      document.getElementById("admin-categories-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 50);
+                  }}
+                  className="bg-pink-50 hover:bg-pink-100 text-[#c2256b] border border-pink-200 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Tag className="w-3.5 h-3.5" />
+                  <span>Kategorileri Yönet ({configuredCategories.length})</span>
+                </button>
+
                 <button
                   onClick={handleResetToDefaults}
                   className="bg-stone-100 hover:bg-stone-200 text-stone-700 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -2871,7 +3307,7 @@ export default function AdminPage() {
                       slug: "yeni-urun",
                       description: "",
                       price: 0,
-                      category: "Elbise",
+                      category: configuredCategories[0] || "Elbise",
                       sizes: [],
                       colors: [],
                       imageUrl: "",
@@ -3054,10 +3490,15 @@ export default function AdminPage() {
                         }
                         className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
                       >
-                        <option value="Elbise">Elbise</option>
-                        <option value="Takım">Takım</option>
-                        <option value="Gömlek & Tunik">Gömlek & Tunik</option>
-                        <option value="Dış Giyim">Dış Giyim</option>
+                        {configuredCategories.map((cat) => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                        {editingProduct.category &&
+                          !configuredCategories.some(
+                            (c) => c.toLocaleLowerCase("tr-TR") === editingProduct.category.toLocaleLowerCase("tr-TR")
+                          ) && (
+                            <option value={editingProduct.category}>{editingProduct.category} (Listede Yok)</option>
+                          )}
                       </select>
                     </div>
 
