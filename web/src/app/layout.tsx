@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "./fonts.css";
 import "./globals.css";
 import { CartProvider } from "@/context/cart-context";
 import { CustomerAuthProvider } from "@/context/customer-auth-context";

@@ -29,8 +29,8 @@ export function buildContentSecurityPolicy(
   return [
     "default-src 'self'",
     scriptSrc,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' data: https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     // Admins paste product image URLs from arbitrary https hosts, so images stay open to https.
     "img-src 'self' data: blob: https:",
     "connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com",

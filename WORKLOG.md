@@ -1607,3 +1607,11 @@ This log records all architectural decisions, implementations, and verified stat
 - **Açık noktalar**: saklama süreleri için zamanlanmış temizlik yok (`purgeExpiredPersonalData` ve yedek budama hiçbir cron ile çağrılmıyor; `wrangler.toml` içinde trigger yok). Metin politika olarak yazıldı; kod bağlanana kadar süreler tam uygulanmıyor. Hukuki inceleme gerekli.
 - **Etkilenen Dosyalar**: web/src/app/sozlesmeler/kvkk-ve-cerez-politikasi/page.tsx, web/src/app/sozlesmeler/gizlilik-ve-guvenlik-politikasi/page.tsx
 - **Mevcut Durum**: `npm test` (222/222), `tsc --noEmit` ve `buildCloudflarePages.mjs` geçti. Commit/push/deploy yapılmadı.
+
+## 2026-12-09 — KVKK saklama süreleri koda bağlandı, Google Fonts kendi sunucumuzda
+- **Sipariş kayıtları (10 yıl, TTK m.82 / VUK m.253)**: Hesap silinince 10 yıldan yeni siparişler artık anonimleşmiyor; hesaptan ayrılıyor (customer_id NULL), telefon ve not siliniyor, fatura/teslimat bilgisi yasal süre boyunca kalıyor (KVKK m.5/2-ç, e). 10 yılı geçen siparişler gece bakım Worker'ında (`purgeExpiredPersonalData`, `expiredOrders`) otomatik anonimleşiyor. Ortak kolon listesi `ORDER_ANONYMIZE_SET_SQL` (`web/src/lib/d1/retention.ts`).
+- **Google Fonts**: Ziyaretçi IP'si Google'a (ABD) gidiyordu ve metinde yoktu. Fontlar `web/public/fonts` altına alındı (latin + latin-ext, 300 KB), `web/src/app/fonts.css`; CSP'den googleapis/gstatic çıkarıldı.
+- **Metinler**: KVKK sayfası ve "Hesabımı Sil" penceresi yeni davranışa göre düzeltildi (yedeklerde en geç 30 gün notu eklendi).
+- **Hukukçuya kalan**: yurt dışı aktarım için standart sözleşme + Kurul'a 5 iş günü bildirimi (Cloudflare, Resend), VERBİS muafiyeti teyidi, ETBİS kaydı, 5651 (içerik sağlayıcı: trafik kaydı yükümlülüğü beklenmiyor).
+- **Etkilenen Dosyalar**: web/src/lib/d1/retention.ts, web/src/lib/d1/store-repository.ts, web/src/lib/security-headers.ts, web/src/app/{fonts.css,globals.css,layout.tsx}, web/src/app/sozlesmeler/kvkk-ve-cerez-politikasi/page.tsx, web/src/app/siparislerim/page.tsx, web/public/fonts/*, testler.
+- **Mevcut Durum**: npm test 226/226, tsc temiz.

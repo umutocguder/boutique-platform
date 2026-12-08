@@ -15,6 +15,7 @@ import {
 import type { BoutiqueSettings, StoreProduct } from "../store-service.ts";
 import type { D1Database, D1PreparedStatement } from "./types.ts";
 import { sendPaymentAuditAlert } from "../order-mailer.ts";
+import { ORDER_ANONYMIZE_SET_SQL, orderRetentionCutoffIso } from "./retention.ts";
 
 const DEFAULT_BOUTIQUE_ID = "b_misbetyy";
 const CATALOG_META_ID = "b_misbetyy:catalog_meta";
@@ -1968,7 +1969,9 @@ export async function hasCustomerPreviousPaidOrders(
 }
 
 // Touches only the deleting account's orders: linked by customer id, or unlinked guest orders under its own verified email.
-// Errors propagate so the caller can report a failed deletion.
+// Orders inside the 10-year legal retention window are kept for accounting and consumer disputes (KVKK m.5/2-ç, e):
+// they are only unlinked from the account and lose phone and free-text notes. Older orders are anonymised fully, and
+// the nightly purge anonymises the rest when their window ends. Errors propagate so the caller can report a failed deletion.
 export async function anonymizeCustomerOrders(customerId: string, email: string): Promise<number> {
   const cleanId = String(customerId || "").trim();
   const normEmail = String(email || "").trim().toLowerCase();
@@ -1976,31 +1979,19 @@ export async function anonymizeCustomerOrders(customerId: string, email: string)
 
   const db = await getD1Database();
   const now = new Date().toISOString();
-  const res = await db
-    .prepare(
-      `UPDATE orders
-       SET customer_name = 'Anonim Müşteri',
-           customer_email = 'anonim@silindi.invalid',
-           customer_phone = '0000000000',
-           customer_phone_digits = '',
-           customer_id = NULL,
-           shipping_address = 'KVKK kapsamında anonimleştirildi',
-           shipping_city = '-',
-           shipping_district = '-',
-           shipping_postal_code = NULL,
-           notes = NULL,
-           return_request_json = NULL,
-           encrypted_identity_number = NULL,
-           billing_contact_name = NULL,
-           billing_address = NULL,
-           billing_city = NULL,
-           billing_district = NULL,
-           anonymized_at = ?,
-           updated_at = ?
-       WHERE customer_id = ? OR (customer_id IS NULL AND LOWER(customer_email) = ?)`
-    )
-    .bind(now, now, cleanId, normEmail)
-    .run();
+  const cutoff = orderRetentionCutoffIso(Date.now());
+  const owner = "(customer_id = ? OR (customer_id IS NULL AND LOWER(customer_email) = ?))";
+  const [expired, held] = await db.batch([
+    db
+      .prepare(`UPDATE orders SET ${ORDER_ANONYMIZE_SET_SQL}, anonymized_at = ?, updated_at = ? WHERE ${owner} AND created_at < ?`)
+      .bind(now, now, cleanId, normEmail, cutoff),
+    db
+      .prepare(
+        `UPDATE orders SET customer_id = NULL, customer_phone = '0000000000', customer_phone_digits = '', notes = NULL, updated_at = ?
+         WHERE ${owner} AND created_at >= ? AND anonymized_at IS NULL`
+      )
+      .bind(now, cleanId, normEmail, cutoff),
+  ]);
 
-  return Number(res.meta.changes ?? 0);
+  return Number(expired?.meta?.changes ?? 0) + Number(held?.meta?.changes ?? 0);
 }

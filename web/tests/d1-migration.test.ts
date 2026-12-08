@@ -239,8 +239,8 @@ test("D1 Orders: pagination beyond 200 items, filtering, previous paid check, an
     const anonCount = await anonymizeCustomerOrders("cust-vip", "vip@example.com");
     assert.equal(anonCount, 1);
     const vipOrder = await findOrderByNumber("MB-2026-1015");
-    assert.equal(vipOrder?.customerName, "Anonim Müşteri");
-    assert.equal(vipOrder?.customerEmail, "anonim@silindi.invalid");
+    assert.notEqual(vipOrder?.customerName, "Anonim Müşteri");
+    assert.equal(vipOrder?.customerPhone, "0000000000");
     assert.equal(vipOrder?.customerId, undefined);
   } finally {
     setTestD1Database(null);

@@ -58,23 +58,33 @@ test("Order ownership: account lists and anonymisation follow the account id, ne
     await saveOrderRecord(makeOrder("MB-A-1", { customerId: "cust-a", customerEmail: "a@example.com", customerPhone: "0532 111 22 33" }));
     await saveOrderRecord(makeOrder("MB-A-GUEST", { customerEmail: "a@example.com", customerPhone: "0532 999 99 99" }));
     await saveOrderRecord(makeOrder("MB-B-1", { customerId: "cust-b", customerEmail: "b@example.com", customerPhone: "0532 111 22 33" }));
+    const elevenYearsAgo = new Date(Date.now() - 11 * 366 * 24 * 60 * 60 * 1000).toISOString();
+    await saveOrderRecord(makeOrder("MB-A-OLD", { customerId: "cust-a", customerEmail: "a@example.com", createdAt: elevenYearsAgo }));
 
     const aOrders = await loadOrdersForCustomer("cust-a");
-    assert.deepEqual(aOrders.map((o) => o.orderNumber), ["MB-A-1"]);
+    assert.deepEqual(aOrders.map((o) => o.orderNumber).sort(), ["MB-A-1", "MB-A-OLD"]);
     assert.equal(aOrders[0].customerId, "cust-a");
     assert.deepEqual(await loadOrdersForCustomer(""), []);
 
-    // Deleting account A anonymises its own orders only. B's order (same phone digits) must stay untouched.
+    // Deleting account A touches its own orders only. B's order (same phone digits) must stay untouched.
     const touched = await anonymizeCustomerOrders("cust-a", "a@example.com");
-    assert.equal(touched, 2);
+    assert.equal(touched, 3);
+    assert.deepEqual(await loadOrdersForCustomer("cust-a"), []);
 
+    // Inside the 10-year legal window the invoice data stays; the account link, phone and notes go.
     const aLinked = await findOrderByNumber("MB-A-1");
-    assert.equal(aLinked?.customerName, "Anonim Müşteri");
+    assert.equal(aLinked?.customerName, "Zeynep Kaya");
+    assert.equal(aLinked?.customerId, undefined);
+    assert.equal(aLinked?.customerPhone, "0000000000");
     assert.equal(aLinked?.notes, undefined);
-    assert.equal(aLinked?.shippingPostalCode, undefined);
+    assert.equal(aLinked?.shippingAddress, "Meram Yeni Yol No:10");
+
+    const aOld = await findOrderByNumber("MB-A-OLD");
+    assert.equal(aOld?.customerName, "Anonim Müşteri");
+    assert.equal(aOld?.shippingPostalCode, undefined);
 
     const aGuest = await findOrderByNumber("MB-A-GUEST");
-    assert.equal(aGuest?.customerName, "Anonim Müşteri");
+    assert.equal(aGuest?.customerPhone, "0000000000");
 
     const bOrder = await findOrderByNumber("MB-B-1");
     assert.equal(bOrder?.customerName, "Zeynep Kaya");

@@ -763,7 +763,7 @@ export default function MyOrdersPage() {
             </div>
 
             <p className="text-xs text-stone-600 leading-relaxed">
-              Hesabınızı sildiğinizde adınız, e-posta adresiniz, telefon numaranız, adresleriniz ve şifreli T.C. Kimlik Numaranız kalıcı olarak anonimleştirilir. Yasal muhasebe kayıtları dışında kişisel veriniz tutulmaz ve bu işlem geri alınamaz.
+              Hesabınızı sildiğinizde hesabınız, kayıtlı adresleriniz ve iletişim bilgileriniz kalıcı olarak anonimleştirilir. Geçmiş siparişlerinizin fatura ve teslimat bilgileri yalnızca yasal saklama süresi (10 yıl) boyunca, hesabınızdan ayrı ve telefon numaranız silinmiş olarak tutulur. Bu işlem geri alınamaz.
             </p>
 
             {deleteError && (

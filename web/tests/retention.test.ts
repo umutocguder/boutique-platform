@@ -38,6 +38,14 @@ test("Retention purge: removes rows past their window and keeps recent ones", as
     await insertCaptcha.bind("nonce-expired", now - 1).run();
     await insertCaptcha.bind("nonce-live", now + 60_000).run();
 
+    const insertOrder = db.prepare(
+      "INSERT INTO orders (id, order_number, customer_name, customer_phone, shipping_address, shipping_city, payment_method, payment_status, order_status, total_amount, created_at, updated_at) VALUES (?, ?, 'Ayşe', '05320000000', 'Adres', 'Konya', 'credit_card', 'paid', 'delivered', 100, ?, ?)"
+    );
+    const elevenYearsIso = new Date(now - 11 * 366 * DAY).toISOString();
+    const nineYearsIso = new Date(now - 9 * 365 * DAY).toISOString();
+    await insertOrder.bind("ord-old", "MB-OLD", elevenYearsIso, elevenYearsIso).run();
+    await insertOrder.bind("ord-kept", "MB-KEPT", nineYearsIso, nineYearsIso).run();
+
     const oldIso = new Date(now - 2 * DAY).toISOString();
     const recentIso = new Date(now - 60_000).toISOString();
     const insertCust = db.prepare(
@@ -62,7 +70,10 @@ test("Retention purge: removes rows past their window and keeps recent ones", as
       auditLogs: 1,
       captchaUsed: 1,
       throttles: 1,
+      expiredOrders: 1,
     });
+    const orderNames = await db.prepare("SELECT order_number, customer_name FROM orders ORDER BY order_number").all<{ order_number: string; customer_name: string }>();
+    assert.deepEqual(orderNames.results.map((r) => `${r.order_number}:${r.customer_name}`), ["MB-KEPT:Ayşe", "MB-OLD:Anonim Müşteri"]);
 
     const count = async (sql: string) => {
       const row = await db.prepare(sql).first<{ n: number }>();

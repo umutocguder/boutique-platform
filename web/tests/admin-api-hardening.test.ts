@@ -216,10 +216,11 @@ test("Separate billing address is stored with the order and erased on account an
     assert.equal(stored?.billingDistrict, "Meram");
     assert.equal(stored?.billingContactName, "Ayşe Yılmaz");
 
+    // A recent order keeps its invoice address through account deletion (10-year legal retention).
     await anonymizeCustomerOrders("cust-ayse", "ayse@example.com");
-    const erased = await findOrderByNumber("MB-TEST-1");
-    assert.equal(erased?.billingAddress, undefined);
-    assert.equal(erased?.billingContactName, undefined);
+    const held = await findOrderByNumber("MB-TEST-1");
+    assert.equal(held?.billingAddress, "Fatura Caddesi 9");
+    assert.equal(held?.customerId, undefined);
   } finally {
     setTestD1Database(null);
   }

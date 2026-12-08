@@ -31,6 +31,15 @@ test("CSP connect-src no longer allows Firestore (telemetry is console-only)", (
   assert.doesNotMatch(directive(CONTENT_SECURITY_POLICY, "connect-src"), /firestore\.googleapis\.com/);
 });
 
+test("Fonts are self-hosted: no visitor IP goes to Google Fonts (KVKK m.9)", async () => {
+  const { readFileSync } = await import("node:fs");
+  assert.doesNotMatch(directive(CONTENT_SECURITY_POLICY, "font-src"), /gstatic/);
+  assert.doesNotMatch(directive(CONTENT_SECURITY_POLICY, "style-src"), /googleapis/);
+  for (const file of ["src/app/globals.css", "src/app/fonts.css"]) {
+    assert.doesNotMatch(readFileSync(file, "utf8"), /fonts\.(googleapis|gstatic)\.com/);
+  }
+});
+
 test("applySecurityHeaders sets CSP and Permissions-Policy on storefront responses", () => {
   const response = applySecurityHeaders(new Response("<!doctype html>", { status: 200 }), "/");
   assert.equal(response.status, 200);

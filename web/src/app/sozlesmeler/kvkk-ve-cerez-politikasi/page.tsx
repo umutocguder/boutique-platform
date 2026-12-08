@@ -86,13 +86,13 @@ export default function KvkkVeCerezPolitikasiPage() {
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">5. SAKLAMA SÜRELERİ</h2>
         <p>Kişisel verileriniz, işleme amacının gerektirdiği süre boyunca ve yasal saklama süreleri dikkate alınarak aşağıdaki sürelerle saklanır:</p>
         <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm">
-          <li><strong>Sipariş ve fatura kayıtları:</strong> Vergi Usul Kanunu ve Türk Ticaret Kanunu gereği 10 yıl.</li>
-          <li><strong>Hesap bilgileri:</strong> Hesap açık olduğu sürece. Hesabınızı sildiğinizde kişisel bilgileriniz hemen anonimleştirilir.</li>
+          <li><strong>Sipariş ve fatura kayıtları:</strong> Vergi Usul Kanunu ve Türk Ticaret Kanunu gereği 10 yıl. Hesabınızı silseniz de bu süre boyunca saklanır; süre dolduğunda alıcı bilgileri otomatik olarak anonimleştirilir.</li>
+          <li><strong>Hesap bilgileri:</strong> Hesap açık olduğu sürece. Hesabınızı sildiğinizde hesap bilgileriniz hemen anonimleştirilir.</li>
           <li><strong>Doğrulama (OTP) kodları:</strong> 1 gün.</li>
           <li><strong>Doğrulanmamış hesaplar:</strong> Doğrulanmadığı durumda 1 gün içinde silinir.</li>
           <li><strong>Geçici giriş ve hız sınırlama (throttle) kayıtları:</strong> 1 gün.</li>
           <li><strong>E-posta gönderim kayıtları ve denetim (audit) kayıtları, IP adresi izleri dahil:</strong> 90 gün.</li>
-          <li><strong>Gece yedekleri:</strong> 30 gün; yedekler AES-256-GCM ile şifrelenerek saklanır.</li>
+          <li><strong>Gece yedekleri:</strong> 30 gün; yedekler AES-256-GCM ile şifrelenerek saklanır. Silinen veya anonimleştirilen bilgiler, en geç 30 gün içinde yedeklerden de kalkar.</li>
           <li><strong>Oturum çerezleri:</strong> En fazla 7 gün.</li>
         </ul>
         <p className="mt-2">
@@ -134,7 +134,7 @@ export default function KvkkVeCerezPolitikasiPage() {
           işlenen verilerin münhasıran otomatik sistemler ile analiz edilmesi sonucunda aleyhinize bir sonuç doğmasına itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğramanız halinde zararın giderilmesini talep etme haklarına sahipsiniz.
         </p>
         <p>
-          <strong>Hesabınızı silmek için:</strong> Hesabım sayfasındaki &quot;Hesabımı Sil (KVKK Beni Unut)&quot; seçeneğini kullanabilirsiniz. Hesabınız silindiğinde kişisel bilgileriniz KVKK kapsamında anonimleştirilir.
+          <strong>Hesabınızı silmek için:</strong> Hesabım sayfasındaki &quot;Hesabımı Sil (KVKK Beni Unut)&quot; seçeneğini kullanabilirsiniz. Hesabınız silindiğinde hesap bilgileriniz hemen anonimleştirilir. Geçmiş siparişlerinize ait fatura ve teslimat bilgileri ise yasal yükümlülük (KVKK m.5/2-ç) ve olası uyuşmazlıklarda hakların korunması (m.5/2-e) amacıyla hesabınızdan ayrılarak yasal saklama süresi boyunca saklanır; bu kayıtlardan telefon numaranız ve sipariş notlarınız silinir.
         </p>
         <p>
           <strong>Diğer taleplerinizi</strong> <strong>missbetyy42@gmail.com</strong> adresine, kimliğinizi teyit edici belgelerle birlikte iletebilirsiniz.
