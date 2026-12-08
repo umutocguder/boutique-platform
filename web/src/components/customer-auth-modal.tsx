@@ -733,6 +733,13 @@ export default function CustomerAuthModal() {
                   </>
                 )}
               </button>
+              <p className="text-[11px] text-stone-500 leading-relaxed text-center">
+                Kişisel verileriniz{" "}
+                <a href="/sozlesmeler/kvkk-ve-cerez-politikasi" target="_blank" rel="noopener" className="underline text-stone-700 hover:text-[#d82b7d]">
+                  KVKK Aydınlatma Metni
+                </a>{" "}
+                kapsamında işlenir.
+              </p>
             </form>
           )}
 

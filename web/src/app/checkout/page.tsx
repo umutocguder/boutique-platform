@@ -907,6 +907,13 @@ function CheckoutContent() {
                       &apos;ni okudum, onaylıyorum.
                     </span>
                   </label>
+                  <p className="mt-2 text-[11px] text-stone-500 leading-relaxed">
+                    Sipariş için verdiğiniz kişisel veriler{" "}
+                    <a href="/sozlesmeler/kvkk-ve-cerez-politikasi" target="_blank" rel="noopener" className="underline text-stone-700 hover:text-[#d82b7d]">
+                      KVKK Aydınlatma Metni
+                    </a>{" "}
+                    kapsamında işlenir.
+                  </p>
                 </div>
               </form>
             </div>
