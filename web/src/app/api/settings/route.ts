@@ -6,13 +6,20 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import {
+  COMMON_BOUTIQUE_COLORS,
+  COMMON_BOUTIQUE_SIZES,
   isReservedCategoryName,
   MAX_CATEGORY_NAME_LENGTH,
+  MAX_COMMON_PRESETS,
+  MAX_PRESET_SIZES,
   MAX_PRODUCT_CATEGORIES,
+  MAX_SIZE_PRESETS,
+  normalizePresetTokens,
   sanitizeCategoryName,
+  sanitizePresetToken,
   toPublicBoutiqueSettings,
 } from "@/lib/store-service";
-import type { BoutiqueSettings } from "@/lib/store-service";
+import type { BoutiqueSettings, SizePresetConfig } from "@/lib/store-service";
 import { isAdminRequest } from "@/lib/admin-request";
 import { findInvalidCouponSettings } from "@/lib/payment-service";
 import { isSafeExternalUrl, isSafeImageUrl } from "@/lib/security";
@@ -27,10 +34,13 @@ export async function GET(request: NextRequest) {
     const { settings, customized } = await loadSettingsWithMeta();
     // Coupon codes and the return agreement are admin data. Storefront visitors get the rest of the settings.
     if (!(await isAdminRequest(request))) {
-      return NextResponse.json({
-        settings: toPublicBoutiqueSettings(settings),
-        customized,
-      });
+      return NextResponse.json(
+        {
+          settings: toPublicBoutiqueSettings(settings),
+          customized,
+        },
+        { headers: { "Cache-Control": "no-store, must-revalidate" } }
+      );
     }
     return NextResponse.json(
       { settings, customized },
@@ -113,6 +123,69 @@ export async function POST(req: NextRequest) {
         cleanedCategories.push(clean);
       }
       body.settings.categories = cleanedCategories;
+    }
+    if (s.sizePresets !== undefined) {
+      if (!Array.isArray(s.sizePresets) || s.sizePresets.length === 0) {
+        return NextResponse.json({ error: "En az 1 beden ön tanım paketi bulunmalıdır." }, { status: 400 });
+      }
+      if (s.sizePresets.length > MAX_SIZE_PRESETS) {
+        return NextResponse.json(
+          { error: `En fazla ${MAX_SIZE_PRESETS} beden ön tanım paketi tanımlanabilir.` },
+          { status: 400 }
+        );
+      }
+      const seenLabels = new Set<string>();
+      const cleanedPresets: SizePresetConfig[] = [];
+      for (const preset of s.sizePresets) {
+        if (!preset || typeof preset !== "object") {
+          return NextResponse.json({ error: "Geçersiz beden ön tanım paketi." }, { status: 400 });
+        }
+        const label = sanitizePresetToken(preset.label, 50);
+        if (!label) {
+          return NextResponse.json({ error: "Ön tanım paketi adı boş olamaz." }, { status: 400 });
+        }
+        const key = label.toLocaleLowerCase("tr-TR");
+        if (seenLabels.has(key)) {
+          return NextResponse.json(
+            { error: `"${label}" beden ön tanımı birden fazla kez eklenemez.` },
+            { status: 400 }
+          );
+        }
+        const sizes = normalizePresetTokens(preset.sizes, [], MAX_PRESET_SIZES, 24);
+        if (sizes.length === 0) {
+          return NextResponse.json(
+            { error: `"${label}" paketi için en az 1 beden girin.` },
+            { status: 400 }
+          );
+        }
+        seenLabels.add(key);
+        cleanedPresets.push({ label, sizes });
+      }
+      body.settings.sizePresets = cleanedPresets;
+    }
+    if (s.commonSizes !== undefined) {
+      if (!Array.isArray(s.commonSizes) || s.commonSizes.length === 0) {
+        return NextResponse.json({ error: "En az 1 hızlı beden seçeneği bulunmalıdır." }, { status: 400 });
+      }
+      if (s.commonSizes.length > MAX_COMMON_PRESETS) {
+        return NextResponse.json(
+          { error: `En fazla ${MAX_COMMON_PRESETS} hızlı beden seçeneği tanımlanabilir.` },
+          { status: 400 }
+        );
+      }
+      body.settings.commonSizes = normalizePresetTokens(s.commonSizes, COMMON_BOUTIQUE_SIZES, MAX_COMMON_PRESETS, 24);
+    }
+    if (s.commonColors !== undefined) {
+      if (!Array.isArray(s.commonColors) || s.commonColors.length === 0) {
+        return NextResponse.json({ error: "En az 1 hızlı renk seçeneği bulunmalıdır." }, { status: 400 });
+      }
+      if (s.commonColors.length > MAX_COMMON_PRESETS) {
+        return NextResponse.json(
+          { error: `En fazla ${MAX_COMMON_PRESETS} hızlı renk seçeneği tanımlanabilir.` },
+          { status: 400 }
+        );
+      }
+      body.settings.commonColors = normalizePresetTokens(s.commonColors, COMMON_BOUTIQUE_COLORS, MAX_COMMON_PRESETS, 30);
     }
     if (s.returnAgreement?.policyDays !== undefined) {
       const days = Number(s.returnAgreement.policyDays);

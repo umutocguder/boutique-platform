@@ -32,7 +32,8 @@ import {
   User,
   LogOut,
   ChevronDown,
-  Package
+  Package,
+  Image as ImageIcon
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -44,7 +45,6 @@ import {
   StoreProduct, 
   BoutiqueSettings,
   DEFAULT_BOUTIQUE_SETTINGS,
-  DEFAULT_STORE_PRODUCTS,
   getProductImages,
   getProductAllColors,
   getProductAllSizes,
@@ -102,7 +102,8 @@ export default function StorefrontView() {
   const { addItem, totalItems, setIsCartOpen } = useCart();
   const { customer, isAuthenticated, openAuthModal, logout } = useCustomerAuth();
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
-  const [products, setProducts] = useState<StoreProduct[]>(DEFAULT_STORE_PRODUCTS);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [isStoreLoaded, setIsStoreLoaded] = useState<boolean>(false);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedSizeFilter, setSelectedSizeFilter] = useState<string>("all");
   const [selectedColorFilter, setSelectedColorFilter] = useState<string>("all");
@@ -158,24 +159,31 @@ export default function StorefrontView() {
   useEffect(() => {
     let isMounted = true;
     const loadStoreData = async () => {
-      setSettings(getBoutiqueSettings());
       try {
         const [loadedSettings, loadedProds] = await Promise.allSettled([
           getBoutiqueSettingsAsync(),
           getStoreProductsAsync()
         ]);
         if (isMounted) {
-          if (loadedSettings.status === "fulfilled" && loadedSettings.value) {
-            setSettings(loadedSettings.value);
-          }
-          if (loadedProds.status === "fulfilled" && loadedProds.value) {
-            setProducts(loadedProds.value);
-          }
+          setSettings(
+            loadedSettings.status === "fulfilled" && loadedSettings.value
+              ? loadedSettings.value
+              : getBoutiqueSettings()
+          );
+          setProducts(
+            loadedProds.status === "fulfilled" && loadedProds.value
+              ? loadedProds.value
+              : getStoreProducts()
+          );
         }
-      } catch (e) {
+      } catch {
         if (isMounted) {
           setSettings(getBoutiqueSettings());
           setProducts(getStoreProducts());
+        }
+      } finally {
+        if (isMounted) {
+          setIsStoreLoaded(true);
         }
       }
     };
@@ -240,7 +248,12 @@ export default function StorefrontView() {
     products.forEach((p) => {
       getProductAllSizes(p).forEach((s) => set.add(s));
     });
-    const order = ["36", "38", "40", "42", "44", "46", "48", "S", "M", "L", "XL", "Standart"];
+    const order = [
+      "1", "2", "3", "4", "5", "1-2", "3-4",
+      "36", "38", "40", "42", "44", "46", "48", "50", "52", "54", "56", "58", "60",
+      "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL",
+      "Standart"
+    ];
     return Array.from(set).sort((a, b) => {
       const idxA = order.indexOf(a);
       const idxB = order.indexOf(b);
@@ -386,6 +399,60 @@ export default function StorefrontView() {
     const cleanNumber = settings.whatsappNumber.replace(/[^0-9]/g, "");
     window.open(`https://wa.me/${cleanNumber}?text=${msg}`, "_blank", "noopener,noreferrer");
   };
+
+  if (!isStoreLoaded) {
+    return (
+      <div className="min-h-screen bg-white text-stone-900 font-sans pb-20">
+        <div className="bg-[#701238] h-9" />
+        <div className="bg-[#d82b7d] h-9" />
+        <header className="bg-white border-b border-stone-200 sticky top-0 z-40 shadow-xs">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between py-4 sm:py-5 gap-4">
+              <div className="shrink-0">
+                <span className="font-comfortaa font-bold tracking-tight lowercase text-2xl sm:text-3xl text-stone-900">
+                  miss betyy<span className="text-[#d82b7d] text-xs sm:text-sm align-top font-sans font-black ml-0.5">®</span>
+                </span>
+                <div className="text-[10px] sm:text-xs font-bold tracking-[0.35em] text-[#d82b7d] uppercase -mt-0.5 font-sans">
+                  B U T İ K
+                </div>
+              </div>
+              <div className="flex-1 max-w-xl mx-6 hidden sm:block">
+                <div className="h-10 bg-stone-100 rounded-lg animate-pulse" />
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="h-9 w-24 bg-stone-100 rounded-lg animate-pulse" />
+                <div className="h-9 w-24 bg-pink-100 rounded-lg animate-pulse" />
+              </div>
+            </div>
+            <div className="border-t border-stone-200 py-3 flex items-center justify-center gap-4 overflow-hidden">
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <div key={idx} className="h-4 w-20 bg-stone-100 rounded animate-pulse" />
+              ))}
+            </div>
+          </div>
+        </header>
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5 space-y-6">
+          <div className="rounded-xl bg-stone-100 h-64 sm:h-80 animate-pulse" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="rounded-xl bg-stone-100 h-48 sm:h-56 animate-pulse" />
+            ))}
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-2">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
+              <div key={idx} className="rounded-lg border border-stone-100 overflow-hidden bg-white">
+                <div className="aspect-[3/4] bg-stone-100 animate-pulse" />
+                <div className="p-3 space-y-2">
+                  <div className="h-3.5 bg-stone-100 rounded w-3/4 animate-pulse" />
+                  <div className="h-3 bg-stone-100 rounded w-1/2 animate-pulse" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white text-stone-900 font-sans selection:bg-[#d82b7d] selection:text-white pb-20">
@@ -668,17 +735,19 @@ export default function StorefrontView() {
       {selectedCategory === "all" && !searchQuery && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
           {/* Main Seasonal Big Banner */}
-          <div className="relative rounded-xl overflow-hidden bg-stone-900 h-64 sm:h-80 shadow-md">
-            <img
-              src={toOptimizedImageUrl(settings.heroBanner?.imageUrl || "/products/003-kabartma-cicek-desenli-elbise.jpg")}
-              alt={settings.heroBanner?.title || "Yeni Sezon"}
-              width={1600}
-              height={900}
-              fetchPriority="high"
-              loading="eager"
-              decoding="async"
-              className="w-full h-full object-cover object-center opacity-85 hover:scale-102 transition-transform duration-700"
-            />
+          <div className="relative rounded-xl overflow-hidden bg-gradient-to-br from-stone-900 via-[#3b0c20] to-stone-900 h-64 sm:h-80 shadow-md">
+            {settings.heroBanner?.imageUrl?.trim() && (
+              <img
+                src={toOptimizedImageUrl(settings.heroBanner.imageUrl)}
+                alt={settings.heroBanner?.title || "Yeni Sezon"}
+                width={1600}
+                height={900}
+                fetchPriority="high"
+                loading="eager"
+                decoding="async"
+                className="w-full h-full object-cover object-center opacity-85 hover:scale-102 transition-transform duration-700"
+              />
+            )}
             <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/40 to-transparent p-6 sm:p-12 flex flex-col justify-center text-white">
               <span className="bg-[#d82b7d] text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded w-max tracking-widest mb-3">
                 {settings.heroBanner?.badge || "YENİ SEZON KOLEKSİYONU"}
@@ -713,17 +782,19 @@ export default function StorefrontView() {
               <div
                 key={banner.id}
                 onClick={() => handleCategorySelect(banner.category)}
-                className="group relative rounded-xl overflow-hidden cursor-pointer shadow-xs border border-stone-200 bg-stone-900 h-48 sm:h-56"
+                className="group relative rounded-xl overflow-hidden cursor-pointer shadow-xs border border-stone-200 bg-gradient-to-br from-stone-800 via-stone-900 to-[#3b0c20] h-48 sm:h-56"
               >
-                <img
-                  src={toOptimizedImageUrl(banner.imageUrl)}
-                  alt={banner.title}
-                  width={800}
-                  height={450}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                />
+                {banner.imageUrl?.trim() && (
+                  <img
+                    src={toOptimizedImageUrl(banner.imageUrl)}
+                    alt={banner.title}
+                    width={800}
+                    height={450}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                  />
+                )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent p-4 flex flex-col justify-end text-white">
                   <span className="text-[10px] font-extrabold uppercase bg-[#d82b7d] text-white px-2 py-0.5 rounded w-max mb-1">
                     {banner.badge}
@@ -902,6 +973,7 @@ export default function StorefrontView() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
             {filteredProducts.map((product) => {
               const discountPct = calculateDiscountPercent(product.price, product.discountPrice);
+              const cardPrimaryImage = getProductImages(product)[0] || "";
 
               return (
                 <div
@@ -910,18 +982,28 @@ export default function StorefrontView() {
                 >
                   {/* Image Container with Badges */}
                   <div className="relative aspect-[3/4] bg-stone-100 overflow-hidden cursor-pointer">
-                    <img
-                      src={toOptimizedImageUrl(product.imageUrl || "/products/uclu-takim.jpg")}
-                      alt={product.title}
-                      width={600}
-                      height={800}
-                      loading="lazy"
-                      decoding="async"
-                      className={`w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ${
-                        product.inStock === false ? "opacity-60 grayscale-[35%]" : ""
-                      }`}
-                      onClick={() => handleOpenQuickView(product)}
-                    />
+                    {cardPrimaryImage ? (
+                      <img
+                        src={toOptimizedImageUrl(cardPrimaryImage)}
+                        alt={product.title}
+                        width={600}
+                        height={800}
+                        loading="lazy"
+                        decoding="async"
+                        className={`w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ${
+                          product.inStock === false ? "opacity-60 grayscale-[35%]" : ""
+                        }`}
+                        onClick={() => handleOpenQuickView(product)}
+                      />
+                    ) : (
+                      <div
+                        onClick={() => handleOpenQuickView(product)}
+                        className="w-full h-full flex flex-col items-center justify-center text-stone-400 bg-stone-100 gap-2 p-4"
+                      >
+                        <ImageIcon className="w-8 h-8 opacity-50" />
+                        <span className="text-[11px] font-medium">Görsel Bekleniyor</span>
+                      </div>
+                    )}
 
                     {/* Out of Stock / "KARGO BEDAVA" badge */}
                     <div className="absolute top-2 left-2 z-10 flex flex-col gap-1">
@@ -1154,19 +1236,26 @@ export default function StorefrontView() {
             {/* Left: Multi-Image Carousel & Gallery */}
             {(() => {
               const modalImages = getProductImages(selectedProduct);
-              const activeImg = modalImages[activeImageIndex] || selectedProduct.imageUrl || "/products/uclu-takim.jpg";
+              const activeImg = modalImages[activeImageIndex] || modalImages[0] || "";
               return (
                 <div className="md:w-1/2 flex flex-col bg-stone-100">
                   <div className="aspect-[3/4] md:aspect-auto md:h-full relative overflow-hidden flex-1 min-h-[240px] sm:min-h-[320px]">
-                    <img
-                      src={toOptimizedImageUrl(activeImg)}
-                      alt={selectedProduct.title}
-                      width={600}
-                      height={800}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-cover transition-opacity duration-300"
-                    />
+                    {activeImg ? (
+                      <img
+                        src={toOptimizedImageUrl(activeImg)}
+                        alt={selectedProduct.title}
+                        width={600}
+                        height={800}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-opacity duration-300"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-stone-400 bg-stone-100 gap-2 p-6">
+                        <ImageIcon className="w-10 h-10 opacity-50" />
+                        <span className="text-xs font-medium">Görsel Bekleniyor</span>
+                      </div>
+                    )}
                     {selectedProduct.freeShipping === true && selectedProduct.inStock !== false && (
                       <span className="absolute top-3 left-3 bg-[#15803d] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
                         KARGO BEDAVA

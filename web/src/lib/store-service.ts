@@ -48,7 +48,84 @@ export const DEFAULT_PRODUCT_CATEGORIES: string[] = [
   "Takım",
   "Gömlek & Tunik",
   "Dış Giyim",
+  "Büyük Beden",
+  "İç Giyim",
+  "Çocuk Giyim",
 ];
+
+export interface SizePresetConfig {
+  label: string;
+  sizes: string[];
+}
+
+export const MAX_SIZE_PRESETS = 30;
+export const MAX_PRESET_SIZES = 25;
+export const MAX_COMMON_PRESETS = 50;
+
+export const DEFAULT_SIZE_PRESETS: SizePresetConfig[] = [
+  { label: "1 - 2 - 3 - 4 - 5 Seri", sizes: ["1", "2", "3", "4", "5"] },
+  { label: "1 - 2 Numara", sizes: ["1", "2"] },
+  { label: "36 - 42 Seri", sizes: ["36", "38", "40", "42"] },
+  { label: "36 - 44 Seri", sizes: ["36", "38", "40", "42", "44"] },
+  { label: "40 - 48 Seri (Büyük Beden)", sizes: ["40", "42", "44", "46", "48"] },
+  { label: "52 - 54 - 56 - 58 - 60 (Büyük Beden)", sizes: ["52", "54", "56", "58", "60"] },
+  { label: "XS - S - M - L - XL", sizes: ["XS", "S", "M", "L", "XL"] },
+  { label: "2XL - 3XL - 4XL - 5XL", sizes: ["2XL", "3XL", "4XL", "5XL"] },
+  { label: "Standart", sizes: ["Standart"] },
+  { label: "Büyük Beden (44-50)", sizes: ["44", "46", "48", "50"] },
+];
+
+export function sanitizePresetToken(raw: unknown, maxLength = 30): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
+export function normalizePresetTokens(
+  raw: unknown,
+  fallback: readonly string[],
+  maxItems = MAX_COMMON_PRESETS,
+  maxLength = 30
+): string[] {
+  if (!Array.isArray(raw)) return [...fallback];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    const clean = sanitizePresetToken(item, maxLength);
+    if (!clean) continue;
+    const key = clean.toLocaleLowerCase("tr-TR");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+    if (result.length >= maxItems) break;
+  }
+  return result.length > 0 ? result : [...fallback];
+}
+
+export function normalizeSizePresets(raw?: unknown): SizePresetConfig[] {
+  if (!Array.isArray(raw)) return DEFAULT_SIZE_PRESETS.map((p) => ({ label: p.label, sizes: [...p.sizes] }));
+  const seenLabels = new Set<string>();
+  const result: SizePresetConfig[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const candidate = item as { label?: unknown; sizes?: unknown };
+    const label = sanitizePresetToken(candidate.label, 50);
+    if (!label) continue;
+    const key = label.toLocaleLowerCase("tr-TR");
+    if (seenLabels.has(key)) continue;
+    const sizes = normalizePresetTokens(candidate.sizes, [], MAX_PRESET_SIZES, 24);
+    if (sizes.length === 0) continue;
+    seenLabels.add(key);
+    result.push({ label, sizes });
+    if (result.length >= MAX_SIZE_PRESETS) break;
+  }
+  return result.length > 0
+    ? result
+    : DEFAULT_SIZE_PRESETS.map((p) => ({ label: p.label, sizes: [...p.sizes] }));
+}
 
 export const MAX_PRODUCT_CATEGORIES = 20;
 export const MAX_CATEGORY_NAME_LENGTH = 40;
@@ -97,6 +174,9 @@ export interface BoutiqueSettings extends Boutique {
   heroBanner?: HeroBannerConfig;
   showcases: ShowcaseBanner[];
   categories?: string[];
+  sizePresets?: SizePresetConfig[];
+  commonSizes?: string[];
+  commonColors?: string[];
   freeShippingThreshold: number;
   shippingFee: number;
   logoFont?: LogoFontOption;
@@ -132,6 +212,17 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
   freeShippingThreshold: 1500,
   shippingFee: 125,
   categories: [...DEFAULT_PRODUCT_CATEGORIES],
+  sizePresets: DEFAULT_SIZE_PRESETS.map((p) => ({ label: p.label, sizes: [...p.sizes] })),
+  commonSizes: [
+    "1", "2", "3", "4", "5", "1-2", "3-4",
+    "36", "38", "40", "42", "44", "46", "48", "50", "52", "54", "56", "58", "60",
+    "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL",
+    "Standart", "Standart (36-42)", "Geniş Kalıp"
+  ],
+  commonColors: [
+    "Siyah", "Beyaz", "Ekru", "Ekru / Bej", "Pudra", "Bej", "Pembe",
+    "Haki", "Taş", "Vizon", "Krem", "Bordo", "Zümrüt Yeşili", "Lacivert", "Gri Melanj"
+  ],
   coupons: [
     {
       code: "BETTY10",
@@ -562,6 +653,9 @@ export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | nul
     ...DEFAULT_BOUTIQUE_SETTINGS,
     ...saved,
     categories: normalizeProductCategories(saved.categories),
+    sizePresets: normalizeSizePresets(saved.sizePresets),
+    commonSizes: normalizePresetTokens(saved.commonSizes, COMMON_BOUTIQUE_SIZES, MAX_COMMON_PRESETS, 24),
+    commonColors: normalizePresetTokens(saved.commonColors, COMMON_BOUTIQUE_COLORS, MAX_COMMON_PRESETS, 30),
     freeShippingThreshold,
     shippingFee,
     announcement: {
@@ -587,11 +681,18 @@ export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | nul
   };
 }
 
-// Storefront visitors get the settings without coupon codes or the carrier agreement; admins get everything.
+// Storefront visitors get the settings without admin-only presets, coupon codes, or carrier agreement.
 export function toPublicBoutiqueSettings(
   settings: BoutiqueSettings
-): Omit<BoutiqueSettings, "coupons" | "returnAgreement"> {
-  const { coupons: _coupons, returnAgreement: _returnAgreement, ...publicSettings } = settings;
+): Omit<BoutiqueSettings, "coupons" | "returnAgreement" | "sizePresets" | "commonSizes" | "commonColors"> {
+  const {
+    coupons: _coupons,
+    returnAgreement: _returnAgreement,
+    sizePresets: _sizePresets,
+    commonSizes: _commonSizes,
+    commonColors: _commonColors,
+    ...publicSettings
+  } = settings;
   return publicSettings;
 }
 
@@ -992,10 +1093,20 @@ export const COMMON_BOUTIQUE_SIZES = [
   "46",
   "48",
   "50",
+  "52",
+  "54",
+  "56",
+  "58",
+  "60",
+  "XS",
   "S",
   "M",
   "L",
   "XL",
+  "2XL",
+  "3XL",
+  "4XL",
+  "5XL",
   "Standart",
   "Standart (36-42)",
   "Geniş Kalıp"
@@ -1020,7 +1131,7 @@ export const COMMON_BOUTIQUE_COLORS = [
 ];
 
 export function getProductImages(product?: StoreProduct | Partial<StoreProduct> | null): string[] {
-  if (!product) return ["/products/003-kabartma-cicek-desenli-elbise.jpg"];
+  if (!product) return [];
   if (Array.isArray(product.images) && product.images.length > 0) {
     const valid = product.images.filter((img) => img && typeof img === "string" && img.trim() !== "");
     if (valid.length > 0) return valid;
@@ -1028,7 +1139,7 @@ export function getProductImages(product?: StoreProduct | Partial<StoreProduct> 
   if (product.imageUrl && product.imageUrl.trim() !== "") {
     return [product.imageUrl.trim()];
   }
-  return ["/products/003-kabartma-cicek-desenli-elbise.jpg"];
+  return [];
 }
 
 export function getProductAllColors(product?: StoreProduct | null): string[] {

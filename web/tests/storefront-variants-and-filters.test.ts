@@ -149,16 +149,14 @@ test('Multi-Image Support: getProductImages resolves images array, single imageU
   assert.strictEqual(resolved2.length, 1);
   assert.strictEqual(resolved2[0], '/products/005-leopar-desenli-elbise.jpg');
 
-  // Case 3: Empty product returns default fallback
+  // Case 3: Empty product returns empty array (no temp fallback placeholder image)
   const emptyProd: Partial<StoreProduct> = {};
   const resolved3 = getProductImages(emptyProd);
-  assert.strictEqual(resolved3.length, 1);
-  assert.strictEqual(resolved3[0], '/products/003-kabartma-cicek-desenli-elbise.jpg');
+  assert.strictEqual(resolved3.length, 0);
 
-  // Case 4: Null product returns default fallback
+  // Case 4: Null product returns empty array (no temp fallback placeholder image)
   const resolved4 = getProductImages(null);
-  assert.strictEqual(resolved4.length, 1);
-  assert.strictEqual(resolved4[0], '/products/003-kabartma-cicek-desenli-elbise.jpg');
+  assert.strictEqual(resolved4.length, 0);
 });
 
 test('Storefront Catalog Filtering: Size and Color filtering logic', () => {

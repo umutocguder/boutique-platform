@@ -25,12 +25,17 @@ import {
 } from "../src/lib/order-store.ts";
 import { findInvalidCatalogProducts, findInvalidStockDeltas } from "../src/lib/catalog-validation.ts";
 import {
+  COMMON_BOUTIQUE_COLORS,
+  COMMON_BOUTIQUE_SIZES,
   computeStockDeltas,
   DEFAULT_BOUTIQUE_SETTINGS,
   DEFAULT_PRODUCT_CATEGORIES,
+  DEFAULT_SIZE_PRESETS,
   DEFAULT_STORE_PRODUCTS,
   mergeWithDefaultSettings,
+  normalizePresetTokens,
   normalizeProductCategories,
+  normalizeSizePresets,
   toPublicBoutiqueSettings,
 } from "../src/lib/store-service.ts";
 import { isSafeImageUrl } from "../src/lib/security.ts";
@@ -511,6 +516,9 @@ test("Hardening regressions: firstOrderOnly reservation, modal cancel order tran
 test("Dynamic product categories normalize cleanly, persist in D1, and expose publicly to storefront", async () => {
   assert.deepEqual(normalizeProductCategories(undefined), DEFAULT_PRODUCT_CATEGORIES);
   assert.deepEqual(normalizeProductCategories([]), DEFAULT_PRODUCT_CATEGORIES);
+  assert.equal(DEFAULT_PRODUCT_CATEGORIES.includes("Büyük Beden"), true);
+  assert.equal(DEFAULT_PRODUCT_CATEGORIES.includes("İç Giyim"), true);
+  assert.equal(DEFAULT_PRODUCT_CATEGORIES.includes("Çocuk Giyim"), true);
 
   const normalized = normalizeProductCategories([
     "  Abiye  ",
@@ -527,18 +535,56 @@ test("Dynamic product categories normalize cleanly, persist in D1, and expose pu
   setTestD1Database(db);
   try {
     const customCategories = ["Abiye", "İkili Takım", "Şal & Aksesuar"];
+    const customPresets = [{ label: "Çocuk Yaş", sizes: ["3-4 Yaş", "5-6 Yaş", "7-8 Yaş"] }];
+    const customSizes = ["XS", "2XL", "3XL", "4XL", "5XL", "52", "54", "56", "58", "60"];
+    const customColors = ["Şampanya", "Lila"];
     const saved = await saveBoutiqueSettings(
-      { ...DEFAULT_BOUTIQUE_SETTINGS, categories: customCategories },
+      {
+        ...DEFAULT_BOUTIQUE_SETTINGS,
+        categories: customCategories,
+        sizePresets: customPresets,
+        commonSizes: customSizes,
+        commonColors: customColors,
+      },
       true
     );
     assert.deepEqual(saved.categories, customCategories);
+    assert.deepEqual(saved.sizePresets, customPresets);
+    assert.deepEqual(saved.commonSizes, customSizes);
+    assert.deepEqual(saved.commonColors, customColors);
 
     const reloaded = await loadSettingsWithMeta();
     assert.deepEqual(reloaded.settings.categories, customCategories);
+    assert.deepEqual(reloaded.settings.sizePresets, customPresets);
+    assert.deepEqual(reloaded.settings.commonSizes, customSizes);
+    assert.deepEqual(reloaded.settings.commonColors, customColors);
 
     const publicSettings = toPublicBoutiqueSettings(reloaded.settings);
     assert.deepEqual(publicSettings.categories, customCategories);
+    assert.equal("sizePresets" in publicSettings, false);
+    assert.equal("commonSizes" in publicSettings, false);
+    assert.equal("commonColors" in publicSettings, false);
   } finally {
     setTestD1Database(null);
   }
+});
+
+test("Default size presets include 52-60 and XS/2XL-5XL and normalize custom presets cleanly", () => {
+  const flatDefaultSizes = DEFAULT_SIZE_PRESETS.flatMap((p) => p.sizes);
+  for (const required of ["52", "54", "56", "58", "60", "XS", "2XL", "3XL", "4XL", "5XL"]) {
+    assert.equal(flatDefaultSizes.includes(required), true, `Missing ${required} in DEFAULT_SIZE_PRESETS`);
+    assert.equal(COMMON_BOUTIQUE_SIZES.includes(required), true, `Missing ${required} in COMMON_BOUTIQUE_SIZES`);
+  }
+
+  const normalizedPresets = normalizeSizePresets([
+    { label: "  Çocuk Serisi ", sizes: [" 3-4 ", "3-4", "<b>5-6</b>"] },
+    { label: "çocuk serisi", sizes: ["9-10"] },
+    { label: "", sizes: ["S"] },
+    { label: "Boş", sizes: [] },
+  ]);
+  assert.deepEqual(normalizedPresets, [{ label: "Çocuk Serisi", sizes: ["3-4", "5-6"] }]);
+  assert.deepEqual(
+    normalizePresetTokens([" Şampanya ", "şampanya", "Lila"], COMMON_BOUTIQUE_COLORS),
+    ["Şampanya", "Lila"]
+  );
 });

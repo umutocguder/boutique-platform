@@ -19,8 +19,10 @@ import type { StoreProduct } from "@/lib/store-service";
 export async function GET(request: NextRequest) {
   try {
     const { products, customized } = await loadProductsCatalogWithMeta();
-    // Admin views carry admin-only fields, so shared caches must not keep them.
-    const headers = (await isAdminRequest(request)) ? { "Cache-Control": "no-store, private" } : undefined;
+    // Storefront visitors and admins both require fresh catalog stock and pricing without CDN caching.
+    const headers = (await isAdminRequest(request))
+      ? { "Cache-Control": "no-store, private" }
+      : { "Cache-Control": "no-store, must-revalidate" };
 
     return NextResponse.json(
       {

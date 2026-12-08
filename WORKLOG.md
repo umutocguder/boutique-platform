@@ -4,6 +4,18 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-08] İlk Açılış Parlaması Kaldırma, Ön/Temp Görsel Temizliği & Dinamik Beden/Renk Ön Tanımları (`v1.12.4`)
+- **Neden**: Müşteri vitrine ilk linkten girildiğinde statik HTML / önbellek kaynaklı eski sürümün görünüp sonra güncellenmesini engellemek; yönetim panelindeki ve vitrindeki tüm temp/varsayılan ön görselleri kaldırmak; `52-60` ve `XS-5XL` bedenlerini ekleyip tüm beden/renk ön tanımlarını dinamikleştirmek; `Büyük Beden`, `İç Giyim`, `Çocuk Giyim` kategorilerini eklemek.
+- **Değişiklikler**:
+  - `web/src/components/storefront-view.tsx`: `isStoreLoaded` bayrağı ve temiz iskelet (skeleton) yükleme ekranı eklendi; D1'den canlı `/api/settings` + `/api/products` gelmeden eski/statik ürün ve banner içerikleri render edilmiyor. Hero Banner, Vitrin Kartları, Ürün Kartları ve Modal üzerindeki tüm sabit `/products/...` temp görsel fallback'leri kaldırıldı. Filtre beden sıralaması `52-60` ve `XS-5XL` içerecek şekilde güncellendi.
+  - `web/src/app/api/settings/route.ts` & `web/src/app/api/products/route.ts`: Genel GET yanıtlarına `Cache-Control: no-store, must-revalidate` başlığı eklendi (tarayıcı / Instagram in-app önbelleğinin eski veriyi göstermesini engeller).
+  - `web/src/lib/store-service.ts`: `DEFAULT_PRODUCT_CATEGORIES` içine `Büyük Beden`, `İç Giyim`, `Çocuk Giyim` eklendi; `DEFAULT_SIZE_PRESETS` (`52-60` ve `XS-5XL` dahil), `COMMON_BOUTIQUE_SIZES`, `BoutiqueSettings.sizePresets`, `commonSizes`, `commonColors`, `normalizeSizePresets` ve `normalizePresetTokens` eklendi; `getProductImages` boş üründe temp görsel yerine `[]` döndürecek şekilde temizlendi.
+  - `web/src/app/yonetici-masasi-mb2026/page.tsx`: `Vitrin, Kargo & Duyuru` sekmesine **Hızlı Beden & Renk Ön Tanımları Yönetimi** (`#admin-presets-section`) kartı ve ürün düzenleme modalına anlık şablon/renk kaydetme formu eklendi; renk varyantı kartları da dinamik ön tanımları kullanır hale getirildi. `Katalogdan Seç` temp görsel sekmesi, Hero/Vitrin temp `<select>` listeleri ve ürün kaydındaki `fallbackImage` (`prod.imageUrl` / `003-kabartma...`) geri dönüşü kaldırılarak çoklu yükleme + `Tümünü Kaldır` / `Görseli Temizle` butonları eklendi.
+  - `web/tests/admin-api-hardening.test.ts` & `web/tests/storefront-variants-and-filters.test.ts`: Dinamik beden/renk ön tanımları, yeni kategoriler ve boş ürünlerde sıfır temp görsel davranışları için testler güncellendi/eklendi.
+- **Doğrulama**: `npm test` (**225/225** geçti), `npx tsc --noEmit`, `buildCloudflarePages.mjs`, D1 `misbetyy-db` canlı kategori güncellemesi ve `https://missbetyy.com` canlı HTTP kontrolü tamamlandı.
+
+---
+
 ### [2026-12-08] Dinamik Ürün Kategorileri Yönetimi (`v1.12.3`)
 - **Neden**: Sabit kodlanmış `Elbise`, `Takım`, `Gömlek & Tunik`, `Dış Giyim` listesinin yerine, mağaza sahibinin yönetim panelinden kategorileri özgürce ekleyip adlandırabilmesi, sıralayabilmesi ve silebilmesi.
 - **Değişiklikler**:
