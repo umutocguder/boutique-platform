@@ -15,7 +15,7 @@ import {
   verifyAdminSessionFromToken,
 } from "@/lib/auth/admin-auth-service";
 import { getRequestIp } from "@/lib/auth/runtime";
-import { isCaptchaBypassAllowed, isTurnstileConfigured, verifyTurnstile } from "@/lib/auth/turnstile";
+import { verifyAdminHumanCheck } from "@/lib/auth/human-check";
 import { isProductionEnvironment } from "@/lib/runtime-env";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 // Login is two requests: the password (step "login", the default) returns a pending token and emails a code;
 // step "verify" trades the token and code for the session cookie; step "resend" mails a new code.
 export async function POST(request: NextRequest) {
-  let body: { step?: unknown; email?: unknown; password?: unknown; pendingToken?: unknown; code?: unknown; captchaToken?: unknown } | null;
+  let body: { step?: unknown; email?: unknown; password?: unknown; pendingToken?: unknown; code?: unknown; captchaToken?: unknown; captchaAnswer?: unknown } | null;
   try {
     body = await request.json();
   } catch {
@@ -44,10 +44,15 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = getRequestIp(request);
-  // The Turnstile token is single-use and already spent on the password step; the pending token and code guard the rest.
+  // The human-check token is single-use and already spent on the password step; the pending token and code guard the rest.
   const isPasswordStep = body.step !== "verify" && body.step !== "resend";
-  if (isPasswordStep && (isProductionEnvironment() || isTurnstileConfigured()) && !isCaptchaBypassAllowed()) {
-    const captchaOk = await verifyTurnstile(body.captchaToken, "admin_login", ip);
+  if (isPasswordStep) {
+    const captchaOk = await verifyAdminHumanCheck({
+      captchaToken: body.captchaToken,
+      captchaAnswer: body.captchaAnswer,
+      expectedAction: "admin_login",
+      ip,
+    });
     if (!captchaOk) {
       return NextResponse.json(
         {

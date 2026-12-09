@@ -17,18 +17,20 @@ export function buildContentSecurityPolicy(
     pathname.startsWith("/checkout/") ||
     /^\/store\/[^/]+\/checkout(?:\.html)?$/.test(pathname);
   const enableCfAnalytics = process.env.NEXT_PUBLIC_ENABLE_CF_ANALYTICS === "1";
+  const isInternalCaptcha = process.env.NEXT_PUBLIC_CAPTCHA_PROVIDER === "internal";
+  const turnstileOrigin = isInternalCaptcha ? "" : " https://challenges.cloudflare.com";
   const analyticsScriptOrigin = enableCfAnalytics ? " https://static.cloudflareinsights.com" : "";
   const analyticsConnectOrigin = enableCfAnalytics ? " https://cloudflareinsights.com" : "";
 
   const scriptSrc =
     scriptHashes && scriptHashes.length > 0
-      ? `script-src 'self' ${scriptHashes.join(" ")} https://challenges.cloudflare.com https://www.paytr.com${analyticsScriptOrigin}`
-      : `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.paytr.com${analyticsScriptOrigin}`;
+      ? `script-src 'self' ${scriptHashes.join(" ")}${turnstileOrigin} https://www.paytr.com${analyticsScriptOrigin}`
+      : `script-src 'self' 'unsafe-inline'${turnstileOrigin} https://www.paytr.com${analyticsScriptOrigin}`;
 
   // PayTR iFrame redirects the payment frame to issuing banks' 3D Secure ACS hosts and returns to missbetyy.com.
   const frameSrc = isCheckoutPath
     ? "frame-src 'self' https:"
-    : "frame-src https://challenges.cloudflare.com https://www.paytr.com";
+    : `frame-src${turnstileOrigin} https://www.paytr.com`;
 
   return [
     "default-src 'self'",
@@ -37,7 +39,7 @@ export function buildContentSecurityPolicy(
     "font-src 'self' data:",
     // Admins paste product image URLs from arbitrary https hosts, so images stay open to https.
     "img-src 'self' data: blob: https:",
-    `connect-src 'self' https://challenges.cloudflare.com${analyticsConnectOrigin}`,
+    `connect-src 'self'${turnstileOrigin}${analyticsConnectOrigin}`,
     frameSrc,
     isAdminPath ? "frame-ancestors 'none'" : "frame-ancestors 'self'",
     "base-uri 'self'",

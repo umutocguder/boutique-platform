@@ -7,14 +7,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { confirmAdminPasswordReset, requestAdminPasswordReset } from "@/lib/auth/admin-auth-service";
 import { getRequestIp } from "@/lib/auth/runtime";
-import { isCaptchaBypassAllowed, isTurnstileConfigured, verifyTurnstile } from "@/lib/auth/turnstile";
-import { isProductionEnvironment } from "@/lib/runtime-env";
+import { verifyAdminHumanCheck } from "@/lib/auth/human-check";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" };
 
 // No admin cookie is involved, so the cross-origin mutation check and Turnstile guard this endpoint.
 export async function POST(request: NextRequest) {
-  let body: { step?: unknown; email?: unknown; code?: unknown; newPassword?: unknown; captchaToken?: unknown } | null;
+  let body: { step?: unknown; email?: unknown; code?: unknown; newPassword?: unknown; captchaToken?: unknown; captchaAnswer?: unknown } | null;
   try {
     body = await request.json();
   } catch {
@@ -26,8 +25,13 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = getRequestIp(request);
-  if (body.step !== "confirm" && (isProductionEnvironment() || isTurnstileConfigured()) && !isCaptchaBypassAllowed()) {
-    const captchaOk = await verifyTurnstile(body.captchaToken, "admin_reset", ip);
+  if (body.step !== "confirm") {
+    const captchaOk = await verifyAdminHumanCheck({
+      captchaToken: body.captchaToken,
+      captchaAnswer: body.captchaAnswer,
+      expectedAction: "admin_reset",
+      ip,
+    });
     if (!captchaOk) {
       return NextResponse.json(
         {

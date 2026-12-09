@@ -7,6 +7,7 @@
 import type { CustomerAddress, CustomerUser } from "../../types/index.ts";
 import { maskIdentityNumber } from "../personal-data-guards.ts";
 import { issueCaptcha, verifyCaptcha } from "./captcha.ts";
+import { isInternalCaptchaProvider, verifyInternalCaptchaSubmission } from "./human-check.ts";
 import { verifyTurnstile } from "./turnstile.ts";
 import {
   burnPasswordCheck,
@@ -256,6 +257,16 @@ export function createAuthService(deps: AuthServiceDeps) {
         return verifyCaptcha(keys.captcha, store, now(), input.captchaToken, input.captchaAnswer);
       }
       return true;
+    }
+
+    if (isInternalCaptchaProvider() && !deps.verifyCaptchaToken) {
+      return verifyInternalCaptchaSubmission({
+        captchaKey: keys.captcha,
+        store,
+        nowMs: now(),
+        captchaToken: input.captchaToken,
+        captchaAnswer: input.captchaAnswer,
+      });
     }
 
     // Cloudflare Turnstile is the only human check when captcha is required; a math answer alone never passes.

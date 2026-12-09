@@ -23,9 +23,9 @@ Mevcut canlı siteyi (`https://missbetyy.com`) bozmadan depoda tamamlanan/tamaml
 - [x] **Self-hosted medya depolama desteği (`web/src/lib/media-store.ts`):** `MEDIA_STORAGE_DIR` veya `SELF_HOSTED_STORAGE=1` tanımlıysa Cloudflare R2 olmadan sunucu yerel diskinden `/api/media` yükleme ve sunum desteği.
 - [x] **Cloudflare Web Analytics CSP temizliği (`web/src/lib/security-headers.ts`):** `cloudflareinsights.com` yalnızca `NEXT_PUBLIC_ENABLE_CF_ANALYTICS=1` olduğunda CSP içine eklenir; varsayılan derlemede kaldırılmıştır.
 - [x] **TR sunucu ortam şablonu ve şifreli yerel yedekleme scripti (`web/.env.tr.example`, `web/scripts/backupSqlite.mjs`):** `BACKUP_ENCRYPTION_KEY` ile `AES-256-GCM` şifreli SQLite yedeği alan cron uyumlu script eklendi.
-- [ ] **Cloudflare Pages Web Analytics kontrolü:** Cloudflare Dashboard → `misbetyy-butik` → Settings / Metrics altında Web Analytics açıksa kapatılması (0 TL).
-- [ ] **Dahili CAPTCHA anahtarı (Turnstile alternatifi):** TR VPS'e geçilen gün `challenges.cloudflare.com` (Turnstile) çağrısı yerine `web/src/lib/auth/captcha.ts` + PoW doğrulamasının ön yüzde aktif edilmesi *(not: canlı site hâlâ Cloudflare üzerindeyken Turnstile açık bırakılır)*.
-- [ ] **Admin panelden dış görsel URL temizliği:** Tüm ürün ve vitrin görsellerinin yabancı CDN URL'leri yerine kendi sunucumuz (`/products/...` veya `/api/media?key=...`) üzerinden verildiğinin teyit edilmesi (0 TL).
+- [x] **Cloudflare Web Analytics kontrolü:** Canlı `https://missbetyy.com/` HTML çıktısında `cloudflareinsights` betiği bulunmadığı doğrulandı ve CSP'den çıkarıldı (0 TL).
+- [x] **Dahili CAPTCHA anahtarı (Turnstile alternatifi):** `CAPTCHA_PROVIDER=internal` / `NEXT_PUBLIC_CAPTCHA_PROVIDER=internal` desteği eklendi (`web/src/lib/auth/human-check.ts`, `TurnstileWidget`, `security-headers.ts`). TR sunucusuna geçildiği anda tek env ayarıyla `challenges.cloudflare.com` çağrıları tamamen kapanır *(canlı site şu an Cloudflare üzerinde olduğu için mevcut Turnstile aktif bırakıldı)*.
+- [x] **Admin panelden dış görsel URL temizliği:** Canlı `/api/products` ve `/api/settings` içinde sıfır harici CDN görsel URL'i bulunduğu doğrulandı; tüm görseller kendi sunucumuzdan (`/products/...` ve `/api/media?key=...`) servis ediliyor (0 TL).
 
 ---
 

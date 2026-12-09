@@ -12,7 +12,11 @@ This log records all architectural decisions, implementations, and verified stat
   - `web/src/lib/security-headers.ts`: `cloudflareinsights.com` alan adları varsayılan CSP'den çıkarılıp yalnızca `NEXT_PUBLIC_ENABLE_CF_ANALYTICS=1` durumuna bağlandı.
   - `web/.env.tr.example` & `web/scripts/backupSqlite.mjs`: TR sunucusu için env şablonu ve cron uyumlu `AES-256-GCM` şifreli yerel SQLite yedekleme scripti (`runLocalEncryptedBackup`, 30 gün saklama temizliği) eklendi.
   - `web/tests/tr-selfhost.test.ts`: Fail-closed, self-hosted SQLite/medya/yedekleme ve CSP analytics testleri eklendi.
-- **Doğrulama**: `npx tsc --noEmit` (0 hata), `npm test` (**229/229** geçti), `node scripts/buildCloudflarePages.mjs` (`out/_worker.js` `382.5kb`, 30 rota CSP hash).
+  - **Dahili CAPTCHA Anahtarı (0 TL, Turnstile Alternatifi)**:
+    - `web/src/lib/auth/human-check.ts`: `CAPTCHA_PROVIDER=internal` / `NEXT_PUBLIC_CAPTCHA_PROVIDER=internal` modu eklendi; müşteri (`web/src/lib/auth/service.ts`) ve yönetici (`/api/admin/auth`, `/api/admin/auth/reset`) rotaları tek doğrulayıcıda birleştirildi (`Turnstile` modunda yalnızca matematik cevabı kabul edilmez).
+    - `web/src/components/turnstile-widget.tsx` & `web/src/lib/security-headers.ts`: `NEXT_PUBLIC_CAPTCHA_PROVIDER=internal` iken `/api/auth/captcha` üzerinden yerel doğrulama kutusu gösterilir ve `challenges.cloudflare.com` CSP'den çıkarılır (`web/.env.tr.example` güncellendi).
+    - Canlı `https://missbetyy.com` HTML'de Cloudflare Web Analytics olmadığı ve canlı `/api/products` + `/api/settings` içinde harici görsel URL'i bulunmadığı doğrulandı (`TURKIYE_ALTYAPI_GECISI.md` Faz 1 tamamen işaretlendi).
+- **Doğrulama**: `npx tsc --noEmit` (0 hata), `npm test` (**230/230** geçti), `node scripts/buildCloudflarePages.mjs` (`out/_worker.js` `384.8kb`, 30 rota CSP hash).
 
 ---
 

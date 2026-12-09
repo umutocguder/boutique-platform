@@ -14,6 +14,12 @@ import { getD1Database } from "../src/lib/runtime-env.ts";
 import { readMediaObject, storeMediaObject } from "../src/lib/media-store.ts";
 import { buildContentSecurityPolicy } from "../src/lib/security-headers.ts";
 import { decryptBackup } from "../src/lib/d1/backup-snapshot.ts";
+import { createAuthService } from "../src/lib/auth/service.ts";
+import { verifyAdminHumanCheck } from "../src/lib/auth/human-check.ts";
+import { createTestD1Database } from "../src/lib/d1/sqlite-adapter.ts";
+import { setTestD1Database } from "../src/lib/runtime-env.ts";
+import { D1AuthStore } from "../src/lib/auth/d1-store.ts";
+import { CapturingMailer } from "./helpers/memory-store.ts";
 import { runLocalEncryptedBackup } from "../scripts/backupSqlite.mjs";
 
 const PNG_1X1_BYTES = new Uint8Array([
@@ -117,7 +123,102 @@ test("Self-hosted storage: production mode runs SQLite, local media, and encrypt
   }
 });
 
-test("CSP omits cloudflareinsights.com unless explicitly enabled", () => {
+test("CSP omits cloudflareinsights.com unless explicitly enabled, and drops Turnstile in internal mode", () => {
   const defaultCsp = buildContentSecurityPolicy("/");
   assert.doesNotMatch(defaultCsp, /cloudflareinsights\.com/);
+  assert.match(defaultCsp, /challenges\.cloudflare\.com/);
+
+  const prevCaptchaProvider = process.env.NEXT_PUBLIC_CAPTCHA_PROVIDER;
+  try {
+    process.env.NEXT_PUBLIC_CAPTCHA_PROVIDER = "internal";
+    const trCsp = buildContentSecurityPolicy("/");
+    assert.doesNotMatch(trCsp, /challenges\.cloudflare\.com/);
+    assert.doesNotMatch(trCsp, /cloudflareinsights\.com/);
+  } finally {
+    if (prevCaptchaProvider === undefined) delete process.env.NEXT_PUBLIC_CAPTCHA_PROVIDER;
+    else process.env.NEXT_PUBLIC_CAPTCHA_PROVIDER = prevCaptchaProvider;
+  }
+});
+
+function solveQuestion(question: string): string {
+  const match = /^(\d+)\s*([+\-×])\s*(\d+)$/.exec(question.trim());
+  assert.ok(match, `Unexpected captcha question: ${question}`);
+  const left = Number(match[1]);
+  const op = match[2];
+  const right = Number(match[3]);
+  if (op === "+") return String(left + right);
+  if (op === "-") return String(left - right);
+  return String(left * right);
+}
+
+test("Internal CAPTCHA mode works single-use for customer & admin auth without Turnstile", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  const prevProvider = process.env.CAPTCHA_PROVIDER;
+  const prevSecret = process.env.CUSTOMER_SESSION_SECRET;
+  const mailer = new CapturingMailer();
+
+  try {
+    process.env.CAPTCHA_PROVIDER = "internal";
+    process.env.CUSTOMER_SESSION_SECRET = "selfhosted-tr-test-secret-minimum-32-chars!!";
+
+    const service = createAuthService({
+      store: new D1AuthStore(),
+      mailer,
+      masterSecret: process.env.CUSTOMER_SESSION_SECRET,
+      requireCaptcha: true,
+    });
+
+    const challenge = service.captcha();
+    const answer = solveQuestion(challenge.question);
+    const encodedToken = `internal:${challenge.token}:${answer}`;
+
+    const regOk = await service.register({
+      fullName: "Elif Demir",
+      email: "elif@example.com",
+      password: "Password123!",
+      passwordConfirm: "Password123!",
+      ip: "203.0.113.42",
+      captchaToken: encodedToken,
+    });
+    assert.equal(regOk.status, 200);
+
+    // Replay of the same internal challenge fails
+    const regReplay = await service.register({
+      fullName: "Elif Demir 2",
+      email: "elif2@example.com",
+      password: "Password123!",
+      passwordConfirm: "Password123!",
+      ip: "203.0.113.42",
+      captchaToken: encodedToken,
+    });
+    assert.equal(regReplay.status, 400);
+
+    // Admin human check supports internal single-use challenges too
+    const adminChallenge = service.captcha();
+    const adminEncoded = `internal:${adminChallenge.token}:${solveQuestion(adminChallenge.question)}`;
+    assert.equal(
+      await verifyAdminHumanCheck({
+        captchaToken: adminEncoded,
+        expectedAction: "admin_login",
+        ip: "203.0.113.42",
+      }),
+      true
+    );
+    assert.equal(
+      await verifyAdminHumanCheck({
+        captchaToken: adminEncoded,
+        expectedAction: "admin_login",
+        ip: "203.0.113.42",
+      }),
+      false
+    );
+  } finally {
+    if (prevProvider === undefined) delete process.env.CAPTCHA_PROVIDER;
+    else process.env.CAPTCHA_PROVIDER = prevProvider;
+    if (prevSecret === undefined) delete process.env.CUSTOMER_SESSION_SECRET;
+    else process.env.CUSTOMER_SESSION_SECRET = prevSecret;
+    setTestD1Database(null);
+    db.close();
+  }
 });
