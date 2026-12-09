@@ -5,7 +5,7 @@
  */
 
 // Shared by next.config.ts (next start, dev) and the Cloudflare Worker that serves the static export.
-// Origins: Turnstile (challenges.cloudflare.com), PayTR iframe and resizer (paytr.com), Google Fonts.
+// Origins: Turnstile (challenges.cloudflare.com), PayTR iframe and resizer (paytr.com); analytics is opt-in only.
 export function buildContentSecurityPolicy(
   pathname: string = "/",
   scriptHashes?: readonly string[]
@@ -16,10 +16,14 @@ export function buildContentSecurityPolicy(
     pathname === "/checkout.html" ||
     pathname.startsWith("/checkout/") ||
     /^\/store\/[^/]+\/checkout(?:\.html)?$/.test(pathname);
+  const enableCfAnalytics = process.env.NEXT_PUBLIC_ENABLE_CF_ANALYTICS === "1";
+  const analyticsScriptOrigin = enableCfAnalytics ? " https://static.cloudflareinsights.com" : "";
+  const analyticsConnectOrigin = enableCfAnalytics ? " https://cloudflareinsights.com" : "";
+
   const scriptSrc =
     scriptHashes && scriptHashes.length > 0
-      ? `script-src 'self' ${scriptHashes.join(" ")} https://challenges.cloudflare.com https://www.paytr.com https://static.cloudflareinsights.com`
-      : "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.paytr.com https://static.cloudflareinsights.com";
+      ? `script-src 'self' ${scriptHashes.join(" ")} https://challenges.cloudflare.com https://www.paytr.com${analyticsScriptOrigin}`
+      : `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.paytr.com${analyticsScriptOrigin}`;
 
   // PayTR iFrame redirects the payment frame to issuing banks' 3D Secure ACS hosts and returns to missbetyy.com.
   const frameSrc = isCheckoutPath
@@ -33,7 +37,7 @@ export function buildContentSecurityPolicy(
     "font-src 'self' data:",
     // Admins paste product image URLs from arbitrary https hosts, so images stay open to https.
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com",
+    `connect-src 'self' https://challenges.cloudflare.com${analyticsConnectOrigin}`,
     frameSrc,
     isAdminPath ? "frame-ancestors 'none'" : "frame-ancestors 'self'",
     "base-uri 'self'",

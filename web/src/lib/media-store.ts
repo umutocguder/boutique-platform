@@ -5,7 +5,7 @@
  */
 
 import crypto from "node:crypto";
-import { getMediaBucket, isCloudflareWorkerRuntime, isProductionEnvironment } from "./runtime-env.ts";
+import { getEnv, getMediaBucket, isCloudflareWorkerRuntime, isProductionEnvironment } from "./runtime-env.ts";
 
 export const MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB
 // Largest request body an upload may send: a base64 data URL is a third larger than the image itself.
@@ -100,6 +100,24 @@ export function resolveAllowedImageMime(mimeType: string): { contentType: string
   };
 }
 
+async function resolveLocalMediaTarget(key: string): Promise<string> {
+  if (isCloudflareWorkerRuntime()) {
+    throw new Error("R2_BINDING_MISSING");
+  }
+  const configuredDir = getEnv("MEDIA_STORAGE_DIR");
+  const selfHostedEnabled = getEnv("SELF_HOSTED_STORAGE") === "1" || Boolean(configuredDir);
+  if (isProductionEnvironment() && !selfHostedEnabled) {
+    throw new Error("R2_BINDING_MISSING");
+  }
+  const path = await import("node:path");
+  const baseDir = path.resolve(configuredDir || path.join(process.cwd(), ".data", "media"));
+  const resolved = path.resolve(baseDir, key);
+  if (!resolved.startsWith(`${baseDir}${path.sep}`)) {
+    throw new Error("INVALID_MEDIA_KEY");
+  }
+  return resolved;
+}
+
 export async function storeMediaObject(params: {
   folder: "products" | "banners";
   bytes: Uint8Array;
@@ -132,13 +150,9 @@ export async function storeMediaObject(params: {
     };
   }
 
-  if (isCloudflareWorkerRuntime() || isProductionEnvironment()) {
-    throw new Error("R2_BINDING_MISSING");
-  }
-
+  const targetPath = await resolveLocalMediaTarget(key);
   const fs = await import("node:fs");
   const path = await import("node:path");
-  const targetPath = path.resolve(process.cwd(), ".data", "media", key);
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   fs.writeFileSync(targetPath, params.bytes);
 
@@ -173,13 +187,8 @@ export async function readMediaObject(key: string): Promise<{
     };
   }
 
-  if (isCloudflareWorkerRuntime() || isProductionEnvironment()) {
-    throw new Error("R2_BINDING_MISSING");
-  }
-
+  const targetPath = await resolveLocalMediaTarget(key);
   const fs = await import("node:fs");
-  const path = await import("node:path");
-  const targetPath = path.resolve(process.cwd(), ".data", "media", key);
   if (!fs.existsSync(targetPath)) return null;
   const buf = fs.readFileSync(targetPath);
   return {

@@ -4,6 +4,18 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-09] KVKK m.9 Türkiye Altyapısı Yol Haritası & Faz 1 Sıfır Maliyetli Hazırlıklar
+- **Doküman**: Kök dizinde [TURKIYE_ALTYAPI_GECISI.md](TURKIYE_ALTYAPI_GECISI.md) oluşturuldu (Faz 1: 0 TL kod hazırlıkları, Faz 2: TR VPS + TR Kurumsal SMTP + cron yedekleme + DNS Proxy kapatma, Faz 3: Canlı doğrulama ve KVKK aydınlatma güncellemesi).
+- **Faz 1 Değişiklikleri (0 TL, mevcut Cloudflare canlısını bozmadan)**:
+  - `web/src/lib/runtime-env.ts`: `SQLITE_DB_PATH` veya `SELF_HOSTED_STORAGE=1` tanımlı olduğunda Worker dışı Node.js üretim (`next start`) ortamının `D1_BINDING_MISSING` vermeden yerel SQLite (`LocalSqliteD1Adapter`) ile açılması sağlandı (`SELF_HOSTED_STORAGE` yokken fail-closed davranışı korundu).
+  - `web/src/lib/media-store.ts`: `resolveLocalMediaTarget` yardımcısı eklendi; `MEDIA_STORAGE_DIR` veya `SELF_HOSTED_STORAGE=1` ile Node.js üretim ortamında yerel disk medya okuma/yazma desteği açıldı.
+  - `web/src/lib/security-headers.ts`: `cloudflareinsights.com` alan adları varsayılan CSP'den çıkarılıp yalnızca `NEXT_PUBLIC_ENABLE_CF_ANALYTICS=1` durumuna bağlandı.
+  - `web/.env.tr.example` & `web/scripts/backupSqlite.mjs`: TR sunucusu için env şablonu ve cron uyumlu `AES-256-GCM` şifreli yerel SQLite yedekleme scripti (`runLocalEncryptedBackup`, 30 gün saklama temizliği) eklendi.
+  - `web/tests/tr-selfhost.test.ts`: Fail-closed, self-hosted SQLite/medya/yedekleme ve CSP analytics testleri eklendi.
+- **Doğrulama**: `npx tsc --noEmit` (0 hata), `npm test` (**229/229** geçti), `node scripts/buildCloudflarePages.mjs` (`out/_worker.js` `382.5kb`, 30 rota CSP hash).
+
+---
+
 ### [2026-12-08] İlk Açılış Parlaması Kaldırma, Ön/Temp Görsel Temizliği & Dinamik Beden/Renk Ön Tanımları (`v1.12.4`)
 - **Neden**: Müşteri vitrine ilk linkten girildiğinde statik HTML / önbellek kaynaklı eski sürümün görünüp sonra güncellenmesini engellemek; yönetim panelindeki ve vitrindeki tüm temp/varsayılan ön görselleri kaldırmak; `52-60` ve `XS-5XL` bedenlerini ekleyip tüm beden/renk ön tanımlarını dinamikleştirmek; `Büyük Beden`, `İç Giyim`, `Çocuk Giyim` kategorilerini eklemek.
 - **Değişiklikler**:

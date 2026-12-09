@@ -19,6 +19,7 @@ const workerContextStorage = new AsyncLocalStorage<WorkerRuntimeBindings>();
 
 let testDbOverride: D1Database | null = null;
 let localDevDbSingleton: D1Database | null = null;
+let localDevDbPath: string | null = null;
 
 export function runWithWorkerContext<T>(
   env: WorkerRuntimeBindings,
@@ -109,17 +110,25 @@ export async function getD1Database(): Promise<D1Database> {
     return testDbOverride;
   }
 
-  // Never allow local file fallback inside Cloudflare Workers or production builds.
-  if (isCloudflareWorkerRuntime() || isProductionEnvironment()) {
+  const configuredDbPath = getEnv("SQLITE_DB_PATH");
+  const selfHostedEnabled = getEnv("SELF_HOSTED_STORAGE") === "1" || Boolean(configuredDbPath);
+
+  // Never allow local file fallback inside Cloudflare Workers or unconfigured production builds.
+  if (isCloudflareWorkerRuntime() || (isProductionEnvironment() && !selfHostedEnabled)) {
     throw new Error("D1_BINDING_MISSING");
   }
 
-  if (!localDevDbSingleton) {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dbPath = path.resolve(configuredDbPath || path.join(process.cwd(), ".data", "local.db"));
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
+  if (!localDevDbSingleton || localDevDbPath !== dbPath) {
     const { LocalSqliteD1Adapter, applyInitialSchemaToSqlite } = await import("./d1/sqlite-adapter.ts");
-    const dbPath = path.resolve(process.cwd(), ".data", "local.db");
     const adapter = new LocalSqliteD1Adapter(dbPath);
     applyInitialSchemaToSqlite(adapter);
     localDevDbSingleton = adapter;
+    localDevDbPath = dbPath;
   }
 
   return localDevDbSingleton;
