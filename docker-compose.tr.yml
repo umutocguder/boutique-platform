@@ -1,0 +1,25 @@
+services:
+  missbetyy-web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: "https://missbetyy.com"
+        NEXT_PUBLIC_CAPTCHA_PROVIDER: "internal"
+    container_name: missbetyy-web
+    restart: unless-stopped
+    env_file:
+      - ./web/.env.local
+    environment:
+      SELF_HOSTED_STORAGE: "1"
+      CAPTCHA_PROVIDER: "internal"
+      NEXT_PUBLIC_CAPTCHA_PROVIDER: "internal"
+      SQLITE_DB_PATH: "/var/lib/missbetyy/store.db"
+      MEDIA_STORAGE_DIR: "/var/lib/missbetyy/media"
+    volumes:
+      - missbetyy_data:/var/lib/missbetyy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  missbetyy_data:

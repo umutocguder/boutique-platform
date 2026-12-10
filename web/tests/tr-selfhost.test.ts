@@ -15,7 +15,7 @@ import { readMediaObject, storeMediaObject } from "../src/lib/media-store.ts";
 import { buildContentSecurityPolicy } from "../src/lib/security-headers.ts";
 import { decryptBackup } from "../src/lib/d1/backup-snapshot.ts";
 import { createAuthService } from "../src/lib/auth/service.ts";
-import { verifyAdminHumanCheck } from "../src/lib/auth/human-check.ts";
+import { isInternalCaptchaChallengeRouteEnabled, verifyAdminHumanCheck } from "../src/lib/auth/human-check.ts";
 import { createTestD1Database } from "../src/lib/d1/sqlite-adapter.ts";
 import { setTestD1Database } from "../src/lib/runtime-env.ts";
 import { D1AuthStore } from "../src/lib/auth/d1-store.ts";
@@ -213,6 +213,18 @@ test("Internal CAPTCHA mode works single-use for customer & admin auth without T
       }),
       false
     );
+
+    // /api/auth/captcha route gate obeys CAPTCHA_PROVIDER in production
+    const prevNodeEnv = process.env.NODE_ENV;
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      assert.equal(isInternalCaptchaChallengeRouteEnabled(), true);
+
+      delete process.env.CAPTCHA_PROVIDER;
+      assert.equal(isInternalCaptchaChallengeRouteEnabled(), false);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+    }
   } finally {
     if (prevProvider === undefined) delete process.env.CAPTCHA_PROVIDER;
     else process.env.CAPTCHA_PROVIDER = prevProvider;

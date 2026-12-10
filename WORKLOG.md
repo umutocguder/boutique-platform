@@ -20,6 +20,14 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-11] `/api/auth/captcha` Dahili Mod Düzeltmesi & Taşınabilir TR Docker Paketi
+- **Değişiklikler**:
+  - `web/src/app/api/auth/captcha/route.ts`: Üretim ortamında `isInternalCaptchaProvider()` (`CAPTCHA_PROVIDER=internal`) açık olduğunda `404` yerine `200` soru üretmesi sağlandı (`Turnstile` modunda `404` korundu).
+  - `web/Dockerfile`, `web/.dockerignore`, `docker-compose.tr.yml`: Herhangi bir Türkiye Linux VPS'te sıfır Cloudflare bağımlılığıyla çalıştırmak için Node 22 taşınabilir Docker imajı eklendi.
+  - `web/tests/tr-selfhost.test.ts`: `/api/auth/captcha` üretim modu testi eklendi.
+
+---
+
 ### [2026-12-08] İlk Açılış Parlaması Kaldırma, Ön/Temp Görsel Temizliği & Dinamik Beden/Renk Ön Tanımları (`v1.12.4`)
 - **Neden**: Müşteri vitrine ilk linkten girildiğinde statik HTML / önbellek kaynaklı eski sürümün görünüp sonra güncellenmesini engellemek; yönetim panelindeki ve vitrindeki tüm temp/varsayılan ön görselleri kaldırmak; `52-60` ve `XS-5XL` bedenlerini ekleyip tüm beden/renk ön tanımlarını dinamikleştirmek; `Büyük Beden`, `İç Giyim`, `Çocuk Giyim` kategorilerini eklemek.
 - **Değişiklikler**:

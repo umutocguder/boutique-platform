@@ -24,6 +24,13 @@ export function isInternalCaptchaProvider(): boolean {
 }
 
 /**
+ * Returns true when GET /api/auth/captcha is allowed to issue a challenge.
+ */
+export function isInternalCaptchaChallengeRouteEnabled(): boolean {
+  return !isProductionEnvironment() || isInternalCaptchaProvider();
+}
+
+/**
  * Extracts token + answer from either split fields or an encoded `internal:<token>:<answer>` string.
  */
 export function parseInternalCaptchaInput(

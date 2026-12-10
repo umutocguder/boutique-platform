@@ -5,12 +5,12 @@
  */
 
 import { NextResponse } from "next/server";
+import { isInternalCaptchaChallengeRouteEnabled } from "@/lib/auth/human-check";
 import { getAuthService } from "@/lib/auth/runtime";
-import { isProductionEnvironment } from "@/lib/runtime-env";
 
 export async function GET() {
-  // Math challenge is a dev/test helper only; production accepts Turnstile tokens.
-  if (isProductionEnvironment()) {
+  // Math challenge stays disabled in production unless self-hosted internal CAPTCHA mode is explicitly enabled.
+  if (!isInternalCaptchaChallengeRouteEnabled()) {
     return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
   }
   const challenge = getAuthService().captcha();
