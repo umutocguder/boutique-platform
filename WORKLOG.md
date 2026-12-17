@@ -4,6 +4,13 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-17] v1.13.3 — 3D Secure ekranı boş kalıyordu (CSP frame-src)
+- **Belirti**: Kart girildikten sonra PayTR iframe'i ilerlemiyor, beyaz kalıyordu; başarısız siparişler ~33 dk sonra (PayTR timeout_limit 30 dk) `failed` callback'iyle kapanıyordu.
+- **Kök neden**: Tarayıcı konsolu: `Framing 'https://goguvenliodeme.bkm.com.tr/' violates ... frame-src https://challenges.cloudflare.com https://www.paytr.com`. `/checkout` CSP'si `frame-src 'self' https:` idi ama Next istemci tarafı geçişte ilk yüklenen sayfanın (vitrin/ürün) daha sıkı CSP'si geçerli kalıyordu; banka/BKM 3D Secure yönlendirmesi engelleniyordu. Sayfa yenilenince ödeme geçtiği için "bazen oluyor" görünüyordu.
+- **Düzeltme**: `web/src/lib/security-headers.ts` — `frame-src 'self' https:` artık tüm sayfalarda. Testler güncellendi (`security-headers.test.ts`, `security-hardening-suite.test.ts`).
+- **Doğrulama**: 230/230 test, tsc, build temiz; canlıda `/`, `/urun/mb-test-1tl`, `/checkout` başlıkları `frame-src 'self' https:`. Bu deploy b60216d, a24c8d2, 1cd2dff commit'lerini de canlıya aldı (Umut onayı); CAPTCHA sağlayıcısı Turnstile olarak kaldı, `/api/auth/captcha` canlıda 404.
+- **Açık**: Test ürünü `mb-test-1tl` (1 TL, ücretsiz kargo, 3 stok) canlı ödeme tekrar denenince kaldırılacak. PayTR failed callback'teki `failed_reason_code/msg` kaydedilmiyor; `payment_audit`'e yazılması önerildi.
+
 ### [2026-12-09] KVKK m.9 Türkiye Altyapısı Yol Haritası & Faz 1 Sıfır Maliyetli Hazırlıklar
 - **Doküman**: Kök dizinde [TURKIYE_ALTYAPI_GECISI.md](TURKIYE_ALTYAPI_GECISI.md) oluşturuldu (Faz 1: 0 TL kod hazırlıkları, Faz 2: TR VPS + TR Kurumsal SMTP + cron yedekleme + DNS Proxy kapatma, Faz 3: Canlı doğrulama ve KVKK aydınlatma güncellemesi).
 - **Faz 1 Değişiklikleri (0 TL, mevcut Cloudflare canlısını bozmadan)**:
