@@ -38,6 +38,7 @@ export async function POST(request: NextRequest) {
     let currency = "";
     let testMode = "";
     let hash = "";
+    let failedReason = "";
 
     if (
       contentType.includes("application/x-www-form-urlencoded") ||
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest) {
       currency = String(formData.get("currency") || "");
       testMode = String(formData.get("test_mode") || "");
       hash = String(formData.get("hash") || "");
+      failedReason = `${formData.get("failed_reason_code") || ""} ${formData.get("failed_reason_msg") || ""}`;
     } else {
       try {
         const body = await request.json();
@@ -61,6 +63,7 @@ export async function POST(request: NextRequest) {
         currency = String(body.currency || "");
         testMode = String(body.test_mode || "");
         hash = String(body.hash || "");
+        failedReason = `${body.failed_reason_code || ""} ${body.failed_reason_msg || ""}`;
       } catch {}
     }
 
@@ -127,6 +130,16 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isSuccess) {
+      // PayTR's decline reason (e.g. 3D Secure failed, insufficient funds) is the only record of why a payment failed.
+      // A failed audit write must not block the order update, so it is best effort.
+      await recordPaymentAudit({
+        kind: "payment_failed",
+        merchantOid: existing.orderNumber,
+        status,
+        totalAmount,
+        paymentAmount,
+        detail: failedReason.trim().slice(0, 300),
+      }).catch(() => false);
       // PayTR sends merchant_oid without the order number's hyphens, so the write uses the stored order number.
       await transitionPendingOrderPayment(existing.orderNumber, { paymentStatus: "failed", orderStatus: "cancelled" });
       await releaseCheckoutHold(existing.orderNumber);

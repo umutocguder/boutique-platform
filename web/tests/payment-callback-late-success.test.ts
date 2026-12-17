@@ -6,6 +6,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createTestD1Database } from "../src/lib/d1/sqlite-adapter.ts";
 import { runWithWorkerContext, setTestD1Database } from "../src/lib/runtime-env.ts";
 import {
@@ -147,4 +149,34 @@ test("Owner alert: a mail failure returns false and does not throw", async () =>
   );
   assert.equal(ok, false);
   assert.equal(sent.length, 0);
+});
+
+test("Failed payment: the PayTR decline reason is stored and the callback records it", async () => {
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    const entry = {
+      kind: "payment_failed" as const,
+      merchantOid: "MB-FAIL-1",
+      status: "failed",
+      totalAmount: "100",
+      detail: "6 3D Secure doğrulaması başarısız",
+    };
+    assert.equal(await recordPaymentAudit(entry), true);
+    const row = await db
+      .prepare("SELECT detail FROM payment_audit WHERE kind = 'payment_failed' AND merchant_oid = ?")
+      .bind("MB-FAIL-1")
+      .first<{ detail: string }>();
+    assert.equal(row?.detail, "6 3D Secure doğrulaması başarısız");
+  } finally {
+    setTestD1Database(null);
+    db.close();
+  }
+
+  const callback = readFileSync(fileURLToPath(new URL("../src/app/api/payment/callback/route.ts", import.meta.url)), "utf8");
+  assert.match(callback, /failed_reason_code/);
+  assert.match(callback, /failed_reason_msg/);
+  assert.match(callback, /kind: "payment_failed"/);
+  const repo = readFileSync(fileURLToPath(new URL("../src/lib/d1/store-repository.ts", import.meta.url)), "utf8");
+  assert.match(repo, /entry\.kind !== "payment_failed"/);
 });

@@ -1566,6 +1566,7 @@ export async function reserveCheckoutHold(params: {
 export interface PaymentAuditEntry {
   kind:
     | "callback_unknown_order"
+    | "payment_failed"
     | "callback_amount_mismatch"
     | "callback_currency_mismatch"
     | "callback_test_mode_rejected"
@@ -1604,7 +1605,8 @@ export async function recordPaymentAudit(entry: PaymentAuditEntry): Promise<bool
     )
     .run();
   const inserted = (res.meta.changes ?? 0) > 0;
-  if (inserted) {
+  // Customer declines are routine; only reconciliation problems mail the owner.
+  if (inserted && entry.kind !== "payment_failed") {
     await sendPaymentAuditAlert(entry);
   }
   return inserted;
