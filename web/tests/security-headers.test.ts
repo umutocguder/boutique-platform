@@ -21,8 +21,8 @@ test("CSP has no eval, blocks plugins and allows only the required third-party o
   assert.match(directive(CONTENT_SECURITY_POLICY, "default-src"), /'self'/);
   assert.match(CONTENT_SECURITY_POLICY, /object-src 'none'/);
   assert.match(CONTENT_SECURITY_POLICY, /frame-ancestors 'self'/);
-  assert.match(directive(CONTENT_SECURITY_POLICY, "frame-src"), /challenges\.cloudflare\.com/);
-  assert.match(directive(CONTENT_SECURITY_POLICY, "frame-src"), /www\.paytr\.com/);
+  // Turnstile, PayTR and the banks' 3D Secure hosts all load as https frames.
+  assert.equal(directive(CONTENT_SECURITY_POLICY, "frame-src"), "frame-src 'self' https:");
   assert.match(directive(CONTENT_SECURITY_POLICY, "script-src"), /challenges\.cloudflare\.com/);
   assert.match(directive(CONTENT_SECURITY_POLICY, "script-src"), /www\.paytr\.com/);
 });

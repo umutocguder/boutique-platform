@@ -271,7 +271,8 @@ test("CSP, Origin guard, Image URLs, Mailer CRLF, Backup identifiers & Productio
 
   const cspCheckout = buildContentSecurityPolicy("/checkout", ["'sha256-checkout'"]);
   assert.ok(cspCheckout.includes("frame-src 'self' https:"));
-  assert.ok(cspHome.includes("frame-src https://challenges.cloudflare.com https://www.paytr.com"));
+  // Client-side navigation keeps the first page's CSP, so the storefront must allow 3D Secure frames too.
+  assert.ok(cspHome.includes("frame-src 'self' https:"));
 
   const crossPost = new Request("https://missbetyy.com/api/orders", {
     method: "POST",

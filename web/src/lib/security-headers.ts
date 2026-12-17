@@ -11,11 +11,6 @@ export function buildContentSecurityPolicy(
   scriptHashes?: readonly string[]
 ): string {
   const isAdminPath = pathname.startsWith("/yonetici-masasi-mb2026") || pathname.startsWith("/admin");
-  const isCheckoutPath =
-    pathname === "/checkout" ||
-    pathname === "/checkout.html" ||
-    pathname.startsWith("/checkout/") ||
-    /^\/store\/[^/]+\/checkout(?:\.html)?$/.test(pathname);
   const enableCfAnalytics = process.env.NEXT_PUBLIC_ENABLE_CF_ANALYTICS === "1";
   const isInternalCaptcha = process.env.NEXT_PUBLIC_CAPTCHA_PROVIDER === "internal";
   const turnstileOrigin = isInternalCaptcha ? "" : " https://challenges.cloudflare.com";
@@ -27,10 +22,10 @@ export function buildContentSecurityPolicy(
       ? `script-src 'self' ${scriptHashes.join(" ")}${turnstileOrigin} https://www.paytr.com${analyticsScriptOrigin}`
       : `script-src 'self' 'unsafe-inline'${turnstileOrigin} https://www.paytr.com${analyticsScriptOrigin}`;
 
-  // PayTR iFrame redirects the payment frame to issuing banks' 3D Secure ACS hosts and returns to missbetyy.com.
-  const frameSrc = isCheckoutPath
-    ? "frame-src 'self' https:"
-    : `frame-src${turnstileOrigin} https://www.paytr.com`;
+  // PayTR iFrame redirects the payment frame to issuing banks' (and BKM's) 3D Secure ACS hosts and returns to
+  // missbetyy.com. Every page needs this, not only /checkout: client-side navigation keeps the CSP of the page
+  // the visitor first loaded, so a stricter policy on the storefront blanked the 3D Secure step.
+  const frameSrc = "frame-src 'self' https:";
 
   return [
     "default-src 'self'",
