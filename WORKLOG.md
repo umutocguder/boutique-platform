@@ -4,6 +4,15 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-18] v1.13.5 — Hukuki ifade düzeltmeleri ve sipariş e-postasında sözleşmeler
+- ® işareti kaldırıldı (vitrin, yönetim önizlemesi, `public/logo.svg`, `public/favicon.svg`): TÜRKPATENT tescili kayıtlı değil. Marka tescil edilirse geri eklenebilir.
+- "TCMB/BDDK lisanslı" → "TCMB lisanslı" (PayTR TCMB denetiminde); "PCI-DSS Level 1" ve "PCI-DSS uyumlu" iddiaları "kart bilgileri PCI-DSS sertifikalı PayTR altyapısında işlenir" olarak düzeltildi (checkout, iletişim, sözleşmeler, legal modal, PayTR modal).
+- `email-templates.ts`: sipariş onay e-postası (html + text) Mesafeli Satış Sözleşmesi, Ön Bilgilendirme Formu ve İptal/İade linklerini, onaylanan metin sürümüyle birlikte içeriyor (kalıcı veri saklayıcısı yükümlülüğü).
+- `DISTANCE_SALES_CONSENT_VERSION` → `2026-12-18-v1` (sözleşme metni değişti).
+- `public/fonts/OFL.txt` ilk satırı: fontların Google Fonts latin/latin-ext alt kümeleri olduğu belirtildi.
+- Doğrulama: 231/231 test, tsc, build; canlıda ilgili sayfalar ve JS paketlerinde ®/BDDK/PCI-DSS Level 0 eşleşme. E-posta içeriği canlı siparişle görülmedi (test ile doğrulandı).
+- Açık: e-posta konusu hâlâ "& Faturanız" diyor ama e-fatura entegrasyonu yok (mali müşavir kararı); 11Hopem lisansı/LICENSE ve geliştirici–mağaza sahibi sözleşmesi; ETBİS; KVKK m.9 bildirimi.
+
 ### [2026-12-17] v1.13.4 — PayTR ret sebebi kaydı
 - `web/src/app/api/payment/callback/route.ts`: failed callback'teki `failed_reason_code` + `failed_reason_msg` artık `payment_audit`'e `kind = 'payment_failed'` olarak yazılıyor (en iyi çaba; yazım hatası siparişin iptalini engellemez).
 - `web/src/lib/d1/store-repository.ts`: `payment_failed` için sahibine uyarı e-postası gönderilmiyor (müşteri reddi olağan).
