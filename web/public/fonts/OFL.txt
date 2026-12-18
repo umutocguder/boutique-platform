@@ -1,4 +1,4 @@
-Fonts in this folder are served unmodified (subset files from Google Fonts) under the SIL Open Font License 1.1.
+Fonts in this folder are the latin and latin-ext subsets distributed by Google Fonts, used without further changes under the SIL Open Font License 1.1.
 
 ==== comfortaa ====
 Copyright 2011 The Comfortaa Project Authors (https://github.com/alexeiva/comfortaa), with Reserved Font Name "Comfortaa".

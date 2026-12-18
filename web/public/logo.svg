@@ -28,16 +28,6 @@
       letter-spacing="-1"
     >miss betyy</text>
 
-    <!-- Registered Symbol -->
-    <text 
-      x="430" 
-      y="38" 
-      font-family="-apple-system, 'Helvetica Neue', sans-serif" 
-      font-size="22" 
-      font-weight="900" 
-      fill="#d82b7d"
-    >®</text>
-
     <!-- BUTİK -->
     <text 
       x="4" 

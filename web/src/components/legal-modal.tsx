@@ -104,7 +104,7 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
 
               <h4 className="font-bold text-stone-900 pt-1">MADDE 2 – ÖDEME VE GÜVENLİK</h4>
               <p>
-                Ödemeler, TCMB/BDDK lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) 256-bit SSL şifrelemeli 3D Secure onay ekranı üzerinden gerçekleştirilir.
+                Ödemeler, TCMB lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) 256-bit SSL şifrelemeli 3D Secure onay ekranı üzerinden gerçekleştirilir.
                 Alıcının kart bilgileri satıcı sunucularında asla tutulmaz.
               </p>
 
@@ -155,7 +155,7 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
           {type === "privacy" && (
             <>
               <p>
-                Sitemiz 256-bit SSL güvenlik sertifikası ve PCI-DSS kart saklamama protokolleri ile korunmaktadır.
+                Sitemiz 256-bit SSL güvenlik sertifikası ile korunmaktadır; kart bilgileri sitemizde saklanmaz, PCI-DSS sertifikalı PayTR altyapısında işlenir.
                 Kişisel verileriniz KVKK&apos;ya uygun olarak korunur, kart bilgileriniz ise yalnızca lisanslı PayTR 3D Secure
                 iFrame ekranında işlenerek bankanıza iletilir.
               </p>
@@ -167,7 +167,7 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
         <div className="p-4 border-t border-stone-200/80 bg-stone-50 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs text-stone-500">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>256-Bit SSL • TCMB/BDDK Lisanslı PayTR Güvencesi</span>
+            <span>256-Bit SSL • TCMB Lisanslı PayTR Güvencesi</span>
           </div>
           <button
             onClick={onClose}

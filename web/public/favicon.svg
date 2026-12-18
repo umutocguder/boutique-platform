@@ -54,17 +54,6 @@
     filter="url(#neonSoftGlow)"
   >betyy</text>
 
-  <!-- Registered Trademark ® -->
-  <text 
-    x="400" 
-    y="255" 
-    text-anchor="middle" 
-    font-family="-apple-system, 'Helvetica Neue', sans-serif" 
-    font-size="34" 
-    font-weight="700" 
-    fill="#ffd5ea"
-  >®</text>
-
   <!-- Line 3: B U T İ K -->
   <text 
     x="256" 

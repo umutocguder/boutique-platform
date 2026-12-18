@@ -6,6 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { DISTANCE_SALES_CONSENT_VERSION } from "../src/lib/distance-sales-consent.ts";
 import { decryptSensitiveField, encryptSensitiveField } from "../src/lib/auth/crypto.ts";
 import { createAuthService } from "../src/lib/auth/service.ts";
 import { CapturingMailer, MemoryAuthStore } from "./helpers/memory-store.ts";
@@ -308,6 +309,12 @@ test("Transactional Emails: confirmation, shipped, and refund emails format requ
   assert.ok(confirm.html.includes("https://missbetyy.com/products/test-dress.jpg"));
   assert.ok(confirm.html.includes("Zafer Meydanı No:5"));
   assert.ok(confirm.html.includes("BETTY10"));
+  // Durable-medium copy of the accepted contracts, with the accepted text version.
+  for (const path of ["mesafeli-satis-sozlesmesi", "on-bilgilendirme-formu", "iade-ve-iptal-kosullari"]) {
+    assert.ok(confirm.html.includes(`https://missbetyy.com/sozlesmeler/${path}`));
+    assert.ok(confirm.text.includes(`https://missbetyy.com/sozlesmeler/${path}`));
+  }
+  assert.ok(confirm.text.includes(DISTANCE_SALES_CONSENT_VERSION));
 
   const shipped = orderShippedEmail(sampleOrder);
   assert.ok(shipped);

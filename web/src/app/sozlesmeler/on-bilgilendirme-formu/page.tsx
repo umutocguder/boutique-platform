@@ -51,7 +51,7 @@ export default function OnBilgilendirmeFormuPage() {
       <section className="space-y-3">
         <h2 className="text-base font-bold text-stone-900 border-b pb-1">4. ÖDEME VE GÜVENLİK ALTYAPISI</h2>
         <p>
-          Ödemeler, BDDK ve TCMB lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) güvencesiyle 256-bit SSL şifrelemeli 3D Secure onay ekranı üzerinden gerçekleştirilir.
+          Ödemeler, TCMB lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) güvencesiyle 256-bit SSL şifrelemeli 3D Secure onay ekranı üzerinden gerçekleştirilir.
           Kredi kartı / banka kartı numaranız, son kullanma tarihi ve CVV güvenlik kodunuz sistemlerimizde <strong>kesinlikle saklanmaz</strong>.
         </p>
       </section>

@@ -2821,7 +2821,7 @@ export default function AdminPage() {
                     )}
                   </div>
                   <div className="font-comfortaa text-xl font-bold lowercase text-stone-900 tracking-tight">
-                    miss betyy<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                    miss betyy
                   </div>
                   <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
                     B U T İ K
@@ -2847,7 +2847,7 @@ export default function AdminPage() {
                     )}
                   </div>
                   <div className="font-outfit text-xl font-extrabold uppercase text-stone-900 tracking-wide">
-                    MISS BETYY<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                    MISS BETYY
                   </div>
                   <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
                     B U T İ K
@@ -2873,7 +2873,7 @@ export default function AdminPage() {
                     )}
                   </div>
                   <div className="font-playfair text-xl font-bold text-stone-900">
-                    Miss Betyy<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                    Miss Betyy
                   </div>
                   <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
                     B U T İ K
@@ -2899,7 +2899,7 @@ export default function AdminPage() {
                     )}
                   </div>
                   <div className="font-montserrat text-xl font-black uppercase text-stone-900 tracking-tight">
-                    MISS BETYY<span className="text-[#d82b7d] text-xs font-sans font-black ml-0.5">®</span>
+                    MISS BETYY
                   </div>
                   <div className="text-[9px] font-bold tracking-[0.3em] text-[#d82b7d] uppercase mt-0.5 font-sans">
                     B U T İ K

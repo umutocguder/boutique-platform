@@ -81,7 +81,7 @@ export function PaytrCheckoutModal({
           </div>
           <div className="flex items-center gap-3">
             <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-full font-semibold flex items-center gap-1">
-              <Lock className="w-3 h-3" /> 256-Bit SSL / PCI-DSS
+              <Lock className="w-3 h-3" /> 256-Bit SSL / 3D Secure
             </span>
             <button
               type="button"

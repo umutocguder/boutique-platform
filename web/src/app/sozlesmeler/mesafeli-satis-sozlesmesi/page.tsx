@@ -56,7 +56,7 @@ export default function MesafeliSatisSozlesmesiPage() {
           bilgilerinde yer aldığı gibidir. Tüm fiyatlar Türk Lirası (₺) cinsinden olup, yasal tüm vergiler (KDV) dahildir.
         </p>
         <p>
-          Ödemeler, BDDK / TCMB lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) altyapısı üzerinden 256-bit SSL şifrelemeli 3D Secure güvenli ödeme
+          Ödemeler, TCMB lisanslı <strong>PayTR Sanal POS</strong> (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.) altyapısı üzerinden 256-bit SSL şifrelemeli 3D Secure güvenli ödeme
           yoluyla kredi kartı veya banka kartı ile tahsil edilir. ALICI&apos;nın kart bilgileri SATICI sunucularında asla tutulmaz ve işlenmez.
         </p>
       </section>

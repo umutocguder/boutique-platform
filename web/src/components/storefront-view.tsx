@@ -410,7 +410,7 @@ export default function StorefrontView() {
             <div className="flex items-center justify-between py-4 sm:py-5 gap-4">
               <div className="shrink-0">
                 <span className="font-comfortaa font-bold tracking-tight lowercase text-2xl sm:text-3xl text-stone-900">
-                  miss betyy<span className="text-[#d82b7d] text-xs sm:text-sm align-top font-sans font-black ml-0.5">®</span>
+                  miss betyy
                 </span>
                 <div className="text-[10px] sm:text-xs font-bold tracking-[0.35em] text-[#d82b7d] uppercase -mt-0.5 font-sans">
                   B U T İ K
@@ -566,7 +566,7 @@ export default function StorefrontView() {
                     : settings.logoFont === "playfair"
                     ? "Miss Betyy"
                     : "miss betyy"}
-                  <span className="text-[#d82b7d] text-xs sm:text-sm align-top font-sans font-black ml-0.5">®</span>
+                  
                 </div>
                 <div className="text-[10px] sm:text-xs font-bold tracking-[0.35em] text-[#d82b7d] uppercase -mt-0.5 font-sans">
                   B U T İ K
@@ -1966,7 +1966,7 @@ export default function StorefrontView() {
                 </div>
 
                 <p className="text-[10px] text-stone-500 leading-tight">
-                  Tüm ödemeleriniz TCMB &amp; BDDK lisanslı <strong>PayTR</strong> Sanal POS güvencesiyle 256-bit SSL şifrelemeli olarak korunur.
+                  Tüm ödemeleriniz TCMB lisanslı <strong>PayTR</strong> Sanal POS güvencesiyle 256-bit SSL şifrelemeli olarak korunur.
                 </p>
               </div>
             </div>

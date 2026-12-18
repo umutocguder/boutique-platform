@@ -6,6 +6,7 @@
 
 import type { Order } from "../../types/index.ts";
 import type { MailMessage } from "./types.ts";
+import { DISTANCE_SALES_CONSENT_VERSION } from "../distance-sales-consent.ts";
 
 const BRAND = "Miss Betyy Butik";
 const SITE_ORIGIN = "https://missbetyy.com";
@@ -59,6 +60,26 @@ function layout(title: string, bodyHtml: string): string {
 <div style="padding:24px"><h1 style="font-size:18px;margin:0 0 12px">${escapeHtml(title)}</h1>${bodyHtml}</div>
 <div style="background:#fafaf9;padding:14px 24px;font-size:11px;color:#78716c;border-top:1px solid #f5f5f4">${BRAND} · Konya · <a href="${SITE_ORIGIN}/siparislerim" style="color:#701238;text-decoration:none">Siparişlerim</a></div>
 </div></body></html>`;
+}
+
+// The distance-sales rules require the contract and pre-information to reach the buyer on a durable medium,
+// so every order confirmation carries them with the text version the buyer accepted.
+const ORDER_CONTRACT_LINKS: ReadonlyArray<[string, string]> = [
+  ["Mesafeli Satış Sözleşmesi", "/sozlesmeler/mesafeli-satis-sozlesmesi"],
+  ["Ön Bilgilendirme Formu", "/sozlesmeler/on-bilgilendirme-formu"],
+  ["İptal ve İade Koşulları", "/sozlesmeler/iade-ve-iptal-kosullari"],
+];
+
+function orderContractsText(): string {
+  const lines = ORDER_CONTRACT_LINKS.map(([label, path]) => `- ${label}: ${SITE_ORIGIN}${path}`).join("\n");
+  return `Sipariş sırasında onayladığınız sözleşmeler (metin sürümü ${DISTANCE_SALES_CONSENT_VERSION}):\n${lines}\n14 gün içinde cayma hakkınız bulunmaktadır.`;
+}
+
+function orderContractsHtml(): string {
+  const links = ORDER_CONTRACT_LINKS.map(
+    ([label, path]) => `<li><a href="${SITE_ORIGIN}${path}" style="color:#701238">${escapeHtml(label)}</a></li>`
+  ).join("");
+  return `<div style="font-size:12px;line-height:1.6;color:#57534e;margin-top:16px;border-top:1px solid #e7e5e4;padding-top:12px"><div style="font-weight:bold;color:#1c1917">Sipariş sırasında onayladığınız sözleşmeler (metin sürümü ${escapeHtml(DISTANCE_SALES_CONSENT_VERSION)})</div><ul style="margin:6px 0;padding-left:18px">${links}</ul><div>14 gün içinde cayma hakkınız bulunmaktadır. Bu e-postayı kayıtlarınız için saklamanızı öneririz.</div></div>`;
 }
 
 function codeBlock(code: string): string {
@@ -141,7 +162,7 @@ export function orderConfirmationEmail(order: Order): MailMessage | null {
   const discountLine = order.discountAmount > 0
     ? `\nKupon İndirimi${order.couponCode ? ` (${order.couponCode})` : ""}: -${formatTry(order.discountAmount)}`
     : "";
-  const text = `Merhaba ${order.customerName},\n\n#${order.orderNumber} numaralı siparişiniz ve ödemeniz başarıyla alınmıştır.\n\nSipariş Detayları:\n${itemsText}\n\nAra Toplam: ${formatTry(computedSubtotal)}${discountLine}\nKargo Ücreti: ${order.shippingFee === 0 ? "Ücretsiz" : formatTry(order.shippingFee)}\nGenel Toplam: ${formatTry(order.totalAmount)}\n\nTeslimat Adresi:\n${order.customerName} (${order.customerPhone})\n${order.shippingAddress}\n${districtCity}\n\nSipariş durumunuzu takip etmek için: ${SITE_ORIGIN}/siparislerim`;
+  const text = `Merhaba ${order.customerName},\n\n#${order.orderNumber} numaralı siparişiniz ve ödemeniz başarıyla alınmıştır.\n\nSipariş Detayları:\n${itemsText}\n\nAra Toplam: ${formatTry(computedSubtotal)}${discountLine}\nKargo Ücreti: ${order.shippingFee === 0 ? "Ücretsiz" : formatTry(order.shippingFee)}\nGenel Toplam: ${formatTry(order.totalAmount)}\n\nTeslimat Adresi:\n${order.customerName} (${order.customerPhone})\n${order.shippingAddress}\n${districtCity}\n\nSipariş durumunuzu takip etmek için: ${SITE_ORIGIN}/siparislerim\n\n${orderContractsText()}`;
 
   const discountRow = order.discountAmount > 0
     ? `<tr><td style="padding:4px 0;color:#15803d">Kupon İndirimi${order.couponCode ? ` (${escapeHtml(order.couponCode)})` : ""}</td><td style="padding:4px 0;text-align:right;color:#15803d;font-weight:bold">-${escapeHtml(formatTry(order.discountAmount))}</td></tr>`
@@ -162,6 +183,7 @@ export function orderConfirmationEmail(order: Order): MailMessage | null {
       <div style="color:#57534e">${escapeHtml(districtCity)}</div>
     </div>
     <a href="${SITE_ORIGIN}/siparislerim" style="display:inline-block;background:#701238;color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;padding:10px 18px;border-radius:999px">Siparişimi Görüntüle</a>
+    ${orderContractsHtml()}
   `;
 
   return { to, subject, text, html: layout("Siparişiniz Alındı & Faturanız", bodyHtml) };

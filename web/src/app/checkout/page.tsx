@@ -925,11 +925,11 @@ function CheckoutContent() {
               </div>
               <div className="text-xs text-stone-600 leading-relaxed space-y-1">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-stone-900">TCMB ve BDDK Lisanslı PayTR Sanal POS Güvencesi</h3>
+                  <h3 className="font-bold text-stone-900">TCMB Lisanslı PayTR Sanal POS Güvencesi</h3>
                   <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">256-BIT SSL</span>
                 </div>
                 <p>
-                  Kart bilgileriniz sistemlerimizde <strong>asla saklanmaz</strong> (PCI-DSS Level 1 Sıfır Kart Saklama).
+                  Kart bilgileriniz sistemlerimizde <strong>asla saklanmaz</strong>; kart bilgileri PCI-DSS sertifikalı PayTR altyapısında işlenir.
                   Ödeme adımı PayTR güvenli iFrame ve 3D Secure onay ekranı ile bankanız üzerinden güvenle tamamlanır.
                 </p>
               </div>

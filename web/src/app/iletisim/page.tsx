@@ -98,8 +98,8 @@ export default function IletisimPage() {
               <p><strong>Resmi Vergi Levhası Adresi:</strong> Musalla Bağları Mah. Hayrakoşan Sk. No: 31 İç Kapı No: 1 Selçuklu / KONYA</p>
               <p><strong>Mağaza / İletişim Adresi:</strong> Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA</p>
               <p><strong>Faaliyet Alanı:</strong> 464102 - Tuhafiye ve Giyim Ürünleri Ticareti</p>
-              <p><strong>Ödeme Altyapısı:</strong> PayTR Sanal POS (TCMB / BDDK Lisanslı)</p>
-              <p><strong>Güvenlik Standardı:</strong> 256-Bit SSL, 3D Secure, PCI-DSS Uyumlu</p>
+              <p><strong>Ödeme Altyapısı:</strong> PayTR Sanal POS (TCMB Lisanslı)</p>
+              <p><strong>Güvenlik Standardı:</strong> 256-Bit SSL, 3D Secure; kart bilgileri PCI-DSS sertifikalı PayTR altyapısında işlenir</p>
             </div>
           </div>
         </div>
