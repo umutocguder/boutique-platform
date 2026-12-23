@@ -2,7 +2,6 @@
 
 <div align="center">
   <a href="https://missbetyy.com">
-    <img src="https://img.shields.io/badge/Production%20Live-missbetyy.com-d4ff00?style=for-the-badge&logo=safari&logoColor=black" alt="Live Site">
   </a>
 </div>
 
