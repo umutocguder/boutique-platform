@@ -7,7 +7,7 @@
 // Turns a nightly backup (R2 misbetyy-backups, key d1/YYYY-MM-DD.json.gz.enc) into a SQL file that replaces
 // the business tables. Encrypted backups need the key in BACKUP_ENCRYPTION_KEY (base64). Usage from web/:
 //   npx wrangler r2 object get misbetyy-backups/d1/2026-12-05.json.gz.enc --remote --file /tmp/backup.enc
-//   BACKUP_ENCRYPTION_KEY="$(cat ~/.misbetyy/backup-encryption-key)" node scripts/restoreD1Backup.mjs /tmp/backup.enc /tmp/restore.sql
+//   BACKUP_ENCRYPTION_KEY="$(cat ../.data/secrets/backup-encryption-key)" node scripts/restoreD1Backup.mjs /tmp/backup.enc /tmp/restore.sql
 //   npx wrangler d1 execute misbetyy-db --remote --file /tmp/restore.sql   (only after checking the file)
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";

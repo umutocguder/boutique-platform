@@ -142,7 +142,7 @@ This log records all architectural decisions, implementations, and verified stat
   - Checkout etiketleri alanlara bağlandı, `autocomplete` eklendi; ana başlık `h1` yapıldı.
 - **Yedek şifreleme**:
   - Gece yedekleri AES-256-GCM ile şifreleniyor (`d1/YYYY-MM-DD.json.gz.enc`, başlık `MBK1`). Anahtar yoksa yedek yazılmıyor.
-  - Anahtar Worker secret'ı `BACKUP_ENCRYPTION_KEY` olarak duruyor; yerel kopyası `~/.misbetyy/backup-encryption-key` (0600). Sahip bunu şifre yöneticisine taşımalı.
+  - Anahtar Worker secret'ı `BACKUP_ENCRYPTION_KEY` olarak duruyor; yerel kopyası `.data/secrets/backup-encryption-key` (0600). Sahip bunu şifre yöneticisine taşımalı.
   - Canlıda şifreli yedek alındı ve geri yükleme provası başarılı. Eski düz yedekler (1–4 Aralık) 30 gün içinde rotasyonla silinecek.
 - **Not**:
   - Bugünkü maintenance deploy'u, 9172d8c'de eklenen "1 günden eski doğrulanmamış müşteriyi sil" kuralını ilk kez çalıştırdı. E-postasını hiç doğrulamamış 4 kayıt silindi; siparişleri yoktu. Bu kayıtlar `d1/2026-12-04.json.gz` (şifresiz, aynı sabah) yedeğinde duruyor.
