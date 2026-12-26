@@ -68,3 +68,6 @@ node scripts/buildCloudflarePages.mjs
 ```
 
 Secrets such as `ADMIN_SESSION_SECRET`, `CUSTOMER_SESSION_SECRET`, `TURNSTILE_SECRET_KEY`, `PAYTR_*`, and `RESEND_API_KEY` are not committed. Set them in Cloudflare Pages or in a local `.env` file.
+
+---
+<a href="https://11hopem.com"><img src="web/public/11hopem-on-light.svg" alt="11Hopem" width="194"></a>

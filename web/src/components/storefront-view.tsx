@@ -36,6 +36,7 @@ import {
   Image as ImageIcon
 } from "lucide-react";
 import Link from "next/link";
+import { HopemLogo } from "@/components/hopem-logo";
 import {
   getBoutiqueSettings,
   getBoutiqueSettingsAsync,
@@ -1987,15 +1988,10 @@ export default function StorefrontView() {
               </Link>
             </div>
 
-            {/* 11hopem Signature Badge */}
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-stone-400">Yazılım & Tasarım:</span>
-              <a href="https://11hopem.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-stone-200 text-stone-800 font-bold shadow-xs hover:border-[#d82b7d] hover:text-[#d82b7d] transition-all">
-                <span className="w-2 h-2 rounded-full bg-[#d82b7d] animate-pulse" />
-                <span className="tracking-wide">11Hopem</span>
-                <span className="text-[10px] text-stone-400 font-normal">tarafından geliştirildi</span>
-              </a>
-            </div>
+            {/* 11Hopem signature */}
+            <a href="https://11hopem.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-[.35em] text-xs text-stone-500">
+              Created by <HopemLogo />
+            </a>
           </div>
         </div>
       </footer>

@@ -6,6 +6,7 @@
 
 "use client";
 
+import { HopemLogo } from "@/components/hopem-logo";
 import { useState, useEffect, Fragment } from "react";
 import { 
   ShoppingBag, 
@@ -5542,9 +5543,7 @@ export default function AdminPage() {
           <p>© {new Date().getFullYear()} Miss Betyy Butik Güvenli Yönetim Masası</p>
           <div className="flex items-center gap-1.5">
             <span>Altyapı & Güvenlik:</span>
-            <span className="font-bold text-stone-700 bg-white border border-stone-200 px-2.5 py-0.5 rounded-full shadow-xs">
-              11Hopem
-            </span>
+            <a href="https://11hopem.com" target="_blank" rel="noopener noreferrer"><HopemLogo /></a>
           </div>
         </div>
       </div>
