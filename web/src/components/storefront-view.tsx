@@ -711,23 +711,25 @@ export default function StorefrontView() {
           </div>
 
           {/* 4. MISS BETYY CATEGORY MENU BAR */}
-          <nav className="border-t border-stone-200 py-2.5 flex items-center justify-start sm:justify-center gap-2 sm:gap-6 overflow-x-auto no-scrollbar text-xs sm:text-sm font-bold tracking-wider uppercase">
-            {categories.map((cat) => {
-              const isActive = selectedCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  onClick={() => handleCategorySelect(cat.id)}
-                  className={`px-3 py-1.5 transition-all whitespace-nowrap cursor-pointer border-b-2 ${
-                    isActive
-                      ? "border-[#d82b7d] text-[#d82b7d]"
-                      : "border-transparent text-stone-700 hover:text-[#d82b7d]"
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
+          <nav className="border-t border-stone-200 py-2.5 overflow-x-auto no-scrollbar text-xs sm:text-sm font-bold tracking-wider uppercase">
+            <div className="flex items-center gap-2 sm:gap-5 w-max mx-auto px-1">
+              {categories.map((cat) => {
+                const isActive = selectedCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => handleCategorySelect(cat.id)}
+                    className={`px-3 py-1.5 transition-all whitespace-nowrap cursor-pointer border-b-2 ${
+                      isActive
+                        ? "border-[#d82b7d] text-[#d82b7d]"
+                        : "border-transparent text-stone-700 hover:text-[#d82b7d]"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
           </nav>
         </div>
       </header>

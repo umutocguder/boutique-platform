@@ -69,15 +69,45 @@ export async function handleProductPageRequest(
 }
 
 export async function handleSitemapRequest(request: Request): Promise<Response> {
+  const edgeCache =
+    typeof caches !== "undefined" && "default" in caches
+      ? (caches as unknown as { default: Cache }).default
+      : null;
+  const cacheKey = new Request(new URL("/sitemap.xml", request.url).toString(), { method: "GET" });
+
+  if (edgeCache) {
+    try {
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) {
+        return new Response(request.method === "HEAD" ? null : cached.body, {
+          status: cached.status,
+          headers: cached.headers,
+        });
+      }
+    } catch {
+      // Ignore Cache API lookup failures and generate fresh XML
+    }
+  }
+
   try {
     const [{ products }, updatedAtById] = await Promise.all([loadProductsCatalogWithMeta(), loadProductUpdatedAtById()]);
     const xml = buildSitemapXml(buildSitemapEntries(products, updatedAtById, SITE_URL));
+    const headers = {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=300, s-maxage=3600",
+    };
+
+    if (edgeCache) {
+      try {
+        await edgeCache.put(cacheKey, new Response(xml, { status: 200, headers }));
+      } catch {
+        // Ignore Cache API write failures
+      }
+    }
+
     return new Response(request.method === "HEAD" ? null : xml, {
       status: 200,
-      headers: {
-        "Content-Type": "application/xml; charset=utf-8",
-        "Cache-Control": "public, max-age=3600",
-      },
+      headers,
     });
   } catch (error) {
     console.error("[seo] sitemap failed", error);

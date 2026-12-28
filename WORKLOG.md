@@ -4,6 +4,16 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-28] Yayın Öncesi QA Düzeltmeleri: Kategori Menüsü, Mobil Checkout, Sitemap Önbelleği & Test Ürünü Temizliği
+- `web/src/components/storefront-view.tsx`: Masaüstü kategori `<nav>` çubuğundaki `overflow-x-auto` + `justify-center` kaynaklı sol/sağ kırpılma (`TÜM ÜRÜNLER` / `İNDİRİMDEKİLER`) iç `w-max mx-auto` sarmalayıcı ile düzeltildi.
+- `web/src/app/checkout/page.tsx`: 390px mobil görünümde üst başlığın iki satıra sarıp rozete yapışması önlendi (`Geri` / `PayTR SSL` kompakt mobil etiketleri + `shrink-0 whitespace-nowrap`); kupon placeholder'ı `Örn: BETYY10` olarak düzeltildi.
+- `web/scripts/cf-worker/seo-routes.ts`: `/sitemap.xml` için Cloudflare Edge `caches.default` önbelleklemesi (`max-age=300, s-maxage=3600`) eklendi.
+- `web/package-lock.json`: `npm audit fix` ile `semver` orta seviye uyarısı kapatıldı (`0 vulnerabilities`).
+- Canlı `misbetyy-db` (D1): `TEST ÜRÜNÜ - Satın Almayın` (`mb-test-1tl`) ürünü ve stok satırları silindi (`25` aktif katalog ürünü, `0` test ürünü).
+- Doğrulama: `npx tsc --noEmit` (0 hata), `npm test` (231/231), `node scripts/buildCloudflarePages.mjs` (`out/_worker.js` `387.3kb`).
+
+---
+
 ### [2026-12-18] v1.13.5 — Hukuki ifade düzeltmeleri ve sipariş e-postasında sözleşmeler
 - ® işareti kaldırıldı (vitrin, yönetim önizlemesi, `public/logo.svg`, `public/favicon.svg`): TÜRKPATENT tescili kayıtlı değil. Marka tescil edilirse geri eklenebilir.
 - "TCMB/BDDK lisanslı" → "TCMB lisanslı" (PayTR TCMB denetiminde); "PCI-DSS Level 1" ve "PCI-DSS uyumlu" iddiaları "kart bilgileri PCI-DSS sertifikalı PayTR altyapısında işlenir" olarak düzeltildi (checkout, iletişim, sözleşmeler, legal modal, PayTR modal).
