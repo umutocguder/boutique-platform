@@ -113,3 +113,18 @@ export function findInvalidStockDeltas(deltas: unknown): string | null {
   );
   return valid ? null : "Geçersiz stok değişikliği verisi";
 }
+
+type StockCells = {
+  sizes?: string[];
+  sizeStocks?: Record<string, number>;
+  colorVariants?: Array<{ color: string; sizes: string[]; sizeStocks?: Record<string, number> }>;
+};
+
+// A size without a stock number is sold without limit and never deducted, so the admin panel refuses to save it.
+export function findMissingStockCells(product: StockCells): string[] {
+  const has = (stocks: Record<string, number> | undefined, size: string) => typeof stocks?.[size] === "number";
+  if (product.colorVariants && product.colorVariants.length > 0) {
+    return product.colorVariants.flatMap((v) => v.sizes.filter((s) => !has(v.sizeStocks, s)).map((s) => `${v.color} / ${s}`));
+  }
+  return (product.sizes || []).filter((s) => !has(product.sizeStocks, s));
+}

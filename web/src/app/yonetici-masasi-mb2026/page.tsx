@@ -85,6 +85,7 @@ import {
 import type { ColorVariant } from "@/types";
 import { logger, LogEntry } from "@/telemetry/logger";
 import { sanitizeInput } from "@/lib/security";
+import { findMissingStockCells } from "@/lib/catalog-validation";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 
 export default function AdminPage() {
@@ -1296,9 +1297,10 @@ export default function AdminPage() {
     const allColors = validColorVariants.length > 0 ? variantColors : cleanedColors;
     // When color variants are defined, use variant sizes as authoritative product sizes
     // to prevent leftover general sizes (e.g. 1, 2, 3, 4) from polluting variant products
-    const allSizes = validColorVariants.length > 0
+    const pickedSizes = validColorVariants.length > 0
       ? (variantSizes.length > 0 ? variantSizes : cleanedSizes)
       : cleanedSizes;
+    const allSizes = pickedSizes.length > 0 ? pickedSizes : ["Standart"];
 
     // Clean sizeStocks
     const cleanStocks: Record<string, number> = {};
@@ -1316,12 +1318,18 @@ export default function AdminPage() {
       images: finalImages,
       price: Math.max(0, Number(prod.price) || 0),
       discountPrice: prod.discountPrice ? Math.max(0, Number(prod.discountPrice)) : undefined,
-      sizes: allSizes.length > 0 ? allSizes : ["Standart"],
+      sizes: allSizes,
       colors: allColors.length > 0 ? allColors : [],
       colorVariants: validColorVariants.length > 0 ? validColorVariants : undefined,
       sizeStocks: Object.keys(cleanStocks).length > 0 ? cleanStocks : undefined,
       freeShipping: prod.freeShipping === true
     };
+
+    const missingStock = findMissingStockCells(productToSave);
+    if (missingStock.length > 0) {
+      alert(`Stok adedi girilmemiş beden var: ${missingStock.join(", ")}. Satıldıkça stoğun düşmesi için her bedene adet yazın (yoksa 0).`);
+      return;
+    }
 
     let updated: StoreProduct[];
     if (isCreatingProduct) {
@@ -4532,7 +4540,7 @@ export default function AdminPage() {
                                 {variant.sizes.length > 0 && (
                                   <div className="mt-2.5 pt-2 border-t border-stone-100">
                                     <span className="text-[10px] font-semibold text-stone-600 block mb-1.5">
-                                      {variant.color || "Renk"} Beden Stok Miktarları (İsteğe bağlı):
+                                      {variant.color || "Renk"} Beden Stok Miktarları (Zorunlu, yoksa 0):
                                     </span>
                                     <div className="flex flex-wrap gap-1.5">
                                       {variant.sizes.map((s) => (
@@ -4587,20 +4595,16 @@ export default function AdminPage() {
                       />
 
                       {/* Genel Beden Stok Miktarları */}
-                      {sizesInput
-                        .split(",")
-                        .map((s) => s.trim())
-                        .filter(Boolean).length > 0 && (
+                      {!colorVariants.some((v) => v.color.trim() !== "" && v.sizes.length > 0) && (
                         <div className="mt-2 p-2 bg-stone-50 border border-stone-200 rounded-lg space-y-1">
                           <span className="text-[10px] font-semibold text-stone-600 block">
-                            Beden Bazlı Stok Adetleri (İsteğe bağlı):
+                            Beden Bazlı Stok Adetleri (Zorunlu, yoksa 0 yazın):
                           </span>
                           <div className="flex flex-wrap gap-1.5">
-                            {sizesInput
-                              .split(",")
-                              .map((s) => s.trim())
-                              .filter(Boolean)
-                              .map((s) => (
+                            {(sizesInput.split(",").map((s) => s.trim()).filter(Boolean).length > 0
+                              ? sizesInput.split(",").map((s) => s.trim()).filter(Boolean)
+                              : ["Standart"]
+                            ).map((s) => (
                                 <div key={s} className="flex items-center gap-1 bg-white border border-stone-200 rounded px-1.5 py-0.5 shadow-2xs">
                                   <span className="text-[11px] font-bold text-stone-800">{s}:</span>
                                   <input

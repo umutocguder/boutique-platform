@@ -4,6 +4,14 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-29] Stok düşme şikâyeti: stok girilmemiş ürünler hiç düşmüyordu
+- Teşhis (canlı D1): ödenen 6 siparişin hepsi `stock_deducted=1`, stok uyarısı yok. Stok adedi girilmiş ürünlerde düşme doğru çalışıyor. 25 ürünün 11'inde hiç `product_stock` satırı yok: panel stok kutusunu "İsteğe bağlı" gösteriyordu, boş kutu "stok takipsiz" demek, ürün sınırsız satılıyor ve satışta hiçbir şey düşmüyor (ör. 0012 Vera Taşlı Takım, 16.12 siparişi). Bedensiz ("Standart") ürünlerde stok kutusu hiç çıkmıyordu.
+- `catalog-validation.ts`: `findMissingStockCells` eklendi. Panel (`yonetici-masasi-mb2026/page.tsx`) stok adedi boş beden varken kaydetmeyi reddediyor; bedensiz ürüne "Standart" stok kutusu geldi; etiketler "Zorunlu, yoksa 0".
+- Test: `tests/stock-deduction-variants.test.ts` (varyant düşmesi, son adette satıştan kalkma, tükenen bedene ikinci rezervasyon reddi, renk büyük/küçük harf, stoksuz ürün). 237/237, tsc, build.
+- Açık: 11 stoksuz ürünün stoğunu mağaza sahibi panelden girmeli (kaydetme artık bunu istiyor).
+
+---
+
 ### [2026-12-28] Yayın Öncesi QA Düzeltmeleri: Kategori Menüsü, Mobil Checkout, Sitemap Önbelleği & Test Ürünü Temizliği
 - `web/src/components/storefront-view.tsx`: Masaüstü kategori `<nav>` çubuğundaki `overflow-x-auto` + `justify-center` kaynaklı sol/sağ kırpılma (`TÜM ÜRÜNLER` / `İNDİRİMDEKİLER`) iç `w-max mx-auto` sarmalayıcı ile düzeltildi.
 - `web/src/app/checkout/page.tsx`: 390px mobil görünümde üst başlığın iki satıra sarıp rozete yapışması önlendi (`Geri` / `PayTR SSL` kompakt mobil etiketleri + `shrink-0 whitespace-nowrap`); kupon placeholder'ı `Örn: BETYY10` olarak düzeltildi.
