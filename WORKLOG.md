@@ -8,6 +8,7 @@ This log records all architectural decisions, implementations, and verified stat
 - Teşhis (canlı D1): ödenen 6 siparişin hepsi `stock_deducted=1`, stok uyarısı yok. Stok adedi girilmiş ürünlerde düşme doğru çalışıyor. 25 ürünün 11'inde hiç `product_stock` satırı yok: panel stok kutusunu "İsteğe bağlı" gösteriyordu, boş kutu "stok takipsiz" demek, ürün sınırsız satılıyor ve satışta hiçbir şey düşmüyor (ör. 0012 Vera Taşlı Takım, 16.12 siparişi). Bedensiz ("Standart") ürünlerde stok kutusu hiç çıkmıyordu.
 - `catalog-validation.ts`: `findMissingStockCells` eklendi. Panel (`yonetici-masasi-mb2026/page.tsx`) stok adedi boş beden varken kaydetmeyi reddediyor; bedensiz ürüne "Standart" stok kutusu geldi; etiketler "Zorunlu, yoksa 0".
 - Test: `tests/stock-deduction-variants.test.ts` (varyant düşmesi, son adette satıştan kalkma, tükenen bedene ikinci rezervasyon reddi, renk büyük/küçük harf, stoksuz ürün). 237/237, tsc, build.
+- v1.13.6 olarak canlıya alındı (30.12, deployment `1c6b2448`, commit `fdf9255`); anasayfa 200, ürün API'si çalışıyor, konsolda yalnız bilinen Insights CSP ve `/api/auth/me` 401. Panel ekranı giriş gerektirdiği için canlıda görülmedi.
 - Açık: 11 stoksuz ürünün stoğunu mağaza sahibi panelden girmeli (kaydetme artık bunu istiyor).
 
 ---
