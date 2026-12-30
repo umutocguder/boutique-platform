@@ -60,7 +60,7 @@ export default function RootLayout({
     "telephone": "+905320532085",
     "address": {
       "@type": "PostalAddress",
-      "streetAddress": "Sarıyakup, Karaman Cd.",
+      "streetAddress": "Sarıyakup Mah. Karaman Cad. No: 42",
       "addressLocality": "Karatay",
       "addressRegion": "Konya",
       "postalCode": "42020",

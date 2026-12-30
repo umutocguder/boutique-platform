@@ -35,7 +35,7 @@ import LegalModal, { LegalModalType } from "@/components/legal-modal";
 
 function CheckoutContent() {
   const searchParams = useSearchParams();
-  const { items, totalPrice, shippingFee, clearCart } = useCart();
+  const { items, totalPrice, shippingFee, clearCart, isShippingLoaded } = useCart();
   const { customer, isAuthenticated, openAuthModal, saveAddress } = useCustomerAuth();
 
   // Coupon State
@@ -703,7 +703,7 @@ function CheckoutContent() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Örn: Ayşe Yılmaz"
-                    className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
+                    className="scroll-mt-28 w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
                   />
                 </div>
 
@@ -719,7 +719,7 @@ function CheckoutContent() {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="05XX XXX XX XX"
-                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900 font-mono"
+                      className="scroll-mt-28 w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900 font-mono"
                     />
                   </div>
 
@@ -734,7 +734,7 @@ function CheckoutContent() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="adiniz@example.com"
-                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
+                      className="scroll-mt-28 w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
                     />
                   </div>
                 </div>
@@ -768,7 +768,7 @@ function CheckoutContent() {
                       required
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
+                      className="scroll-mt-28 w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
                     />
                   </div>
 
@@ -781,7 +781,7 @@ function CheckoutContent() {
                       required
                       value={district}
                       onChange={(e) => setDistrict(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
+                      className="scroll-mt-28 w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
                     />
                   </div>
                 </div>
@@ -798,7 +798,7 @@ function CheckoutContent() {
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="Mahalle, Cadde/Sokak, Bina No, Daire No"
-                    className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
+                    className="scroll-mt-28 w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl outline-none focus:border-[#d82b7d] focus:bg-white transition-all text-stone-900"
                   />
                 </div>
 
@@ -1046,7 +1046,9 @@ function CheckoutContent() {
                 <div className="flex justify-between text-stone-600">
                   <span>Kargo Ücreti:</span>
                   <span className="font-semibold text-stone-900">
-                    {effectiveShippingFee === 0 ? (
+                    {!isShippingLoaded && !appliedCoupon ? (
+                      <span className="text-stone-400 font-medium">Hesaplanıyor...</span>
+                    ) : effectiveShippingFee === 0 ? (
                       <span className="text-emerald-700 font-bold">Ücretsiz</span>
                     ) : (
                       `${effectiveShippingFee} ₺`
@@ -1055,18 +1057,22 @@ function CheckoutContent() {
                 </div>
                 <div className="flex justify-between text-base font-extrabold text-stone-950 pt-2 border-t border-stone-200">
                   <span>Genel Toplam:</span>
-                  <span className="text-xl text-[#d82b7d]">{grandTotal} ₺</span>
+                  <span className="text-xl text-[#d82b7d]">
+                    {!isShippingLoaded && !appliedCoupon ? "..." : `${grandTotal} ₺`}
+                  </span>
                 </div>
               </div>
 
               <button
                 type="submit"
                 form="checkout-form"
-                disabled={isSubmitting}
+                disabled={isSubmitting || (!isShippingLoaded && !appliedCoupon)}
                 className="w-full py-3.5 bg-[#d82b7d] hover:bg-[#c2256b] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <span>Ödeme Hazırlanıyor...</span>
+                ) : !isShippingLoaded && !appliedCoupon ? (
+                  <span>Tutar Hesaplanıyor...</span>
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />

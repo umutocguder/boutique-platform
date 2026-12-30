@@ -155,7 +155,7 @@ export function orderConfirmationEmail(order: Order): MailMessage | null {
     0
   );
   const districtCity = [order.shippingDistrict, order.shippingCity].filter(Boolean).join(" / ");
-  const subject = `${BRAND} - Siparişiniz Alındı & Faturanız (#${order.orderNumber})`;
+  const subject = `${BRAND} - Siparişiniz Alındı & Sipariş Özeti (#${order.orderNumber})`;
   const itemsText = (order.items || [])
     .map((item) => `- ${item.productTitle} (${item.size}${item.color ? `, ${item.color}` : ""}) x${item.quantity}: ${formatTry(item.unitPrice * item.quantity)}`)
     .join("\n");
@@ -186,7 +186,7 @@ export function orderConfirmationEmail(order: Order): MailMessage | null {
     ${orderContractsHtml()}
   `;
 
-  return { to, subject, text, html: layout("Siparişiniz Alındı & Faturanız", bodyHtml) };
+  return { to, subject, text, html: layout("Siparişiniz Alındı & Sipariş Özeti", bodyHtml) };
 }
 
 export function orderShippedEmail(order: Order): MailMessage | null {

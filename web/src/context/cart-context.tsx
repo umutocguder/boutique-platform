@@ -23,6 +23,7 @@ interface CartContextType {
   shippingFee: number;
   freeShippingThreshold: number;
   remainingForFreeShipping: number;
+  isShippingLoaded: boolean;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -34,6 +35,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   // The server checks the order against settings.freeShippingThreshold and settings.shippingFee, so the cart reads the same values.
   const [freeShippingThreshold, setFreeShippingThreshold] = useState(FREE_SHIPPING_THRESHOLD);
   const [shippingFeeRate, setShippingFeeRate] = useState(STANDARD_SHIPPING_FEE);
+  const [isShippingLoaded, setIsShippingLoaded] = useState(false);
 
   const applyShippingSettings = (data: { settings?: { freeShippingThreshold?: unknown; shippingFee?: unknown } } | null) => {
     const threshold = Number(data?.settings?.freeShippingThreshold);
@@ -54,7 +56,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         .then((data) => {
           if (!cancelled) applyShippingSettings(data);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setIsShippingLoaded(true);
+        });
     };
 
     refreshThreshold();
@@ -217,6 +222,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         shippingFee,
         freeShippingThreshold,
         remainingForFreeShipping,
+        isShippingLoaded,
       }}
     >
       {children}

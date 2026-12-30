@@ -125,7 +125,7 @@ export default function LegalModal({ type, onClose, orderSummary }: LegalModalPr
             <>
               <h4 className="font-bold text-stone-900">1. SATICI BİLGİLERİ</h4>
               <p>
-                Fatih Özkulu (Miss Betyy Butik), Selçuk Vergi Dairesi / VKN: 7010302920. Resmi Adres: Musalla Bağları Mah. Hayrakoşan Sk. No: 31/1 Selçuklu / KONYA (Mağaza: Sarıyakup Mah. Karaman Cad. Karatay / KONYA). Tel: 0532 053 20 85, E-posta: missbetyy42@gmail.com.
+                Fatih Özkulu (Miss Betyy Butik), Selçuk Vergi Dairesi / VKN: 7010302920. Resmi Adres: Musalla Bağları Mah. Hayrakoşan Sk. No: 31/1 Selçuklu / KONYA (Mağaza: Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA). Tel: 0532 053 20 85, E-posta: missbetyy42@gmail.com.
               </p>
 
               <h4 className="font-bold text-stone-900 pt-1">2. ÜRÜN VE TESLİMAT BİLGİSİ</h4>

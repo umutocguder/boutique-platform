@@ -4,6 +4,26 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2026-12-30] Yayın Öncesi Denetim Düzeltmeleri (8 Hariç Tüm Maddeler)
+- **Vitrin & Navigasyon (`storefront-view.tsx`, `store-service.ts`):**
+  - 1280px masaüstü kategori çubuğunda sağ kenar taşması (`PANTOLON` / `İNDİRİMDEKİLER`) `lg:flex-wrap lg:justify-center` ile giderildi; mobilde yatay kaydırma korundu.
+  - Üst duyuru çubuğu ve Hero "Koleksiyonu İncele" butonları `/checkout` yerine `#koleksiyon` kataloğuna yumuşak kaydırma (`scrollToCatalog`) yapacak şekilde düzeltildi.
+  - Filtre çekmecesinde renkler Türkçe küçük/büyük harf duyarsız (`toLocaleLowerCase("tr-TR")`) tekilleştirildi ve `bordo`, `camel`, `hardal`, `vizon`/`vizyon`, `mürdüm`, `kahverengi` vb. renk rozetleri eklendi.
+  - Vitrin kartlarında boş `<h3>` ve boş `alt` koruması eklendi.
+- **Checkout & Hukuki Metinler (`cart-context.tsx`, `checkout/page.tsx`, `email-templates.ts`, `kvkk-ve-cerez-politikasi/page.tsx`, `hakkimizda/page.tsx`, `legal-modal.tsx`, `layout.tsx`):**
+  - `/checkout` ilk yüklemesinde kargo ücretinin kısa süre "Ücretsiz" görünüp `125 ₺`'ye dönmesi `isShippingLoaded` durumuyla ("Hesaplanıyor...") giderildi.
+  - `/checkout` form alanlarına `scroll-mt-28` eklenerek boş gönderimde yapışkan başlık altında kalmaları engellendi.
+  - Sipariş e-posta konusu `"Siparişiniz Alındı & Faturanız"` → `"Siparişiniz Alındı & Sipariş Özeti"` olarak güncellendi.
+  - KVKK metnine Resend'e ek olarak yedek gönderimdeki `Google LLC / Gmail SMTP` yurt dışı aktarımı eklendi.
+  - Mağaza adresi (`Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA`) tüm sayfalarda ve canlı D1'de eşitlendi.
+- **Canlı D1 & Statik Temizlik:**
+  - Kullanılmayan `web/public/banner.jpeg` (2.5 MB) kaldırıldı.
+  - Canlı `misbetyy-db` (`b_misbetyy`): `announcement.linkUrl` ve `heroBanner.shopierLinkUrl` → `#koleksiyon`; `sc-1` (0 ürünlü Elbise) → `Dış Giyim & Trençkot` (`Dış Giyim`, 3 ürün); `sc-3` boş başlık → `Gömlek & Tunik Koleksiyonu`; `address` → `No: 42`.
+- **Doğrulama & Dağıtım:** `npx tsc --noEmit` (0 hata), `npm test` (237/237), `node scripts/buildCloudflarePages.mjs` (`out/_worker.js 387.3kb`), Cloudflare Pages prod dağıtımı (`ec59cfc5`). `https://missbetyy.com` üzerinde 1280×800 canlı doğrulama 5/5 PASS.
+- **Açık:** Cloudflare Web Analytics (`beacon.min.js` CSP konsol hatası) için `dash.cloudflare.com` oturumu gerektiğinden panelden kapatılmalı; 11 stoksuz ürün (kullanıcı talebiyle #8 kapsam dışı bırakıldı).
+
+---
+
 ### [2026-12-29] Stok düşme şikâyeti: stok girilmemiş ürünler hiç düşmüyordu
 - Teşhis (canlı D1): ödenen 6 siparişin hepsi `stock_deducted=1`, stok uyarısı yok. Stok adedi girilmiş ürünlerde düşme doğru çalışıyor. 25 ürünün 11'inde hiç `product_stock` satırı yok: panel stok kutusunu "İsteğe bağlı" gösteriyordu, boş kutu "stok takipsiz" demek, ürün sınırsız satılıyor ve satışta hiçbir şey düşmüyor (ör. 0012 Vera Taşlı Takım, 16.12 siparişi). Bedensiz ("Standart") ürünlerde stok kutusu hiç çıkmıyordu.
 - `catalog-validation.ts`: `findMissingStockCells` eklendi. Panel (`yonetici-masasi-mb2026/page.tsx`) stok adedi boş beden varken kaydetmeyi reddediyor; bedensiz ürüne "Standart" stok kutusu geldi; etiketler "Zorunlu, yoksa 0".

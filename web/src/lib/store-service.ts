@@ -253,7 +253,7 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
     text: "TÜM TÜRKİYE'YE AYNI GÜN HIZLI KARGO • 1.500 TL VE ÜZERİ TÜM SİPARİŞLERDE KARGO BEDAVA!",
     badge: "FIRSAT",
     linkText: "Koleksiyonu İncele",
-    linkUrl: "/checkout"
+    linkUrl: "#koleksiyon"
   },
   ticker: {
     enabled: true,
@@ -265,7 +265,7 @@ export const DEFAULT_BOUTIQUE_SETTINGS: BoutiqueSettings = {
     title: "Özel Tasarım Elbiseler & Şık Takımlar",
     subtitle: "Konya Karatay mağazamızdan özenle seçilmiş en yeni modeller ve doğrudan güvenli ödeme ayrıcalığı.",
     shopierLinkText: "Koleksiyonu İncele",
-    shopierLinkUrl: "/checkout",
+    shopierLinkUrl: "#koleksiyon",
     categoryButtonText: "Takımları Gör",
     categoryButtonCategory: "Takım"
   },

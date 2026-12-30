@@ -74,25 +74,46 @@ const COLOR_SWATCHES: Record<string, string> = {
   beyaz: "#ffffff",
   pembe: "#d82b7d",
   fuşya: "#be185d",
+  pudra: "#f9a8d4",
+  "gül kurusu": "#be7b84",
+  yavruağzı: "#fb7185",
+  somon: "#fb923c",
+  bordo: "#7f1d1d",
+  kırmızı: "#dc2626",
   bej: "#d6cfc7",
   taş: "#d1c7bd",
   ekru: "#f5f5dc",
   krem: "#fef3c7",
+  vizon: "#a8988a",
+  vizyon: "#a8988a",
+  camel: "#c19a6b",
+  hardal: "#ca8a04",
+  sarı: "#facc15",
   lacivert: "#1e3a8a",
+  saks: "#1d4ed8",
+  indigo: "#4338ca",
   mavi: "#3b82f6",
+  petrol: "#0f766e",
+  mint: "#6ee7b7",
   yeşil: "#15803d",
   haki: "#57534e",
   kahverengi: "#78350f",
+  kahve: "#78350f",
+  çikolata: "#451a03",
   taba: "#9a3412",
+  kiremit: "#b45309",
+  leopar: "#b45309",
+  antrasit: "#374151",
+  füme: "#52525b",
   gri: "#9ca3af",
-  kırmızı: "#dc2626",
-  sarı: "#facc15",
+  mürdüm: "#581c87",
   mor: "#7e22ce",
+  lila: "#c084fc",
   turuncu: "#ea580c"
 };
 
 const getColorSwatch = (colorName: string): string => {
-  const lower = colorName.toLowerCase().trim();
+  const lower = colorName.toLocaleLowerCase("tr-TR").trim();
   for (const [key, hex] of Object.entries(COLOR_SWATCHES)) {
     if (lower.includes(key)) return hex;
   }
@@ -265,13 +286,26 @@ export default function StorefrontView() {
     });
   }, [products]);
 
-  // Collect all unique available colors across current catalog
+  // Collect all unique available colors across current catalog (case-insensitive Turkish deduplication)
   const availableFilterColors = useMemo(() => {
-    const set = new Set<string>();
+    const byKey = new Map<string, string>();
     products.forEach((p) => {
-      getProductAllColors(p).forEach((c) => set.add(c));
+      getProductAllColors(p).forEach((raw) => {
+        const trimmed = raw.trim();
+        if (!trimmed) return;
+        const key = trimmed.toLocaleLowerCase("tr-TR");
+        const existing = byKey.get(key);
+        if (!existing) {
+          byKey.set(key, trimmed);
+        } else if (
+          existing === existing.toLocaleUpperCase("tr-TR") &&
+          trimmed !== trimmed.toLocaleUpperCase("tr-TR")
+        ) {
+          byKey.set(key, trimmed);
+        }
+      });
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, "tr"));
+    return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b, "tr"));
   }, [products]);
 
   // Trendyol active filter count
@@ -312,9 +346,10 @@ export default function StorefrontView() {
     }
 
     if (selectedColorFilter !== "all") {
+      const targetColor = selectedColorFilter.trim().toLocaleLowerCase("tr-TR");
       result = result.filter((p) => {
         const colors = getProductAllColors(p);
-        return colors.some((c) => c.toLowerCase() === selectedColorFilter.toLowerCase());
+        return colors.some((c) => c.trim().toLocaleLowerCase("tr-TR") === targetColor);
       });
     }
 
@@ -358,6 +393,15 @@ export default function StorefrontView() {
   const handleCategorySelect = (catId: string) => {
     setSelectedCategory(catId);
     logger.trackCategoryFilter(catId);
+  };
+
+  const scrollToCatalog = (catId = "all") => {
+    handleCategorySelect(catId);
+    if (typeof window !== "undefined") {
+      requestAnimationFrame(() => {
+        document.getElementById("koleksiyon")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
   };
 
   const handleOpenQuickView = (product: StoreProduct) => {
@@ -481,7 +525,7 @@ export default function StorefrontView() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleCategorySelect("all")}
+                        onClick={() => scrollToCatalog("all")}
                         className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs transition-colors cursor-pointer"
                       >
                         {settings.announcement.linkText} ↗
@@ -711,8 +755,8 @@ export default function StorefrontView() {
           </div>
 
           {/* 4. MISS BETYY CATEGORY MENU BAR */}
-          <nav className="border-t border-stone-200 py-2.5 overflow-x-auto no-scrollbar text-xs sm:text-sm font-bold tracking-wider uppercase">
-            <div className="flex items-center gap-2 sm:gap-5 w-max mx-auto px-1">
+          <nav className="border-t border-stone-200 py-2.5 overflow-x-auto lg:overflow-x-visible no-scrollbar text-xs sm:text-sm font-bold tracking-wider uppercase">
+            <div className="flex items-center gap-2 sm:gap-4 lg:gap-x-3 lg:gap-y-1 w-max lg:w-full lg:flex-wrap lg:justify-center mx-auto px-1">
               {categories.map((cat) => {
                 const isActive = selectedCategory === cat.id;
                 return (
@@ -763,15 +807,17 @@ export default function StorefrontView() {
               </p>
               <div className="flex items-center gap-3 mt-5">
                 <button
-                  onClick={() => handleCategorySelect("all")}
+                  type="button"
+                  onClick={() => scrollToCatalog("all")}
                   className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-md cursor-pointer"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
                   <span>Koleksiyonu İncele</span>
                 </button>
                 <button
-                  onClick={() => handleCategorySelect(settings.heroBanner?.categoryButtonCategory || "Takım")}
-                  className="bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-4 py-2.5 rounded-lg text-xs font-bold transition-all"
+                  type="button"
+                  onClick={() => scrollToCatalog(settings.heroBanner?.categoryButtonCategory || "Takım")}
+                  className="bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-4 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
                 >
                   {settings.heroBanner?.categoryButtonText || "Takımları Gör"}
                 </button>
@@ -790,7 +836,7 @@ export default function StorefrontView() {
                 {banner.imageUrl?.trim() && (
                   <img
                     src={toOptimizedImageUrl(banner.imageUrl)}
-                    alt={banner.title}
+                    alt={banner.title?.trim() || banner.badge?.trim() || "Vitrin Koleksiyonu"}
                     width={800}
                     height={450}
                     loading="lazy"
@@ -802,9 +848,11 @@ export default function StorefrontView() {
                   <span className="text-[10px] font-extrabold uppercase bg-[#d82b7d] text-white px-2 py-0.5 rounded w-max mb-1">
                     {banner.badge}
                   </span>
-                  <h3 className="text-base font-bold text-white group-hover:text-pink-200 transition-colors">
-                    {banner.title}
-                  </h3>
+                  {banner.title?.trim() && (
+                    <h3 className="text-base font-bold text-white group-hover:text-pink-200 transition-colors">
+                      {banner.title}
+                    </h3>
+                  )}
                   <div className="flex items-center gap-1 text-xs font-semibold text-amber-300 mt-1">
                     <span>{banner.actionText}</span>
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
@@ -817,7 +865,7 @@ export default function StorefrontView() {
       )}
 
       {/* 6. MAIN PRODUCT CATALOG GRID (Miss Betyy Style Cards) */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+      <main id="koleksiyon" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 scroll-mt-28">
         {/* 6.1 CATALOG HEADER & TRENDYOL-STYLE ACTION BAR */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-stone-200">
           <div>
@@ -1708,7 +1756,9 @@ export default function StorefrontView() {
                     <span>Tüm Renkler</span>
                   </button>
                   {availableFilterColors.map((col) => {
-                    const isSelected = selectedColorFilter === col;
+                    const isSelected =
+                      selectedColorFilter !== "all" &&
+                      selectedColorFilter.toLocaleLowerCase("tr-TR") === col.toLocaleLowerCase("tr-TR");
                     const swatch = getColorSwatch(col);
                     return (
                       <button

@@ -71,7 +71,7 @@ export default function HakkimizdaPage() {
         <div className="bg-pink-50/60 p-4 rounded-xl border border-pink-100 text-xs sm:text-sm space-y-2 text-stone-800">
           <p className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-[#d82b7d] shrink-0" />
-            <span><strong>Adres:</strong> Sarıyakup Mah. Karaman Cad. Karatay / KONYA</span>
+            <span><strong>Adres:</strong> Sarıyakup Mah. Karaman Cad. No: 42 Karatay / KONYA</span>
           </p>
           <p className="flex items-center gap-2">
             <Phone className="w-4 h-4 text-emerald-600 shrink-0" />
