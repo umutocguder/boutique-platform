@@ -71,7 +71,7 @@ export default function KvkkVeCerezPolitikasiPage() {
         <p>Kişisel verileriniz, yukarıdaki amaçlarla sınırlı olarak aşağıdaki taraflara aktarılabilir:</p>
         <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm">
           <li><strong>Bulut altyapı ve veri hizmetleri (Cloudflare):</strong> Web sitesinin barındırılması, veritabanı, dosya depolama ve bot doğrulama hizmetleri. Cloudflare, ABD merkezli bir şirkettir; veriler yurt dışındaki sunucularda işlenebilir.</li>
-          <li><strong>E-posta gönderim hizmeti (Resend ve yedek gönderimde Google LLC / Gmail SMTP):</strong> Doğrulama kodu, sipariş ve hesap bildirimlerinin iletilmesi. Her iki hizmet sağlayıcı ABD merkezlidir; e-posta gönderim verileri yurt dışına aktarılabilir.</li>
+          <li><strong>E-posta gönderim hizmeti (Resend):</strong> Doğrulama kodu, sipariş ve hesap bildirimlerinin iletilmesi. Resend, ABD merkezli bir şirkettir; veriler yurt dışına aktarılabilir.</li>
           <li><strong>Ödeme kuruluşu (PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.):</strong> Ödemenin tahsili. Kart bilgileriniz doğrudan PayTR ödeme ekranına girilir.</li>
           <li><strong>Anlaşmalı kargo firması:</strong> Siparişin teslimi için ad, soyad, telefon ve teslimat adresi.</li>
           <li><strong>Yetkili kamu kurum ve kuruluşları:</strong> Yalnızca mevzuatın zorunlu kıldığı hallerde talep üzerine.</li>
