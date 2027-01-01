@@ -49,7 +49,13 @@ function isValidProduct(product: unknown, ids: Set<string>): boolean {
   const { id, title, slug, description, category, price, discountPrice, sizes, colors } = product;
   if (!isText(id, 100, 1) || ids.has(id)) return false;
   ids.add(id);
-  if (!isText(title, 200, 1) || !isText(slug, 200) || !isText(description, 5000) || !isText(category, 100)) {
+  if (
+    !isText(title, 200, 1) ||
+    !isText(slug, 200) ||
+    !isText(description, 5000) ||
+    !isText(category, 100, 1) ||
+    category.trim().length === 0
+  ) {
     return false;
   }
   if (!isMoney(price)) return false;

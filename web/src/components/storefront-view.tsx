@@ -51,7 +51,8 @@ import {
   getProductAllSizes,
   getProductSizesForColor,
   getProductSizeStock,
-  normalizeProductCategories
+  normalizeProductCategories,
+  resolveVitrinProducts
 } from "@/lib/store-service";
 import { logger } from "@/telemetry/logger";
 import { useCart } from "@/context/cart-context";
@@ -126,7 +127,7 @@ export default function StorefrontView() {
   const [settings, setSettings] = useState<BoutiqueSettings>(DEFAULT_BOUTIQUE_SETTINGS);
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [isStoreLoaded, setIsStoreLoaded] = useState<boolean>(false);
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("vitrin");
   const [selectedSizeFilter, setSelectedSizeFilter] = useState<string>("all");
   const [selectedColorFilter, setSelectedColorFilter] = useState<string>("all");
   const [onlyDiscountFilter, setOnlyDiscountFilter] = useState<boolean>(false);
@@ -255,7 +256,7 @@ export default function StorefrontView() {
 
   const categories = useMemo(() => {
     return [
-      { id: "all", label: "TÜM ÜRÜNLER" },
+      { id: "vitrin", label: "VİTRİN" },
       ...configuredCategories.map((cat) => ({
         id: cat,
         label: cat.toLocaleUpperCase("tr-TR"),
@@ -311,7 +312,7 @@ export default function StorefrontView() {
   // Trendyol active filter count
   const activeFilterCount = useMemo(() => {
     let count = 0;
-    if (selectedCategory !== "all") count++;
+    if (selectedCategory !== "vitrin") count++;
     if (selectedSizeFilter !== "all") count++;
     if (selectedColorFilter !== "all") count++;
     if (onlyDiscountFilter) count++;
@@ -320,7 +321,7 @@ export default function StorefrontView() {
   }, [selectedCategory, selectedSizeFilter, selectedColorFilter, onlyDiscountFilter, selectedSort]);
 
   const handleClearAllFilters = () => {
-    setSelectedCategory("all");
+    setSelectedCategory("vitrin");
     setSelectedSizeFilter("all");
     setSelectedColorFilter("all");
     setOnlyDiscountFilter(false);
@@ -328,11 +329,26 @@ export default function StorefrontView() {
   };
 
   const filteredProducts = useMemo(() => {
+    const hasSearch = searchQuery.trim() !== "";
     let result = products;
 
-    if (onlyDiscountFilter || selectedCategory === "indirim") {
+    if (hasSearch) {
+      const q = searchQuery.toLocaleLowerCase("tr-TR").trim();
+      result = result.filter((p) =>
+        p.title.toLocaleLowerCase("tr-TR").includes(q) ||
+        p.category.toLocaleLowerCase("tr-TR").includes(q) ||
+        p.description.toLocaleLowerCase("tr-TR").includes(q) ||
+        getProductAllColors(p).some((c) => c.toLocaleLowerCase("tr-TR").includes(q)) ||
+        getProductAllSizes(p).some((s) => s.toLocaleLowerCase("tr-TR").includes(q))
+      );
+      if (onlyDiscountFilter) {
+        result = result.filter((p) => p.discountPrice && p.discountPrice < p.price);
+      }
+    } else if (onlyDiscountFilter || selectedCategory === "indirim") {
       result = result.filter((p) => p.discountPrice && p.discountPrice < p.price);
-    } else if (selectedCategory !== "all") {
+    } else if (selectedCategory === "vitrin") {
+      result = resolveVitrinProducts(products, settings.featuredProductIds);
+    } else {
       result = result.filter(
         (p) => p.category.toLocaleLowerCase("tr-TR") === selectedCategory.toLocaleLowerCase("tr-TR")
       );
@@ -353,17 +369,6 @@ export default function StorefrontView() {
       });
     }
 
-    if (searchQuery.trim() !== "") {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter((p) => 
-        p.title.toLowerCase().includes(q) || 
-        p.category.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q) ||
-        getProductAllColors(p).some((c) => c.toLowerCase().includes(q)) ||
-        getProductAllSizes(p).some((s) => s.toLowerCase().includes(q))
-      );
-    }
-
     // Apply Sorting
     if (selectedSort === "price-asc") {
       result = [...result].sort((a, b) => (a.discountPrice || a.price) - (b.discountPrice || b.price));
@@ -380,7 +385,7 @@ export default function StorefrontView() {
     }
 
     return result;
-  }, [products, selectedCategory, selectedSizeFilter, selectedColorFilter, onlyDiscountFilter, searchQuery, selectedSort]);
+  }, [products, settings.featuredProductIds, selectedCategory, selectedSizeFilter, selectedColorFilter, onlyDiscountFilter, searchQuery, selectedSort]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -395,7 +400,7 @@ export default function StorefrontView() {
     logger.trackCategoryFilter(catId);
   };
 
-  const scrollToCatalog = (catId = "all") => {
+  const scrollToCatalog = (catId = "vitrin") => {
     handleCategorySelect(catId);
     if (typeof window !== "undefined") {
       requestAnimationFrame(() => {
@@ -525,7 +530,7 @@ export default function StorefrontView() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => scrollToCatalog("all")}
+                        onClick={() => scrollToCatalog("vitrin")}
                         className="underline text-pink-200 hover:text-white font-bold ml-1 text-xs transition-colors cursor-pointer"
                       >
                         {settings.announcement.linkText} ↗
@@ -779,7 +784,7 @@ export default function StorefrontView() {
       </header>
 
       {/* 5. HERO BANNER & SHOWCASE BANNERS */}
-      {selectedCategory === "all" && !searchQuery && (
+      {selectedCategory === "vitrin" && !searchQuery && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
           {/* Main Seasonal Big Banner */}
           <div className="relative rounded-xl overflow-hidden bg-gradient-to-br from-stone-900 via-[#3b0c20] to-stone-900 h-64 sm:h-80 shadow-md">
@@ -808,7 +813,7 @@ export default function StorefrontView() {
               <div className="flex items-center gap-3 mt-5">
                 <button
                   type="button"
-                  onClick={() => scrollToCatalog("all")}
+                  onClick={() => scrollToCatalog("vitrin")}
                   className="bg-[#d82b7d] hover:bg-[#c2256b] text-white px-5 py-2.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all shadow-md cursor-pointer"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
@@ -870,10 +875,18 @@ export default function StorefrontView() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-stone-200">
           <div>
             <h2 className="text-lg sm:text-xl font-bold uppercase tracking-wide text-stone-900">
-              {selectedCategory === "all" ? "Öne Çıkan Ürünler" : selectedCategory}
+              {searchQuery.trim()
+                ? "Arama Sonuçları"
+                : selectedCategory === "vitrin"
+                ? "Vitrin Ürünleri"
+                : selectedCategory === "indirim"
+                ? "İndirimdekiler"
+                : selectedCategory}
             </h2>
             <span className="text-xs text-stone-500">
-              {filteredProducts.length} ürün listeleniyor
+              {selectedCategory === "vitrin" && !searchQuery.trim()
+                ? `${filteredProducts.length} seçili vitrin ürünü • Diğer ürünler için yukarıdan kategori seçin`
+                : `${filteredProducts.length} ürün listeleniyor`}
             </span>
           </div>
 
@@ -919,12 +932,12 @@ export default function StorefrontView() {
               Uygulanan Filtreler:
             </span>
 
-            {selectedCategory !== "all" && (
+            {selectedCategory !== "vitrin" && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-pink-50 border border-pink-200 text-[#d82b7d] rounded-full font-semibold">
-                <span>Kategori: {selectedCategory}</span>
+                <span>Kategori: {selectedCategory === "indirim" ? "İndirimdekiler" : selectedCategory}</span>
                 <button
                   type="button"
-                  onClick={() => setSelectedCategory("all")}
+                  onClick={() => setSelectedCategory("vitrin")}
                   className="hover:text-pink-900 cursor-pointer"
                   aria-label="Kategori filtresini kaldır"
                 >
@@ -1008,17 +1021,46 @@ export default function StorefrontView() {
         {filteredProducts.length === 0 ? (
           <div className="text-center py-20 bg-stone-50 rounded-2xl border border-stone-200 p-8">
             <ShoppingBag className="w-12 h-12 mx-auto text-stone-300 mb-3" />
-            <h3 className="text-base font-bold text-stone-800">Ürün Bulunamadı</h3>
-            <p className="text-xs text-stone-500 mt-1">Arama kriterinize uygun ürün bulunamadı.</p>
-            <button
-              onClick={() => {
-                handleClearAllFilters();
-                setSearchQuery("");
-              }}
-              className="mt-4 bg-[#d82b7d] hover:bg-[#c2256b] text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer"
-            >
-              Tüm Ürünleri Göster
-            </button>
+            <h3 className="text-base font-bold text-stone-800">
+              {selectedCategory === "vitrin" && !searchQuery.trim()
+                ? "Vitrin İçin Henüz Ürün Seçilmedi"
+                : "Ürün Bulunamadı"}
+            </h3>
+            <p className="text-xs text-stone-500 mt-1">
+              {selectedCategory === "vitrin" && !searchQuery.trim()
+                ? "Koleksiyonları keşfetmek için aşağıdan bir kategori seçebilirsiniz."
+                : "Arama veya kategori kriterinize uygun ürün bulunamadı."}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              {configuredCategories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSelectedSizeFilter("all");
+                    setSelectedColorFilter("all");
+                    setOnlyDiscountFilter(false);
+                    handleCategorySelect(cat);
+                  }}
+                  className="bg-white hover:bg-pink-50 text-stone-800 hover:text-[#d82b7d] border border-stone-200 hover:border-pink-200 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            {(selectedCategory !== "vitrin" || searchQuery.trim() !== "") && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleClearAllFilters();
+                  setSearchQuery("");
+                }}
+                className="mt-4 bg-[#d82b7d] hover:bg-[#c2256b] text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer"
+              >
+                Vitrine Dön
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
@@ -1647,13 +1689,13 @@ export default function StorefrontView() {
                   <h4 className="text-xs font-bold uppercase text-stone-500 tracking-wider">
                     Kategori
                   </h4>
-                  {selectedCategory !== "all" && (
+                  {selectedCategory !== "vitrin" && (
                     <button
                       type="button"
-                      onClick={() => setSelectedCategory("all")}
+                      onClick={() => setSelectedCategory("vitrin")}
                       className="text-[11px] text-stone-400 hover:text-rose-600 cursor-pointer"
                     >
-                      Sıfırla
+                      Vitrine Dön
                     </button>
                   )}
                 </div>
@@ -1911,16 +1953,18 @@ export default function StorefrontView() {
               <ul className="text-xs text-stone-600 space-y-2">
                 <li>
                   <button
-                    onClick={() => { setSelectedCategory("all"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    type="button"
+                    onClick={() => scrollToCatalog("vitrin")}
                     className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
                   >
-                    Tüm Ürünler
+                    Vitrin
                   </button>
                 </li>
                 {configuredCategories.map((cat) => (
                   <li key={cat}>
                     <button
-                      onClick={() => { setSelectedCategory(cat); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                      type="button"
+                      onClick={() => scrollToCatalog(cat)}
                       className="hover:text-[#d82b7d] transition-colors cursor-pointer text-left"
                     >
                       {cat}
@@ -1929,7 +1973,8 @@ export default function StorefrontView() {
                 ))}
                 <li>
                   <button
-                    onClick={() => { setSelectedCategory("indirim"); window.scrollTo({ top: 600, behavior: "smooth" }); }}
+                    type="button"
+                    onClick={() => scrollToCatalog("indirim")}
                     className="text-[#d82b7d] font-bold hover:underline cursor-pointer text-left flex items-center gap-1"
                   >
                     <span>Fırsat & İndirimler</span>
@@ -1985,6 +2030,16 @@ export default function StorefrontView() {
                     İletişim ve Ticari Künye
                   </Link>
                 </li>
+                <li>
+                  <Link
+                    href="/yonetici-masasi-mb2026"
+                    prefetch={false}
+                    className="hover:text-[#d82b7d] transition-colors font-medium inline-flex items-center gap-1.5 text-stone-500"
+                  >
+                    <Lock className="w-3 h-3" />
+                    <span>Yönetim Paneli</span>
+                  </Link>
+                </li>
               </ul>
 
               {/* PayTR Safe Payment Badge Box */}
@@ -2037,6 +2092,15 @@ export default function StorefrontView() {
                 className="hover:text-[#d82b7d] transition-colors"
               >
                 Sözleşmeler
+              </Link>
+              <span className="text-stone-300">•</span>
+              <Link
+                href="/yonetici-masasi-mb2026"
+                prefetch={false}
+                className="hover:text-[#d82b7d] transition-colors inline-flex items-center gap-1"
+              >
+                <Lock className="w-3 h-3" />
+                <span>Yönetim Paneli</span>
               </Link>
             </div>
 

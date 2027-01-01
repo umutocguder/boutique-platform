@@ -129,14 +129,50 @@ export function normalizeSizePresets(raw?: unknown): SizePresetConfig[] {
 
 export const MAX_PRODUCT_CATEGORIES = 20;
 export const MAX_CATEGORY_NAME_LENGTH = 40;
+export const MAX_SHOWCASE_PRODUCTS = 60;
 
 const RESERVED_CATEGORY_IDS = new Set([
   "all",
+  "vitrin",
   "indirim",
   "tümü",
   "tüm ürünler",
   "indirimdekiler",
 ]);
+
+export function normalizeFeaturedProductIds(raw?: unknown): string[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim().slice(0, 100);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    result.push(clean);
+    if (result.length >= MAX_SHOWCASE_PRODUCTS) break;
+  }
+  return result;
+}
+
+export function resolveVitrinProducts(
+  products: StoreProduct[],
+  featuredProductIds?: string[]
+): StoreProduct[] {
+  if (Array.isArray(featuredProductIds)) {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const selected: StoreProduct[] = [];
+    for (const id of featuredProductIds) {
+      const match = byId.get(id);
+      if (match) selected.push(match);
+    }
+    return selected;
+  }
+  const marked = products.filter((p) => p.isFeatured === true);
+  if (marked.length > 0) return marked;
+  return products.slice(0, 8);
+}
 
 export function sanitizeCategoryName(raw: unknown): string {
   if (typeof raw !== "string") return "";
@@ -173,6 +209,7 @@ export interface BoutiqueSettings extends Boutique {
   ticker: MarqueeTickerConfig;
   heroBanner?: HeroBannerConfig;
   showcases: ShowcaseBanner[];
+  featuredProductIds?: string[];
   categories?: string[];
   sizePresets?: SizePresetConfig[];
   commonSizes?: string[];
@@ -672,6 +709,10 @@ export function mergeWithDefaultSettings(saved?: Partial<BoutiqueSettings> | nul
     showcases: Array.isArray(saved.showcases) && saved.showcases.length > 0
       ? saved.showcases
       : DEFAULT_BOUTIQUE_SETTINGS.showcases,
+    featuredProductIds:
+      saved.featuredProductIds !== undefined
+        ? normalizeFeaturedProductIds(saved.featuredProductIds)
+        : undefined,
     coupons: Array.isArray(saved.coupons)
       ? saved.coupons
       : DEFAULT_BOUTIQUE_SETTINGS.coupons,

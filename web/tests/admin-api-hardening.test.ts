@@ -33,9 +33,11 @@ import {
   DEFAULT_SIZE_PRESETS,
   DEFAULT_STORE_PRODUCTS,
   mergeWithDefaultSettings,
+  normalizeFeaturedProductIds,
   normalizePresetTokens,
   normalizeProductCategories,
   normalizeSizePresets,
+  resolveVitrinProducts,
   toPublicBoutiqueSettings,
 } from "../src/lib/store-service.ts";
 import { isSafeImageUrl } from "../src/lib/security.ts";
@@ -588,4 +590,53 @@ test("Default size presets include 52-60 and XS/2XL-5XL and normalize custom pre
     normalizePresetTokens([" Şampanya ", "şampanya", "Lila"], COMMON_BOUTIQUE_COLORS),
     ["Şampanya", "Lila"]
   );
+});
+
+test("Vitrin featuredProductIds normalizes, persists in D1, exposes publicly, and resolves in exact admin order", async () => {
+  assert.equal(normalizeFeaturedProductIds(undefined), undefined);
+  assert.deepEqual(normalizeFeaturedProductIds([" p2 ", "p1", "p2", "", "  "]), ["p2", "p1"]);
+
+  // Reserved "vitrin" cannot be added as a custom category
+  const cats = normalizeProductCategories(["Vitrin", "Takım", "VİTRİN"]);
+  assert.deepEqual(cats, ["Takım"]);
+
+  const sampleProducts: StoreProduct[] = [
+    { ...DEFAULT_STORE_PRODUCTS[0], id: "p-1", title: "Birinci", isFeatured: false },
+    { ...DEFAULT_STORE_PRODUCTS[0], id: "p-2", title: "İkinci", isFeatured: true },
+    { ...DEFAULT_STORE_PRODUCTS[0], id: "p-3", title: "Üçüncü", isFeatured: false },
+  ];
+
+  // Explicit admin selection preserves exact order and skips deleted IDs
+  assert.deepEqual(
+    resolveVitrinProducts(sampleProducts, ["p-3", "deleted-id", "p-1"]).map((p) => p.id),
+    ["p-3", "p-1"]
+  );
+  // Explicit empty array shows 0 products (does not fall back to all products)
+  assert.deepEqual(resolveVitrinProducts(sampleProducts, []), []);
+  // Unconfigured (undefined) falls back to isFeatured products
+  assert.deepEqual(
+    resolveVitrinProducts(sampleProducts, undefined).map((p) => p.id),
+    ["p-2"]
+  );
+
+  // Category is mandatory in catalog validation
+  const emptyCatErr = findInvalidCatalogProducts([
+    { ...sampleProducts[0], category: "   " },
+  ]);
+  assert.ok(emptyCatErr, "Expected empty category to be rejected");
+
+  const db = createTestD1Database();
+  setTestD1Database(db);
+  try {
+    await saveBoutiqueSettings(
+      { ...DEFAULT_BOUTIQUE_SETTINGS, featuredProductIds: ["p-3", "p-1"] },
+      true
+    );
+    const reloaded = await loadSettingsWithMeta();
+    assert.deepEqual(reloaded.settings.featuredProductIds, ["p-3", "p-1"]);
+    const pub = toPublicBoutiqueSettings(reloaded.settings);
+    assert.deepEqual(pub.featuredProductIds, ["p-3", "p-1"]);
+  } finally {
+    setTestD1Database(null);
+  }
 });

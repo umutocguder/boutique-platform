@@ -48,7 +48,9 @@ import {
   Truck,
   ArrowUp,
   ArrowDown,
-  Tag
+  Tag,
+  Star,
+  Search
 } from "lucide-react";
 import Link from "next/link";
 import { 
@@ -67,10 +69,13 @@ import {
   DEFAULT_SIZE_PRESETS,
   MAX_PRODUCT_CATEGORIES,
   MAX_CATEGORY_NAME_LENGTH,
+  MAX_SHOWCASE_PRODUCTS,
   MAX_SIZE_PRESETS,
   MAX_PRESET_SIZES,
   MAX_COMMON_PRESETS,
   normalizeProductCategories,
+  normalizeFeaturedProductIds,
+  resolveVitrinProducts,
   normalizeSizePresets,
   normalizePresetTokens,
   sanitizeCategoryName,
@@ -162,6 +167,8 @@ export default function AdminPage() {
   const [newCommonColorInput, setNewCommonColorInput] = useState<string>("");
   const [presetFormError, setPresetFormError] = useState<string>("");
   const [showInlinePresetForm, setShowInlinePresetForm] = useState<boolean>(false);
+  const [vitrinSearchQuery, setVitrinSearchQuery] = useState<string>("");
+  const [vitrinCategoryFilter, setVitrinCategoryFilter] = useState<string>("all");
 
   // Product modal / editing
   const [editingProduct, setEditingProduct] = useState<StoreProduct | null>(null);
@@ -895,7 +902,11 @@ export default function AdminPage() {
           subtitle: sanitizeInput(sc.subtitle || ""),
           actionText: sanitizeInput(sc.actionText || ""),
           category: sc.category || "Elbise"
-        }))
+        })),
+        featuredProductIds:
+          source.featuredProductIds !== undefined
+            ? normalizeFeaturedProductIds(source.featuredProductIds)
+            : undefined
       };
 
       await saveBoutiqueSettingsAsync(sanitized);
@@ -916,6 +927,51 @@ export default function AdminPage() {
   };
 
   const configuredCategories = normalizeProductCategories(settings.categories);
+
+  const isCustomVitrinActive = Array.isArray(settings.featuredProductIds);
+  const activeVitrinProducts = resolveVitrinProducts(products, settings.featuredProductIds);
+  const activeVitrinProductIds = activeVitrinProducts.map((p) => p.id);
+  const activeVitrinIdSet = new Set(activeVitrinProductIds);
+
+  const handleToggleVitrinProduct = async (productId: string, productTitle?: string) => {
+    const baseIds = [...activeVitrinProductIds];
+    const exists = baseIds.includes(productId);
+    let nextIds: string[];
+    if (exists) {
+      nextIds = baseIds.filter((id) => id !== productId);
+    } else {
+      if (baseIds.length >= MAX_SHOWCASE_PRODUCTS) {
+        alert(`Vitrinde en fazla ${MAX_SHOWCASE_PRODUCTS} ürün seçilebilir.`);
+        return;
+      }
+      nextIds = [...baseIds, productId];
+    }
+    const nextSettings: BoutiqueSettings = { ...settings, featuredProductIds: nextIds };
+    setSettings(nextSettings);
+    await handleSaveSettings(
+      exists
+        ? `"${productTitle || "Ürün"}" vitrinden çıkarıldı.`
+        : `"${productTitle || "Ürün"}" ana sayfa vitrinine eklendi!`,
+      nextSettings
+    );
+  };
+
+  const handleMoveVitrinProduct = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= activeVitrinProductIds.length) return;
+    const nextIds = [...activeVitrinProductIds];
+    [nextIds[index], nextIds[target]] = [nextIds[target], nextIds[index]];
+    const nextSettings: BoutiqueSettings = { ...settings, featuredProductIds: nextIds };
+    setSettings(nextSettings);
+    await handleSaveSettings("Vitrin ürün sırası güncellendi!", nextSettings);
+  };
+
+  const handleClearVitrinProducts = async () => {
+    if (!window.confirm("Ana sayfa vitrinindeki tüm seçili ürünleri temizlemek istediğinize emin misiniz?")) return;
+    const nextSettings: BoutiqueSettings = { ...settings, featuredProductIds: [] };
+    setSettings(nextSettings);
+    await handleSaveSettings("Vitrin ürün listesi temizlendi.", nextSettings);
+  };
 
   const categoryProductCounts = new Map<string, number>();
   for (const prod of products) {
@@ -1245,6 +1301,12 @@ export default function AdminPage() {
 
   // 5. Product Save Handler
   const handleSaveProduct = async (prod: StoreProduct) => {
+    const cleanCategory = sanitizeCategoryName(prod.category);
+    if (!cleanCategory || isReservedCategoryName(cleanCategory)) {
+      alert("Lütfen ürün için geçerli bir kategori seçin (kategori seçimi zorunludur).");
+      return;
+    }
+
     const cleanedSizes = sizesInput
       .split(",")
       .map((s) => s.trim())
@@ -1312,6 +1374,7 @@ export default function AdminPage() {
 
     const productToSave: StoreProduct = {
       ...prod,
+      category: cleanCategory,
       title: cleanTitle,
       slug: generatedSlug,
       imageUrl: primaryImage,
@@ -3367,6 +3430,206 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {/* Ana Sayfa Vitrin Ürünleri Seçici */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                <div>
+                  <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
+                    <Star className="w-4 h-4 text-[#d82b7d] fill-[#d82b7d]" />
+                    <span>Ana Sayfa Vitrin Ürünleri ({activeVitrinProducts.length} seçili)</span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Ana sayfa açıldığında müşteriler yalnızca burada seçtiğiniz vitrin ürünlerini görür. Diğer ürünler için kategori seçmeleri gerekir.
+                  </p>
+                </div>
+                {activeVitrinProducts.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isSavingSettings}
+                    onClick={handleClearVitrinProducts}
+                    className="text-xs font-semibold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    Vitrini Temizle
+                  </button>
+                )}
+              </div>
+
+              {!isCustomVitrinActive && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 text-xs text-amber-900">
+                  Henüz özel vitrin seçimi yapılmadı; şu an varsayılan ilk {activeVitrinProducts.length} ürün gösteriliyor. Aşağıdan ürün eklediğinizde veya çıkardığınızda tamamen kendi seçiminiz yayına alınır.
+                </div>
+              )}
+
+              {/* Seçili Vitrin Ürünleri */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                  Vitrinde Gösterilen Ürünler (Sırayla)
+                </h4>
+                {activeVitrinProducts.length === 0 ? (
+                  <div className="p-4 bg-stone-50 border border-dashed border-stone-300 rounded-xl text-xs text-stone-500 text-center">
+                    Vitrinde şu an ürün seçili değil. Aşağıdaki listeden ürünleri tek tek &quot;Vitrine Ekle&quot; butonuna basarak ekleyebilirsiniz.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {activeVitrinProducts.map((prod, idx) => {
+                      const thumb = getProductImages(prod)[0];
+                      return (
+                        <div
+                          key={prod.id}
+                          className="flex items-center gap-3 p-2.5 bg-pink-50/40 border border-pink-200/80 rounded-xl"
+                        >
+                          <span className="text-[11px] font-black text-[#d82b7d] w-5 text-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          {thumb ? (
+                            <img
+                              src={thumb}
+                              alt={prod.title}
+                              className="w-10 h-12 object-cover rounded-md border border-stone-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-12 rounded-md bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-400 shrink-0">
+                              <ImageIcon className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-stone-900 truncate">{prod.title}</p>
+                            <p className="text-[11px] text-stone-500 truncate">
+                              {prod.category} • {(prod.discountPrice || prod.price).toLocaleString("tr-TR")} ₺
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={isSavingSettings || idx === 0}
+                              onClick={() => handleMoveVitrinProduct(idx, -1)}
+                              className="p-1.5 bg-white hover:bg-stone-100 text-stone-600 rounded-lg border border-stone-200 disabled:opacity-30 cursor-pointer"
+                              title="Yukarı Taşı"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSavingSettings || idx === activeVitrinProducts.length - 1}
+                              onClick={() => handleMoveVitrinProduct(idx, 1)}
+                              className="p-1.5 bg-white hover:bg-stone-100 text-stone-600 rounded-lg border border-stone-200 disabled:opacity-30 cursor-pointer"
+                              title="Aşağı Taşı"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSavingSettings}
+                              onClick={() => handleToggleVitrinProduct(prod.id, prod.title)}
+                              className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg border border-rose-200 cursor-pointer disabled:opacity-50"
+                              title="Vitrinden Çıkar"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Katalogdan Vitrine Ürün Ekle */}
+              <div className="space-y-3 pt-3 border-t border-stone-100">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    Vitrine Ürün Ekle
+                  </h4>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={vitrinSearchQuery}
+                        onChange={(e) => setVitrinSearchQuery(e.target.value)}
+                        placeholder="Ürün ara..."
+                        className="pl-8 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900 w-44"
+                      />
+                    </div>
+                    <select
+                      value={vitrinCategoryFilter}
+                      onChange={(e) => setVitrinCategoryFilter(e.target.value)}
+                      className="text-xs py-1.5 px-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                    >
+                      <option value="all">Tüm Kategoriler</option>
+                      {configuredCategories.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {(() => {
+                  const q = vitrinSearchQuery.trim().toLocaleLowerCase("tr-TR");
+                  const candidates = products.filter((p) => {
+                    if (activeVitrinIdSet.has(p.id)) return false;
+                    if (
+                      vitrinCategoryFilter !== "all" &&
+                      (p.category || "").toLocaleLowerCase("tr-TR") !== vitrinCategoryFilter.toLocaleLowerCase("tr-TR")
+                    ) {
+                      return false;
+                    }
+                    if (q && !p.title.toLocaleLowerCase("tr-TR").includes(q) && !(p.category || "").toLocaleLowerCase("tr-TR").includes(q)) {
+                      return false;
+                    }
+                    return true;
+                  });
+                  if (candidates.length === 0) {
+                    return (
+                      <p className="text-xs text-stone-500 py-3 text-center bg-stone-50 rounded-xl border border-stone-200">
+                        Bu filtreye uyan vitrin dışı ürün kalmadı.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                      {candidates.map((prod) => {
+                        const thumb = getProductImages(prod)[0];
+                        return (
+                          <div
+                            key={prod.id}
+                            className="flex items-center gap-2.5 p-2 bg-stone-50 border border-stone-200 rounded-xl hover:border-[#d82b7d]/50 transition-colors"
+                          >
+                            {thumb ? (
+                              <img
+                                src={thumb}
+                                alt={prod.title}
+                                className="w-10 h-12 object-cover rounded-md border border-stone-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-10 h-12 rounded-md bg-white border border-stone-200 flex items-center justify-center text-stone-400 shrink-0">
+                                <ImageIcon className="w-4 h-4" />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-stone-900 truncate">{prod.title}</p>
+                              <p className="text-[10px] text-stone-500 truncate">
+                                {prod.category} • {(prod.discountPrice || prod.price).toLocaleString("tr-TR")} ₺
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isSavingSettings}
+                              onClick={() => handleToggleVitrinProduct(prod.id, prod.title)}
+                              className="px-2.5 py-1.5 bg-[#d82b7d] hover:bg-[#c2256b] text-white rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span>Ekle</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+
             {/* Coupons & Easy Return Agreement Card */}
             <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-xs space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
@@ -3752,7 +4015,7 @@ export default function AdminPage() {
                       slug: "yeni-urun",
                       description: "",
                       price: 0,
-                      category: configuredCategories[0] || "Elbise",
+                      category: "",
                       sizes: [],
                       colors: [],
                       imageUrl: "",
@@ -3802,6 +4065,7 @@ export default function AdminPage() {
                       <th className="p-3">Fiyat</th>
                       <th className="p-3">İndirimli Fiyat</th>
                       <th className="p-3">Stok Durumu</th>
+                      <th className="p-3">Vitrin</th>
                       <th className="p-3 text-right">İşlemler</th>
                     </tr>
                   </thead>
@@ -3853,6 +4117,22 @@ export default function AdminPage() {
                           ) : (
                             <span className="text-rose-600 font-bold text-xs">Tükendi</span>
                           )}
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={isSavingSettings}
+                            onClick={() => handleToggleVitrinProduct(prod.id, prod.title)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 ${
+                              activeVitrinIdSet.has(prod.id)
+                                ? "bg-pink-100 text-[#d82b7d] border border-pink-300 hover:bg-pink-200"
+                                : "bg-stone-100 text-stone-600 border border-stone-200 hover:bg-stone-200"
+                            }`}
+                            title={activeVitrinIdSet.has(prod.id) ? "Ana sayfa vitrininden çıkar" : "Ana sayfa vitrinine ekle"}
+                          >
+                            <Star className={`w-3 h-3 ${activeVitrinIdSet.has(prod.id) ? "fill-[#d82b7d]" : ""}`} />
+                            <span>{activeVitrinIdSet.has(prod.id) ? "Vitrinde" : "Vitrine Ekle"}</span>
+                          </button>
                         </td>
                         <td className="p-3 text-right space-x-1 whitespace-nowrap">
                           <button
@@ -3932,15 +4212,21 @@ export default function AdminPage() {
 
                     <div>
                       <label className="block text-xs font-semibold text-stone-700 mb-1">
-                        Kategori
+                        Kategori <span className="text-rose-600">*</span>
                       </label>
                       <select
+                        required
                         value={editingProduct.category}
                         onChange={(e) =>
                           setEditingProduct({ ...editingProduct, category: e.target.value })
                         }
-                        className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none focus:border-stone-900"
+                        className={`w-full text-xs p-2.5 bg-stone-50 border rounded-lg outline-none focus:border-stone-900 ${
+                          !editingProduct.category ? "border-rose-300 text-stone-500" : "border-stone-200"
+                        }`}
                       >
+                        <option value="" disabled>
+                          -- Kategori Seçiniz (Zorunlu) --
+                        </option>
                         {configuredCategories.map((cat) => (
                           <option key={cat} value={cat}>{cat}</option>
                         ))}

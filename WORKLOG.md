@@ -4,6 +4,21 @@ This log records all architectural decisions, implementations, and verified stat
 
 ---
 
+### [2027-01-02] Vitrin Ana Sayfa Modu, Tek Tek Vitrin Ürün Seçici, Zorunlu Kategori & Footer Yönetim Paneli Linki
+- **Ana Sayfa Vitrin Modu (`storefront-view.tsx`, `store-service.ts`, `api/settings/route.ts`):**
+  - `"TÜM ÜRÜNLER"` sekmesi ve toplu listeleme kaldırıldı; ana sayfa varsayılan olarak `"VİTRİN"` (`selectedCategory = "vitrin"`) açılıyor ve yalnızca yöneticinin seçtiği `featuredProductIds` ürünleri (seçim sırasıyla) listeleniyor.
+  - Diğer ürünler için kategori seçimi zorunlu; arama kutusu yine tüm katalogda arıyor.
+  - `RESERVED_CATEGORY_IDS` içine `"vitrin"` eklendi; `normalizeFeaturedProductIds` ve `resolveVitrinProducts` yardımcıları ile `/api/settings` doğrulaması ve genel API görünürlüğü eklendi.
+- **Yönetici Masası Vitrin Seçici & Zorunlu Kategori (`yonetici-masasi-mb2026/page.tsx`, `catalog-validation.ts`):**
+  - *Vitrin, Kargo & Duyuru* sekmesine **"Ana Sayfa Vitrin Ürünleri"** seçicisi eklendi: katalogdan arama/kategori filtresiyle tek tek vitrine ekleme, çıkarma, yukarı/aşağı sıralama ve anında D1 kaydı.
+  - *Ürünler* tablosuna her satır için tek tık **"Vitrinde" / "Vitrine Ekle"** butonu eklendi.
+  - Yeni ürün oluşturmada ve sunucu tarafı katalog doğrulamasında (`catalog-validation.ts`) kategori seçimi zorunlu (`category.trim().length > 0`) hale getirildi.
+- **Footer Yönetim Paneli Linki (`storefront-view.tsx`):**
+  - Alt bilgi (Kurumsal & Güvenlik ve alt bar) içine doğrudan `/yonetici-masasi-mb2026` adresine giden **"Yönetim Paneli"** bağlantısı eklendi.
+- **Doğrulama & Dağıtım:** `npx tsc --noEmit` (0 hata), `npm test` (238/238), `node scripts/buildCloudflarePages.mjs` (`out/_worker.js 388.8kb`), Cloudflare Pages prod dağıtımı (`5bd18af4`), `https://missbetyy.com` canlı doğrulaması.
+
+---
+
 ### [2026-12-30] Yayın Öncesi Denetim Düzeltmeleri (8 Hariç Tüm Maddeler)
 - **Vitrin & Navigasyon (`storefront-view.tsx`, `store-service.ts`):**
   - 1280px masaüstü kategori çubuğunda sağ kenar taşması (`PANTOLON` / `İNDİRİMDEKİLER`) `lg:flex-wrap lg:justify-center` ile giderildi; mobilde yatay kaydırma korundu.

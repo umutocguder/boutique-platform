@@ -13,7 +13,9 @@ import {
   MAX_COMMON_PRESETS,
   MAX_PRESET_SIZES,
   MAX_PRODUCT_CATEGORIES,
+  MAX_SHOWCASE_PRODUCTS,
   MAX_SIZE_PRESETS,
+  normalizeFeaturedProductIds,
   normalizePresetTokens,
   sanitizeCategoryName,
   sanitizePresetToken,
@@ -228,6 +230,21 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "Vitrin kartı görsel adresi geçersiz." }, { status: 400 });
         }
       }
+    }
+    if (s.featuredProductIds !== undefined) {
+      if (!Array.isArray(s.featuredProductIds)) {
+        return NextResponse.json({ error: "Vitrin ürün listesi geçersiz." }, { status: 400 });
+      }
+      if (s.featuredProductIds.length > MAX_SHOWCASE_PRODUCTS) {
+        return NextResponse.json(
+          { error: `Vitrinde en fazla ${MAX_SHOWCASE_PRODUCTS} ürün seçilebilir.` },
+          { status: 400 }
+        );
+      }
+      if (!s.featuredProductIds.every((id) => typeof id === "string" && id.trim().length > 0 && id.trim().length <= 100)) {
+        return NextResponse.json({ error: "Vitrin ürün kimlikleri geçersiz." }, { status: 400 });
+      }
+      body.settings.featuredProductIds = normalizeFeaturedProductIds(s.featuredProductIds);
     }
     if (s.googleMapsUrl && !isSafeExternalUrl(s.googleMapsUrl)) {
       return NextResponse.json({ error: "Google Haritalar bağlantısı geçersiz (yalnızca http/https)." }, { status: 400 });
